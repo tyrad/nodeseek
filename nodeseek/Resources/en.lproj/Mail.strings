@@ -155,7 +155,7 @@
 "检查" = "Check";
 "只能使用 seek.li 或 nodeseek.org" = "Only seek.li or nodeseek.org can be used";
 "地址已修改，请重新检查" = "Address changed. Check it again.";
-"目前 seek.li 接口查不到已发送的邮件，App 里只能收信和写信，看不到发件记录。" = "Sent mail is not available from the seek.li API, so the app can receive and send but cannot show sent messages.";
+"查看已发送邮件，可登录邮箱管理台，在菜单中选择「返回邮件」再打开「已发送」。" = "To see sent messages, sign in to mailbox management, then choose Back to Mail and Sent from the menu.";
 
 "收起键盘" = "Dismiss keyboard";
 
@@ -165,3 +165,9 @@
 "关闭后只隐藏底部栏邮箱 Tab 的数字，邮箱内的未读标记不受影响。" = "Turning this off only hides the number on the Mail tab. Unread markers inside Mail are not affected.";
 "邮箱与存储" = "Mailboxes & Storage";
 "暂时无法获取，点按重试" = "Unavailable. Tap to retry.";
+"邮箱管理" = "Mailbox Management";
+"完整网页菜单" = "Full Website Menu";
+"登录邮箱管理台" = "Sign In to Mailbox Management";
+"确认创建" = "Confirm Creation";
+"创建将占用邮箱配额。短地址或单词地址可能需要支付星辰。" = "Creating a mailbox uses your quota. Short addresses and dictionary words may cost Stardust.";
+"登录 NodeSeek" = "Sign In to NodeSeek";

@@ -148,6 +148,7 @@ final class SeekMailHomeViewController: UIViewController {
             makeCreateMailbox: { [weak inbox] onCreated in
                 inbox?.makeCreateMailboxController(onCreated: onCreated) ?? UIViewController()
             },
+            refreshMailboxes: { [weak inbox] in inbox?.model.refreshAfterManagement() },
             replaceKey: { [weak self] in self?.showReplaceKey() },
             removeKey: { [weak self] in self?.removeKey() }
         )

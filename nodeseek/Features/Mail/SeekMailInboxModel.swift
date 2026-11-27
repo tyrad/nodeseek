@@ -221,10 +221,10 @@ final class SeekMailInboxModel {
     // MARK: - 加载
 
     /// 首次进入：邮箱和文件夹拿到后再加载邮件。
-    func start() {
+    func start(forceNetwork: Bool = false) {
         phase = .loading
         isLoadingMore = false
-        restoreSnapshot()
+        if !forceNetwork { restoreSnapshot() }
         onChange?()
         refreshUnreadCounts()
         generation += 1
@@ -234,7 +234,7 @@ final class SeekMailInboxModel {
             guard let self else { return }
             do {
                 // 几分钟内重新进入邮箱，邮箱和文件夹基本不会变，只拉邮件
-                if let key = cacheKey(), let cached = memoryCache?.mailboxes(for: key) {
+                if !forceNetwork, let key = cacheKey(), let cached = memoryCache?.mailboxes(for: key) {
                     applyMailboxes(cached.mailboxes, folders: cached.folders)
                     try await fetchFirstPage(token: token)
                     return
@@ -256,6 +256,18 @@ final class SeekMailInboxModel {
                 handle(error)
             }
         }
+    }
+
+    /// 网页可能已转出邮箱；重新确认归属前不展示上一次的邮件和详情。
+    func refreshAfterManagement() {
+        cache?.clear()
+        memoryCache?.clear()
+        mailboxes = []
+        names = [:]
+        allMails = []
+        unreadByMailbox = [:]
+        unreadTotal = nil
+        start(forceNetwork: true)
     }
 
     func reload() {
@@ -629,8 +641,11 @@ final class SeekMailInboxModel {
                 memoryCache?.saveMailboxes(mailboxes, folders: folders, for: key)
             }
         }
-        selectMailbox(mailbox.id)
-        onChange?()
+        commitPendingDeletes()
+        selectedMailboxID = mailbox.id
+        selectionStore.recordRecent(mailbox.id)
+        allMails = []
+        start(forceNetwork: true)
     }
 
     /// 「全部标为已读」每成功一封调用一次：列表里有就改圆点，未读数减一。

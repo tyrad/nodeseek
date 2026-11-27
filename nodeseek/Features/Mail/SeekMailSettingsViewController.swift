@@ -3,7 +3,6 @@
 //  nodeseek
 //
 
-import SafariServices
 import UIKit
 
 /// 底部栏邮箱 Tab 是否显示未读数；只影响 Tab 角标，邮箱内的未读标记照常显示。
@@ -27,6 +26,7 @@ final class SeekMailSettingsViewController: UIViewController {
     struct Actions {
         /// 新建邮箱的弹窗；创建成功后回调，用于在本页提示。
         var makeCreateMailbox: (_ onCreated: @escaping (SeekMailbox) -> Void) -> UIViewController
+        var refreshMailboxes: () -> Void
         var replaceKey: () -> Void
         /// 用户确认后执行，由入口页清理数据并返回。
         var removeKey: () -> Void
@@ -85,8 +85,8 @@ final class SeekMailSettingsViewController: UIViewController {
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+            tableView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
         ])
         NotificationCenter.default.addObserver(
             self, selector: #selector(textSizeDidChange),
@@ -268,11 +268,8 @@ extension SeekMailSettingsViewController: UITableViewDataSource, UITableViewDele
                 content.secondaryText = SeekMailL10n.text("暂时无法获取，点按重试")
             }
         case .manage:
-            content.text = SeekMailL10n.text("在网页中管理")
-            let icon = UIImageView(image: UIImage(systemName: "arrow.up.right.square"))
-            icon.tintColor = .tertiaryLabel
-            cell.accessoryView = icon
-            cell.accessibilityTraits = .link
+            content.text = SeekMailL10n.text("邮箱管理")
+            cell.accessoryType = .disclosureIndicator
         case .replaceKey:
             content.text = SeekMailL10n.text("更换 API Key")
             cell.accessoryType = .disclosureIndicator
@@ -306,7 +303,12 @@ extension SeekMailSettingsViewController: UITableViewDataSource, UITableViewDele
         switch rows(in: section)[indexPath.row] {
         case .createMailbox: presentCreateMailbox()
         case .storage: loadStorage()
-        case .manage: present(SFSafariViewController(url: SeekMailLinks.manage), animated: true)
+        case .manage:
+            let management = SeekMailManagementViewController { [weak self] in
+                self?.actions.refreshMailboxes()
+                self?.loadStorage()
+            }
+            navigationController?.pushViewController(management, animated: true)
         case .replaceKey: actions.replaceKey()
         case .removeKey: confirmRemoveKey()
         case .tabBadge, .autoRefresh: break

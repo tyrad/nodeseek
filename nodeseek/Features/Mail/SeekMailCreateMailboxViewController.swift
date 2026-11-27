@@ -21,7 +21,7 @@ final class SeekMailCreateMailboxViewController: UIViewController, UITextFieldDe
     private let domainControl = UISegmentedControl(items: SeekMailCreateMailboxViewController.domains.map { "@\($0)" })
     private let statusLabel = UILabel()
     private let noteLabel = UILabel()
-    private lazy var createItem = UIBarButtonItem(title: SeekMailL10n.text("创建"), primaryAction: UIAction { [weak self] _ in
+    private lazy var createItem = UIBarButtonItem(title: SeekMailL10n.text("确认创建"), primaryAction: UIAction { [weak self] _ in
         self?.create()
     })
     private var checkTask: Task<Void, Never>?
@@ -174,6 +174,7 @@ final class SeekMailCreateMailboxViewController: UIViewController, UITextFieldDe
         let hadResult = showsCheckResult
         showsCheckResult = false
         availableAddress = nil
+        updateNote()
         if let parts = Self.split(prefixField.text ?? "") {
             guard let index = parts.domainIndex else {
                 showStatus(SeekMailL10n.text("只能使用 seek.li 或 nodeseek.org"), color: .systemRed)
@@ -205,6 +206,7 @@ final class SeekMailCreateMailboxViewController: UIViewController, UITextFieldDe
                 showsCheckResult = true
                 if result.available {
                     availableAddress = address
+                    noteLabel.text = SeekMailL10n.text("创建将占用邮箱配额。短地址或单词地址可能需要支付星辰。")
                     showStatus(SeekMailL10n.format("%@ 可以使用", address), color: .label)
                 } else {
                     showStatus(result.message ?? SeekMailL10n.text("这个地址不可用"), color: .systemRed)

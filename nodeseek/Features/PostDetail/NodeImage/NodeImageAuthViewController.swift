@@ -157,18 +157,6 @@ private enum NodeImageAuthorizationScripts {
     """
 }
 
-private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
-    weak var delegate: WKScriptMessageHandler?
-
-    init(delegate: WKScriptMessageHandler) {
-        self.delegate = delegate
-    }
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        delegate?.userContentController(userContentController, didReceive: message)
-    }
-}
-
 final class NodeImageAuthViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let onAPIKey: @MainActor (String) -> Void
     private let webView = NoBounceWebView(frame: .zero, configuration: WKWebViewConfiguration())

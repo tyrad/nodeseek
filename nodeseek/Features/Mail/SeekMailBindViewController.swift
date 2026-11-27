@@ -6,7 +6,7 @@
 import UIKit
 
 enum SeekMailLinks {
-    static let developerConsole = URL(string: "https://seek.li/manage/developer")!
+    static let developerConsole = URL(string: "https://seek.li/manage/support?tab=developer")!
     static let manage = URL(string: "https://seek.li/manage")!
 }
 
@@ -123,9 +123,9 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         descLabel.textColor = .secondaryLabel
         descLabel.numberOfLines = 0
 
-        // 实测 OpenAPI 的已发送列表为空、按发信 id 也查不到，提前说明免得用户以为是 bug
+        // OpenAPI 暂无发件记录，管理台可打开站点的已发送文件夹。
         let sentNoteLabel = UILabel()
-        sentNoteLabel.text = SeekMailL10n.text("目前 seek.li 接口查不到已发送的邮件，App 里只能收信和写信，看不到发件记录。")
+        sentNoteLabel.text = SeekMailL10n.text("查看已发送邮件，可登录邮箱管理台，在菜单中选择「返回邮件」再打开「已发送」。")
         sentNoteLabel.font = .preferredFont(forTextStyle: .footnote)
         sentNoteLabel.adjustsFontForContentSizeCategory = true
         sentNoteLabel.textColor = .secondaryLabel
@@ -175,9 +175,15 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         let helpButton = Self.makeDisclosureButton(title: SeekMailL10n.text("如何获取 Key、需要哪些权限"), symbolName: "key")
         helpButton.accessibilityIdentifier = "seek-mail-bind-help"
         helpButton.addAction(UIAction { [weak self] _ in self?.showHelp() }, for: .touchUpInside)
+        let manage = Self.makeDisclosureButton(title: SeekMailL10n.text("登录邮箱管理台"), symbolName: "sidebar.leading")
+        manage.accessibilityIdentifier = "seek-mail-bind-management"
+        manage.addAction(UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(SeekMailManagementViewController(), animated: true)
+        }, for: .touchUpInside)
+        let managementCard = Self.makeCard(containing: manage, insets: .zero)
         let helpCard = Self.makeCard(containing: helpButton, insets: .zero)
 
-        [iconRow, titleLabel, descLabel, sentNoteLabel, fieldHeader, fieldCard, errorLabel, helpCard].forEach(contentStack.addArrangedSubview)
+        [iconRow, titleLabel, descLabel, sentNoteLabel, fieldHeader, fieldCard, errorLabel, managementCard, helpCard].forEach(contentStack.addArrangedSubview)
         contentStack.setCustomSpacing(16, after: iconRow)
         contentStack.setCustomSpacing(6, after: titleLabel)
         contentStack.setCustomSpacing(6, after: descLabel)
@@ -187,8 +193,8 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         contentStack.setCustomSpacing(12, after: errorLabel)
 
         NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             contentStack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 20),
             contentStack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -20),
@@ -307,8 +313,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func openConsole() {
-        // 用系统浏览器：控制台需要登录，Safari 里通常已有登录态，也方便复制 Key 后切回来
-        UIApplication.shared.open(SeekMailLinks.developerConsole)
+        navigationController?.pushViewController(SeekMailManagementViewController(entry: SeekMailLinks.developerConsole), animated: true)
     }
 
     // MARK: - 小组件

@@ -17,6 +17,23 @@ struct SeekMailInboxModelTests {
         #expect(updates == 2)
     }
 
+    @Test func returningFromManagementDropsTransferredMailboxAndCachedMessages() async {
+        let transport = SeekMailRouteTransport()
+        let model = makeModel(transport)
+        model.start()
+        await mailWaitUntil { model.phase == .loaded }
+        model.selectMailbox(1)
+        await mailWaitUntil { !model.mails.isEmpty }
+        transport.mailboxes = #"{"data":[{"id":2,"address":"beta@seek.li"}]}"#
+        transport.mailPages = [Self.list([])]
+        model.refreshAfterManagement()
+        #expect(model.mails.isEmpty)
+        await mailWaitUntil { model.phase == .loaded }
+        #expect(model.selectedMailboxID == nil)
+        #expect(model.mailboxes.map(\.id) == [2])
+        #expect(model.mails.isEmpty)
+    }
+
     // MARK: - 显示名
 
     @Test func displayNamesUseLocalPartUnlessAliasOrCollision() throws {
