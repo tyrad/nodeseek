@@ -4,11 +4,13 @@
 //
 
 import UIKit
+import UniformTypeIdentifiers
 
 /// 写信和回复。只支持纯文本，接口不支持附件，所以不放附件按钮。
 final class SeekMailComposeViewController: UIViewController {
     private var keyboardDismissCoordinator: KeyboardDismissCoordinator?
-    private let provider: SeekMailProvider<SeekMailAPI>
+    private let deliver: (SeekMailDraft) async throws -> Void
+    private let saveDraft: ((SeekMailComposeContent) async throws -> Void)?
     private let mailboxes: [SeekMailbox]
     private let names: [Int64: SeekMailboxDisplay]
     private var content: SeekMailComposeContent
@@ -16,6 +18,9 @@ final class SeekMailComposeViewController: UIViewController {
     /// 发送成功后回调，由列表页提示「已提交发送」。
     private let onSent: () -> Void
     private var sendTask: Task<Void, Never>?
+    var siteFiles: SeekMailComposeFiles?
+    private lazy var attachItem = UIBarButtonItem(image: UIImage(systemName: "paperclip"), menu: UIMenu())
+
 
     private let scrollView = UIScrollView()
     private let senderButton = UIButton(type: .system)
@@ -41,9 +46,16 @@ final class SeekMailComposeViewController: UIViewController {
     }()
     private lazy var sendItem = UIBarButtonItem(title: SeekMailL10n.text("发送"), primaryAction: UIAction { [weak self] _ in self?.send() })
 
-    init(provider: SeekMailProvider<SeekMailAPI>, mailboxes: [SeekMailbox], names: [Int64: SeekMailboxDisplay],
-         content: SeekMailComposeContent, onSent: @escaping () -> Void) {
-        self.provider = provider
+    convenience init(provider: SeekMailProvider<SeekMailAPI>, mailboxes: [SeekMailbox], names: [Int64: SeekMailboxDisplay],
+                     content: SeekMailComposeContent, onSent: @escaping () -> Void) {
+        self.init(mailboxes: mailboxes, names: names, content: content, deliver: { _ = try await provider.send($0) }, onSent: onSent)
+    }
+
+    init(mailboxes: [SeekMailbox], names: [Int64: SeekMailboxDisplay], content: SeekMailComposeContent,
+         deliver: @escaping (SeekMailDraft) async throws -> Void,
+         saveDraft: ((SeekMailComposeContent) async throws -> Void)? = nil, onSent: @escaping () -> Void) {
+        self.deliver = deliver
+        self.saveDraft = saveDraft
         self.mailboxes = mailboxes
         self.names = names
         var content = content
@@ -70,7 +82,7 @@ final class SeekMailComposeViewController: UIViewController {
         // 黑白主题：主按钮用文字色，不用系统蓝
         sendItem.tintColor = .label
         sendItem.accessibilityIdentifier = "seek-mail-compose-send"
-        navigationItem.rightBarButtonItem = sendItem
+        restoreActions()
         setupLayout()
         fill()
         updateSender()
@@ -294,7 +306,7 @@ final class SeekMailComposeViewController: UIViewController {
         sendTask = Task { [weak self] in
             guard let self else { return }
             do {
-                _ = try await provider.send(draft)
+                try await deliver(draft)
                 sendTask = nil
                 onSent()
                 dismiss(animated: true)
@@ -303,9 +315,9 @@ final class SeekMailComposeViewController: UIViewController {
             } catch {
                 // 失败时保留草稿，显示服务端给的原因
                 sendTask = nil
-                navigationItem.rightBarButtonItem = sendItem
+                restoreActions()
                 updateSendButton()
-                showError((error as? SeekMailError)?.userMessage ?? SeekMailL10n.text("发送失败，请稍后重试"))
+                showError((error as? SeekMailError)?.userMessage ?? error.localizedDescription)
             }
         }
         updateSendButton()
@@ -317,15 +329,51 @@ final class SeekMailComposeViewController: UIViewController {
         current.cc = ccField.text ?? ""
         current.subject = subjectField.text ?? ""
         current.body = bodyView.text ?? ""
-        return current != initialContent
+        return current != initialContent || siteFiles?.files.isEmpty == false
+    }
+
+    private func restoreActions() {
+        guard let siteFiles else { navigationItem.rightBarButtonItem = sendItem; return }
+        let add = UIAction(title: SeekMailL10n.text("添加附件"), image: UIImage(systemName: "plus")) { [weak self] _ in
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+            picker.delegate = self
+            self?.present(picker, animated: true)
+        }
+        let remove = siteFiles.files.map { file in
+            UIAction(title: file.lastPathComponent, image: UIImage(systemName: "minus.circle"), attributes: .destructive) { [weak self] _ in
+                siteFiles.remove(file)
+                self?.restoreActions()
+                self?.fieldsChanged()
+            }
+        }
+        attachItem.accessibilityLabel = SeekMailL10n.text("附件")
+        attachItem.menu = UIMenu(children: [add] + remove)
+        navigationItem.rightBarButtonItems = [sendItem, attachItem]
     }
 
     private func cancelTapped() {
-        guard hasEdits, sendTask == nil else {
+        guard sendTask == nil else { return }
+        guard hasEdits else {
             dismiss(animated: true)
             return
         }
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        if let saveDraft {
+            sheet.addAction(UIAlertAction(title: SeekMailL10n.text("保存草稿"), style: .default) { [weak self] _ in
+                guard let self, sendTask == nil else { return }
+                fieldsChanged()
+                sendTask = Task {
+                    defer { self.sendTask = nil; self.restoreActions(); self.updateSendButton() }
+                    do {
+                        try await saveDraft(self.content)
+                        self.onSent()
+                        self.dismiss(animated: true)
+                    } catch { self.showError(error.localizedDescription) }
+                }
+                navigationItem.rightBarButtonItems = []
+                updateSendButton()
+            })
+        }
         sheet.addAction(UIAlertAction(title: SeekMailL10n.text("放弃这封邮件"), style: .destructive) { [weak self] _ in
             self?.dismiss(animated: true)
         })
@@ -344,5 +392,14 @@ extension SeekMailComposeViewController: UIAdaptivePresentationControllerDelegat
 extension SeekMailComposeViewController: UITextViewDelegate {
     func textViewDidChange(_ textView: UITextView) {
         fieldsChanged()
+    }
+}
+
+
+extension SeekMailComposeViewController: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first, let siteFiles else { return }
+        do { try siteFiles.add(url); restoreActions(); fieldsChanged() }
+        catch { showError(error.localizedDescription) }
     }
 }

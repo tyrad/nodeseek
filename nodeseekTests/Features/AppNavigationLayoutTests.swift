@@ -178,7 +178,8 @@ struct AppNavigationLayoutTests {
         _ = UINavigationController(rootViewController: tabs)
         tabs.select(.mail)
         let mail = try #require(tabs.selectedViewController as? SeekMailHomeViewController)
-        #expect(tabs.navigationItem.title == "邮箱")
+        #expect(tabs.navigationItem.title == mail.navigationItem.title)
+        #expect(tabs.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "seek-mail-drawer-button")
         #expect(mail.tabBarItem.image != nil)
     }
 

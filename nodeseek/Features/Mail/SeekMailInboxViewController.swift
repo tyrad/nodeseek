@@ -21,6 +21,7 @@ final class SeekMailInboxViewController: UIViewController {
     private let searchContainer = UIView()
 
     private let tableView = UITableView(frame: .zero, style: .plain)
+    var usesDrawer = false
     private let mailboxTags = SeekMailMailboxTagsView()
     private let folderTabs = SeekMailFolderTabsView()
     private let noticeLabel = UILabel()
@@ -190,7 +191,7 @@ final class SeekMailInboxViewController: UIViewController {
     // MARK: - 全部标为已读
 
     /// 先只取未读 ID 算出数量，确认时写清楚要逐封处理、大概多久，避免用户以为卡住。
-    private func markAllRead() {
+    func markAllRead() {
         guard markJob.isActive == false, isPreparingMarkAll == false else { return }
         isPreparingMarkAll = true
         let mailboxID = model.selectedMailboxID
@@ -327,14 +328,15 @@ final class SeekMailInboxViewController: UIViewController {
         }, for: .valueChanged)
         tableView.refreshControl = refresh
 
-        let stack = UIStackView(arrangedSubviews: [searchContainer, mailboxTags, folderTabs, noticeBar, tableView])
+        let filters = usesDrawer ? [] : [mailboxTags, folderTabs] as [UIView]
+        let stack = UIStackView(arrangedSubviews: [searchContainer] + filters + [noticeBar, tableView])
         stack.axis = .vertical
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             folderTabs.heightAnchor.constraint(equalToConstant: 44),
             noticeLabel.leadingAnchor.constraint(equalTo: noticeBar.layoutMarginsGuide.leadingAnchor),
@@ -424,11 +426,14 @@ final class SeekMailInboxViewController: UIViewController {
     }
 
     /// 「全部已读」作用于当前邮箱（不含垃圾邮件和回收站），所以只在当前邮箱有未读、且不在这两个文件夹或搜索结果里时显示。
-    private func updateMarkAllButton() {
+    var canMarkAllRead: Bool {
         let unread = model.selectedMailboxID.map { model.unreadByMailbox[$0] ?? 0 } ?? (model.unreadTotal ?? 0)
-        let visible = unread > 0 && markJob.isActive == false && isPreparingMarkAll == false && model.isSearching == false
+        return unread > 0 && markJob.isActive == false && isPreparingMarkAll == false && model.isSearching == false
             && model.scope != .spam && model.scope != .trash
-        folderTabs.setMarkAllVisible(visible)
+    }
+
+    private func updateMarkAllButton() {
+        folderTabs.setMarkAllVisible(canMarkAllRead)
     }
 
     private func updateTags() {
@@ -484,7 +489,7 @@ final class SeekMailInboxViewController: UIViewController {
         case .inbox: return SeekMailL10n.text("收件箱是空的\n新邮件到达后下拉刷新即可看到")
         case .spam: return SeekMailL10n.text("没有垃圾邮件")
         case .trash: return SeekMailL10n.text("回收站是空的")
-        case .custom: return SeekMailL10n.text("这个文件夹里还没有邮件")
+        case .custom, .tag: return SeekMailL10n.text("暂无邮件")
         }
     }
 

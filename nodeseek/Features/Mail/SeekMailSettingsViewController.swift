@@ -304,7 +304,8 @@ extension SeekMailSettingsViewController: UITableViewDataSource, UITableViewDele
         case .createMailbox: presentCreateMailbox()
         case .storage: loadStorage()
         case .manage:
-            let management = SeekMailManagementViewController { [weak self] in
+            let management = SeekMailAccountManagement()
+            management.changed = { [weak self] in
                 self?.actions.refreshMailboxes()
                 self?.loadStorage()
             }

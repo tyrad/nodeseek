@@ -96,15 +96,6 @@ struct SeekMailBindTests {
         #expect(pasteFrame.width > 30)
     }
 
-    @Test func explainsSentMailIsUnavailable() throws {
-        let bind = SeekMailBindViewController(keyStore: InMemorySeekMailKeyStore(), verify: { _ in [] })
-        bind.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        bind.view.layoutIfNeeded()
-        let note = try #require(bind.view.mailTestView(id: "seek-mail-bind-sent-note") as? UILabel)
-        #expect(note.text == SeekMailL10n.text("查看已发送邮件，可登录邮箱管理台，在菜单中选择「返回邮件」再打开「已发送」。"))
-        #expect(note.isHidden == false)
-    }
-
     @Test func keychainFailureIsReported() async throws {
         let store = InMemorySeekMailKeyStore()
         store.failsToSave = true
@@ -136,15 +127,16 @@ struct SeekMailBindTests {
         let home = SeekMailHomeViewController(keyStore: store, transport: transport.load, selectionStore: makeSelectionStore(), cache: nil, memoryCache: nil)
         home.loadViewIfNeeded()
 
-        #expect(home.children.first is SeekMailBindViewController)
-        #expect(home.navigationItem.rightBarButtonItems?.isEmpty ?? true)
+        #expect(home.children.first is SeekMailSiteList)
+        #expect(home.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "seek-mail-drawer-button")
 
         store.save(apiKey: "sk_live_ok")
         let inbox = try #require(home.children.first as? SeekMailInboxViewController)
         #expect(home.children.count == 1)
         // 原「更多」菜单收进邮箱设置页，入口在邮箱标签行；导航栏只留写信
         #expect(home.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "seek-mail-more" } == false)
-        #expect(inbox.view.mailTestView(id: "seek-mail-settings") is UIButton)
+        #expect(home.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "seek-mail-drawer-button")
+        #expect(inbox.view.mailTestView(id: "seek-mail-settings") == nil)
         // 邮箱用页面顶部的标签切换，导航栏只显示标题
         #expect(home.navigationItem.titleView == nil)
         // 搜索框在页面底部，不挂到导航栏，避免返回时底部 Tab 跳动
@@ -159,7 +151,7 @@ struct SeekMailBindTests {
         #expect(home.view.mailTestView(id: "seek-mail-row-11") != nil)
 
         store.clear()
-        #expect(home.children.first is SeekMailBindViewController)
+        #expect(home.children.first is SeekMailSiteList)
         #expect(home.children.count == 1)
         #expect(home.navigationItem.titleView == nil)
     }

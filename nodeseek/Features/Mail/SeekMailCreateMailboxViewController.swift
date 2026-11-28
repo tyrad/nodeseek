@@ -232,6 +232,20 @@ final class SeekMailCreateMailboxViewController: UIViewController, UITextFieldDe
                 onCreated(mailbox)
                 dismiss(animated: true)
             } catch {
+                // 超时或无法解码时，服务端可能已经创建成功。先查归属，再允许重新检查地址。
+                if let failure = error as? SeekMailError {
+                    switch failure {
+                    case .network, .decoding, .server:
+                        if let boxes = try? await provider.mailboxes(),
+                           let owned = boxes.first(where: { $0.address.caseInsensitiveCompare(address) == .orderedSame }) {
+                            onCreated(owned)
+                            dismiss(animated: true)
+                            return
+                        }
+                    default: break
+                    }
+                }
+                availableAddress = nil
                 createTask = nil
                 setBusy(false)
                 showStatus(SeekMailBindViewController.message(for: error), color: .systemRed)

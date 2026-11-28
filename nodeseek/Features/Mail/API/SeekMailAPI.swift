@@ -35,7 +35,7 @@ enum SeekMailAPI {
     case downloadAttachment(mailID: Int64, index: Int)
 
     // 文件夹、存储
-    case folders
+    case folders, tags, createFolder(String), createTag(String)
     case quotas
 
     // 发信
@@ -60,7 +60,8 @@ extension SeekMailAPI: SeekMailTargetType {
         case .rawMail(let id): return "/mails/\(id)/raw"
         case .attachments(let mailID): return "/mails/\(mailID)/attachments"
         case .downloadAttachment(let mailID, let index): return "/mails/\(mailID)/attachments/\(index)"
-        case .folders: return "/folders"
+        case .folders, .createFolder: return "/folders"
+        case .tags, .createTag: return "/tags"
         case .quotas: return "/quotas"
         case .send: return "/send"
         }
@@ -70,7 +71,7 @@ extension SeekMailAPI: SeekMailTargetType {
         switch self {
         case .markRead, .markFlagged, .moveMail: return .put
         case .deleteMail: return .delete
-        case .send, .checkMailbox, .createMailbox: return .post
+        case .send, .checkMailbox, .createMailbox, .createFolder, .createTag: return .post
         default: return .get
         }
     }
@@ -83,6 +84,9 @@ extension SeekMailAPI: SeekMailTargetType {
         case .markRead, .markFlagged, .moveMail, .deleteMail: return "mail:manage"
         case .attachments, .downloadAttachment: return "attachment:read"
         case .folders: return "folder:read"
+        case .tags: return "tag:read"
+        case .createFolder: return "folder:write"
+        case .createTag: return "tag:write"
         case .quotas: return "storage:read"
         case .send: return "mail:send"
         }
@@ -90,6 +94,8 @@ extension SeekMailAPI: SeekMailTargetType {
 
     var task: SeekMailTask {
         switch self {
+        case .createTag(let name), .createFolder(let name):
+            return .requestJSON(["name": name])
         case .mails(let query):
             return .requestParameters(query.parameters)
         case .unreadMails(let limit, let cursor, let afterID):

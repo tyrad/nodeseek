@@ -123,15 +123,6 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         descLabel.textColor = .secondaryLabel
         descLabel.numberOfLines = 0
 
-        // OpenAPI 暂无发件记录，管理台可打开站点的已发送文件夹。
-        let sentNoteLabel = UILabel()
-        sentNoteLabel.text = SeekMailL10n.text("查看已发送邮件，可登录邮箱管理台，在菜单中选择「返回邮件」再打开「已发送」。")
-        sentNoteLabel.font = .preferredFont(forTextStyle: .footnote)
-        sentNoteLabel.adjustsFontForContentSizeCategory = true
-        sentNoteLabel.textColor = .secondaryLabel
-        sentNoteLabel.numberOfLines = 0
-        sentNoteLabel.accessibilityIdentifier = "seek-mail-bind-sent-note"
-
         let fieldHeader = Self.makeSectionHeader("API KEY")
 
         keyField.placeholder = "sk_live_…"
@@ -175,7 +166,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         let helpButton = Self.makeDisclosureButton(title: SeekMailL10n.text("如何获取 Key、需要哪些权限"), symbolName: "key")
         helpButton.accessibilityIdentifier = "seek-mail-bind-help"
         helpButton.addAction(UIAction { [weak self] _ in self?.showHelp() }, for: .touchUpInside)
-        let manage = Self.makeDisclosureButton(title: SeekMailL10n.text("登录邮箱管理台"), symbolName: "sidebar.leading")
+        let manage = Self.makeDisclosureButton(title: SeekMailL10n.text("登录 SeekMail"), symbolName: "sidebar.leading")
         manage.accessibilityIdentifier = "seek-mail-bind-management"
         manage.addAction(UIAction { [weak self] _ in
             self?.navigationController?.pushViewController(SeekMailManagementViewController(), animated: true)
@@ -183,11 +174,10 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         let managementCard = Self.makeCard(containing: manage, insets: .zero)
         let helpCard = Self.makeCard(containing: helpButton, insets: .zero)
 
-        [iconRow, titleLabel, descLabel, sentNoteLabel, fieldHeader, fieldCard, errorLabel, managementCard, helpCard].forEach(contentStack.addArrangedSubview)
+        [iconRow, titleLabel, descLabel, fieldHeader, fieldCard, errorLabel, managementCard, helpCard].forEach(contentStack.addArrangedSubview)
         contentStack.setCustomSpacing(16, after: iconRow)
         contentStack.setCustomSpacing(6, after: titleLabel)
         contentStack.setCustomSpacing(6, after: descLabel)
-        contentStack.setCustomSpacing(24, after: sentNoteLabel)
         contentStack.setCustomSpacing(6, after: fieldHeader)
         contentStack.setCustomSpacing(12, after: fieldCard)
         contentStack.setCustomSpacing(12, after: errorLabel)

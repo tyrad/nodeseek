@@ -10,6 +10,7 @@ nonisolated enum SeekMailFolderScope: Hashable, Sendable {
     case inbox
     case spam
     case trash
+    case tag(Int64, String)
     case custom(Int64)
 
     var storageValue: String {
@@ -17,6 +18,7 @@ nonisolated enum SeekMailFolderScope: Hashable, Sendable {
         case .inbox: return "inbox"
         case .spam: return "spam"
         case .trash: return "trash"
+        case .tag(let id, _): return "tag:\(id)"
         case .custom(let id): return "folder:\(id)"
         }
     }
@@ -37,6 +39,7 @@ nonisolated enum SeekMailFolderScope: Hashable, Sendable {
         case .inbox: query.folder = .inbox
         case .spam: query.folder = .spam
         case .trash: query.folder = .trash
+        case .tag(let id, _): query.tagID = id
         case .custom(let id): query.folderID = id
         }
     }
@@ -193,6 +196,7 @@ final class SeekMailInboxModel {
         case .inbox: return SeekMailL10n.text("收件箱")
         case .spam: return SeekMailL10n.text("垃圾邮件")
         case .trash: return SeekMailL10n.text("回收站")
+        case .tag(_, let name): return name
         case .custom(let id):
             guard let folder = folders.first(where: { $0.id == id }) else { return SeekMailL10n.text("文件夹") }
             return [folder.icon, folder.name].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")

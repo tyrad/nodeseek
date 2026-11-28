@@ -1,7 +1,7 @@
 import UIKit
 import WebKit
 
-/// 管理台的侧栏从当前会话的 DOM 读取。表单和授权弹窗继续由站点处理。
+/// 只显示站点授权流程或官方 Key 签发页。登录成功后返回原生页面。
 final class SeekMailManagementViewController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private let entry: URL
     private let web: WKWebView = {
@@ -11,8 +11,7 @@ final class SeekMailManagementViewController: UIViewController, WKUIDelegate, WK
     }()
     private var popup: WKWebView?
     private let onReturn: () -> Void
-    private var accountName = ""
-    private var links: [[String: String]] = []
+    private var didReturn = false
     private static let channel = "seekMailNavigation"
 
     init(entry: URL = SeekMailLinks.manage, onReturn: @escaping () -> Void = {}) {
@@ -43,7 +42,7 @@ final class SeekMailManagementViewController: UIViewController, WKUIDelegate, WK
         super.viewDidDisappear(animated)
         if isMovingFromParent || navigationController?.isBeingDismissed == true {
             web.configuration.userContentController.removeScriptMessageHandler(forName: Self.channel, contentWorld: .defaultClient)
-            onReturn()
+            if !didReturn { didReturn = true; onReturn() }
         }
     }
 
@@ -62,67 +61,32 @@ final class SeekMailManagementViewController: UIViewController, WKUIDelegate, WK
         ])
     }
 
-    // 只有识别到站点的侧栏时才接管导航。保留元素引用，以区分同名的系统文件夹和自定义标签。
     static let sidebarScript = """
     (() => {
       if (location.origin !== 'https://seek.li') return;
-      const style = document.createElement('style');
-      style.textContent = `
-        html[data-seek-menu] .mail-sidebar,
-        html[data-seek-menu] div:has(> aside.mail-sidebar),
-        html[data-seek-menu] [aria-label="打开侧边栏"],
-        html[data-seek-menu] main > div:has(> button[aria-label="打开侧边栏"]:first-child + span:last-child) {
-          display: none !important;
-        }`;
-      document.head.append(style);
-      const ids = new WeakMap();
-      let targets = new Map(), nextID = 0, previous, scheduled = false;
-      window.selectSeekMailItem = id => {
-        const element = targets.get(id);
-        if (element?.isConnected && element.closest('aside.mail-sidebar')) element.click();
-      };
-      function update() {
-        scheduled = false;
-        const side = document.querySelector('aside.mail-sidebar');
-        const elements = side?.querySelectorAll('a.sidebar-header-action[href], nav a[href], nav button') || [];
-        targets = new Map();
-        const links = [];
-        for (const el of elements) {
-          if (el.disabled || (el.tagName === 'A' && el.origin !== location.origin)) continue;
-          const title = el.textContent.trim() || el.title;
-          if (!title) continue;
-          if (!ids.has(el)) ids.set(el, String(++nextID));
-          const id = ids.get(el);
-          targets.set(id, el);
-          links.push({id, title, selected: el.getAttribute('aria-current') === 'page' ? '1' : '0'});
-        }
-        const account = document.querySelector('.sidebar-user-row .truncate')?.textContent.trim() || '';
-        const value = JSON.stringify([location.href, account, links]);
-        if (previous === value) return;
-        previous = value;
-        window.webkit.messageHandlers.seekMailNavigation.postMessage({account, links});
+      function authorized() {
+        if (document.querySelector('aside.mail-sidebar .sidebar-user-row, aside.mail-sidebar nav'))
+          window.webkit.messageHandlers.seekMailNavigation.postMessage(true);
       }
-      new MutationObserver(() => {
-        if (!scheduled) { scheduled = true; requestAnimationFrame(update); }
-      }).observe(document.body, {childList:true, subtree:true, characterData:true, attributes:true,
-                                 attributeFilter:['href','aria-current']});
-      update();
+      new MutationObserver(authorized).observe(document.body, {childList:true,subtree:true});
+      authorized();
     })()
     """
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
-        guard message.webView === web, message.frameInfo.isMainFrame, origin.protocol == "https",
-              origin.host == "seek.li", let body = message.body as? [String: Any],
-              let entries = body["links"] as? [[String: String]] else { return }
-        accountName = body["account"] as? String ?? ""
-        links = entries.filter { $0["id"] != nil && $0["title"]?.isEmpty == false }
-        updateMenu()
-        web.evaluateJavaScript("document.documentElement.toggleAttribute('data-seek-menu', \(!links.isEmpty))")
+        guard !didReturn, entry != SeekMailLinks.developerConsole,
+              message.webView === web, message.frameInfo.isMainFrame,
+              origin.protocol == "https", origin.host == "seek.li", message.body as? Bool == true,
+              navigationController?.topViewController === self else { return }
+        didReturn = true
+        SeekMailSiteSession.shared.reset()
+        navigationController?.popViewController(animated: true)
+        onReturn()
     }
 
     private func updateMenu() {
-        title = (popup ?? web).url?.host ?? SeekMailL10n.text("邮箱管理")
+        title = (popup ?? web).url?.host ?? SeekMailL10n.text("登录 SeekMail")
         if let popup {
             let cancel = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
                 self?.popup?.evaluateJavaScript("window.close()")
@@ -138,36 +102,7 @@ final class SeekMailManagementViewController: UIViewController, WKUIDelegate, WK
             navigationItem.rightBarButtonItems = items
             return
         }
-        guard !links.isEmpty else {
-            navigationItem.rightBarButtonItem = nil
-            return
-        }
-        var actions = links.compactMap { item -> UIAction? in
-            guard let title = item["title"], let id = item["id"] else { return nil }
-            return UIAction(title: title, state: item["selected"] == "1" ? .on : .off) { [weak self] _ in
-                self?.web.callAsyncJavaScript("window.selectSeekMailItem(id)", arguments: ["id": id],
-                                              in: nil, in: .defaultClient, completionHandler: nil)
-            }
-        }
-        // 头像、退出及站点新增的侧栏操作仍可从完整菜单进入。
-        actions.append(UIAction(title: SeekMailL10n.text("完整网页菜单")) { [weak self] _ in
-            self?.web.evaluateJavaScript("""
-                document.documentElement.removeAttribute('data-seek-menu');
-                const toggle = document.querySelector('button[aria-label="打开侧边栏"]');
-                if (toggle && toggle.getClientRects().length) toggle.click();
-                """)
-        })
-        let item = UIBarButtonItem(image: UIImage(systemName: "sidebar.leading"), menu: UIMenu(title: accountName, children: actions))
-        item.accessibilityLabel = SeekMailL10n.text("邮箱管理")
-        item.accessibilityIdentifier = "seek-mail-management-menu"
-        navigationItem.rightBarButtonItem = item
-    }
-
-    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        if webView === web {
-            links = []
-            updateMenu()
-        }
+        navigationItem.rightBarButtonItems = []
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
