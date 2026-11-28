@@ -527,6 +527,37 @@ final class SeekMailInboxModel {
         }
     }
 
+    /// 收件箱和自定义文件夹里可以归档；标签视图跨文件夹，归档后邮件仍在其中，不提供。
+    var canArchive: Bool {
+        switch scope {
+        case .inbox, .custom: return true
+        case .spam, .trash, .tag: return false
+        }
+    }
+
+    /// 公开 API 没有归档，由调用方传入网页会话请求。先从列表移走，失败再放回并交给调用方处理。
+    func archive(_ id: Int64, using perform: @escaping (Int64) async throws -> Void,
+                 failed: @escaping (Error) -> Void) {
+        guard canArchive, let index = allMails.firstIndex(where: { $0.id == id }) else { return }
+        let removed = allMails.remove(at: index)
+        let token = generation
+        memoryCache?.removeMail(id: id)
+        onChange?()
+        Task { [weak self] in
+            do {
+                try await perform(id)
+                self?.refreshUnreadCounts()
+            } catch {
+                guard let self else { return }
+                if token == generation {
+                    allMails.insert(removed, at: min(index, allMails.count))
+                    onChange?()
+                }
+                failed(error)
+            }
+        }
+    }
+
     /// 回收站里的邮件接口无法恢复，所以先隐藏，等一会儿再真正删除，期间可撤销。
     func scheduleDelete(_ id: Int64) {
         guard isTrash == false, mail(id: id) != nil, pendingDeletes[id] == nil else { return }

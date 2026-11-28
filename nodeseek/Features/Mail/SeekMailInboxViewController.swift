@@ -515,10 +515,35 @@ final class SeekMailInboxViewController: UIViewController {
         present(UINavigationController(rootViewController: compose), animated: true)
     }
 
+    /// 归档走网页登录接口（公开 API 没有），未登录时引导去授权。
+    private func archive(_ id: Int64) {
+        model.archive(id, using: { id in
+            _ = try await SeekMailSiteSession.shared.request("mails/\(id)/archive", method: "POST")
+        }, failed: { [weak self] error in
+            self?.archiveFailed(error)
+        })
+        undoToast.showMessage(SeekMailL10n.text("邮件已归档"), in: view)
+    }
+
+    private func archiveFailed(_ error: Error) {
+        let needsLogin = (error as? SeekMailSiteSession.Failure)?.needsLogin == true
+        let message = needsLogin ? SeekMailL10n.text("归档需要先登录 SeekMail 网页") : error.localizedDescription
+        let alert = UIAlertController(title: SeekMailL10n.text("没能归档"), message: message, preferredStyle: .alert)
+        if needsLogin {
+            alert.addAction(UIAlertAction(title: SeekMailL10n.text("取消"), style: .cancel))
+            alert.addAction(UIAlertAction(title: SeekMailL10n.text("去登录"), style: .default) { [weak self] _ in
+                self?.navigationController?.pushViewController(SeekMailManagementViewController(), animated: true)
+            })
+        } else {
+            alert.addAction(UIAlertAction(title: SeekMailL10n.text("确定"), style: .default))
+        }
+        present(alert, animated: true)
+    }
+
     private func openMail(_ mail: SeekMail) {
         let detail = SeekMailDetailViewController(mailID: mail.id, model: model, onDelete: { [weak self] id in
             self?.scheduleDelete(id)
-        }, onReply: { [weak self] content in
+        }, onArchive: model.canArchive ? { [weak self] id in self?.archive(id) } : nil, onReply: { [weak self] content in
             self?.presentCompose(content)
         })
         navigationController?.pushViewController(detail, animated: true)
@@ -552,6 +577,11 @@ final class SeekMailInboxViewController: UIViewController {
                 self?.model.setFlagged(mail.id, flagged: mail.isFlagged == false)
             }
         ]
+        if model.canArchive {
+            actions.append(UIAction(title: SeekMailL10n.text("归档"), image: UIImage(systemName: "archivebox")) { [weak self] _ in
+                self?.archive(mail.id)
+            })
+        }
         // 回收站只读：不移动、不删除
         if model.isTrash == false {
             let move = moveMenu(for: mail)
@@ -634,7 +664,7 @@ extension SeekMailInboxViewController: UITableViewDataSource, UITableViewDelegat
         return UISwipeActionsConfiguration(actions: [action])
     }
 
-    /// 左滑删除，回收站里没有。
+    /// 左滑删除和归档，回收站里没有。
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard let mail = mail(at: indexPath), model.isTrash == false else { return nil }
         let action = UIContextualAction(style: .destructive, title: SeekMailL10n.text("删除")) { [weak self] _, _, done in
@@ -642,7 +672,17 @@ extension SeekMailInboxViewController: UITableViewDataSource, UITableViewDelegat
             done(true)
         }
         action.image = UIImage(systemName: "trash")
-        return UISwipeActionsConfiguration(actions: [action])
+        var actions = [action]
+        if model.canArchive {
+            let archive = UIContextualAction(style: .normal, title: SeekMailL10n.text("归档")) { [weak self] _, _, done in
+                self?.archive(mail.id)
+                done(true)
+            }
+            archive.image = UIImage(systemName: "archivebox")
+            archive.backgroundColor = .systemGray
+            actions.append(archive)
+        }
+        return UISwipeActionsConfiguration(actions: actions)
     }
 
     func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {

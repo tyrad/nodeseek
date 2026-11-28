@@ -313,3 +313,9 @@
 "暂无自定义文件夹" = "No custom folders";
 "暂无标签" = "No labels";
 "切换邮箱：%@" = "Switch mailbox: %@";
+
+/* 收件箱归档 */
+"没能归档" = "Couldn’t Archive";
+"归档需要先登录 SeekMail 网页" = "Sign in to SeekMail on the web to archive mail.";
+"去登录" = "Sign In";
+"邮件已归档" = "Archived";

@@ -392,6 +392,37 @@ struct SeekMailInboxModelTests {
         #expect(messages == ["邮件不存在"])
     }
 
+    @Test func archiveRemovesMailAndRestoresOnFailure() async throws {
+        struct Failed: Error {}
+        let model = makeModel(SeekMailRouteTransport())
+        model.start()
+        await mailWaitUntil { model.phase == .loaded }
+        #expect(model.canArchive)
+
+        var archived: [Int64] = []
+        model.archive(11, using: { archived.append($0) }, failed: { _ in Issue.record("不应失败") })
+        #expect(model.mails.map(\.id) == [12])
+        await mailWaitUntil { archived == [11] }
+
+        var failures = 0
+        model.archive(12, using: { _ in throw Failed() }, failed: { _ in failures += 1 })
+        #expect(model.mails.isEmpty)
+        await mailWaitUntil { failures == 1 }
+        // 归档失败，邮件回到原位
+        #expect(model.mails.map(\.id) == [12])
+    }
+
+    @Test func archiveIsUnavailableInTrashAndTags() async {
+        let selection = makeSelectionStore()
+        selection.scope = .trash
+        let model = makeModel(SeekMailRouteTransport(), selection: selection)
+        model.start()
+        await mailWaitUntil { model.phase == .loaded }
+        #expect(model.canArchive == false)
+        model.archive(11, using: { _ in Issue.record("不应请求") }, failed: { _ in })
+        #expect(model.mails.map(\.id) == [11, 12])
+    }
+
     @Test func trashIsReadOnly() async {
         let selection = makeSelectionStore()
         selection.scope = .trash

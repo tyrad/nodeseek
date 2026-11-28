@@ -13,6 +13,7 @@ final class SeekMailDetailViewController: UIViewController {
     private let model: SeekMailInboxModel
     /// 删除交给列表页处理，回到列表后显示可撤销的 toast。
     private let onDelete: (Int64) -> Void
+    private let onArchive: ((Int64) -> Void)?
     /// 回复由列表页弹出写信页，发送结果也在列表页提示。
     private let onReply: ((SeekMailComposeContent) -> Void)?
 
@@ -35,10 +36,11 @@ final class SeekMailDetailViewController: UIViewController {
     })
 
     init(mailID: Int64, model: SeekMailInboxModel, onDelete: @escaping (Int64) -> Void,
-         onReply: ((SeekMailComposeContent) -> Void)? = nil) {
+         onArchive: ((Int64) -> Void)? = nil, onReply: ((SeekMailComposeContent) -> Void)? = nil) {
         self.mailID = mailID
         self.model = model
         self.onDelete = onDelete
+        self.onArchive = onArchive
         self.onReply = onReply
         super.init(nibName: nil, bundle: nil)
         mail = model.mail(id: mailID)
@@ -546,7 +548,18 @@ final class SeekMailDetailViewController: UIViewController {
         })
         delete.accessibilityLabel = SeekMailL10n.text("删除")
         delete.accessibilityIdentifier = "seek-mail-detail-delete"
-        toolbarItems = [move, flexible, unread] + replyItems + [flexible, delete]
+        var trailing: [UIBarButtonItem] = [delete]
+        if let onArchive {
+            let archive = UIBarButtonItem(image: UIImage(systemName: "archivebox"), primaryAction: UIAction { [weak self] _ in
+                guard let self else { return }
+                navigationController?.popViewController(animated: true)
+                onArchive(mailID)
+            })
+            archive.accessibilityLabel = SeekMailL10n.text("归档")
+            archive.accessibilityIdentifier = "seek-mail-detail-archive"
+            trailing.insert(archive, at: 0)
+        }
+        toolbarItems = [move, flexible, unread] + replyItems + [flexible] + trailing
     }
 
     private func showToast(_ message: String) {
