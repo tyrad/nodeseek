@@ -27,7 +27,7 @@ final class SeekMailSiteSession {
         try Task.checkCancellation()
         guard web.url?.host == origin.host, web.url?.scheme == "https", !web.isLoading else {
             reset()
-            throw Failure(message: SeekMailL10n.text("请登录 SeekMail 后重试"))
+            throw Failure(message: SeekMailL10n.text("请登录 SeekMail 后重试"), needsLogin: true)
         }
         let script = """
         if (location.origin !== 'https://seek.li' || document.querySelector('#slg-box'))
@@ -97,13 +97,15 @@ final class SeekMailSiteSession {
             if record?["code"] as? String == "mailbox_cooldown", let days = record?["daysLeft"] as? Int {
                 throw Failure(message: SeekMailL10n.format("已达到创建上限，约 %@ 天后可再试。", String(days)))
             }
-            throw Failure(message: detail ?? fallback)
+            throw Failure(message: detail ?? fallback, needsLogin: status == 401 || status == 468)
         }
         return value
     }
 
     struct Failure: LocalizedError {
         let message: String
+        /// 会话缺失或过期，界面应引导登录而不是重试。
+        var needsLogin = false
         var errorDescription: String? { message }
     }
 

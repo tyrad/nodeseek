@@ -304,3 +304,5 @@
 "登录后一键创建，用于收信、未读提醒和新建邮箱。" = "Created in one tap after sign-in. Used for receiving mail, unread alerts and new mailboxes.";
 "NodeSeek iOS" = "NodeSeek iOS";
 "Key 已创建，但没能保存到本机钥匙串，请重试" = "The key was created but couldn't be saved to the Keychain. Please try again.";
+"登录 SeekMail 后可查看「%@」" = "Sign in to SeekMail to view “%@”";
+"已通过 API Key 连接" = "Connected with API Key";

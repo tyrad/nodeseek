@@ -256,7 +256,8 @@ final class SeekMailHomeViewController: UIViewController {
         let canCompose = inbox?.model.canCompose
         // 未读数变化不影响导航操作，复用按钮以免系统重复过渡。
         if bound, let inbox {
-            let label = inbox.model.scopeTitle
+            // 文件夹已在 Tab 里标出，标题固定为「邮箱」，避免重复。
+            let label = SeekMailL10n.text("邮箱")
             if navigationInbox === inbox, navigationCanCompose == canCompose, title == label { return }
             title = label
         }
@@ -282,7 +283,7 @@ final class SeekMailHomeViewController: UIViewController {
         navigationItem.leftBarButtonItem = drawer
         guard bound else {
             if let page = content as? SeekMailSiteList {
-                title = page.destination.name
+                title = SeekMailL10n.text("邮箱")
                 let search = UIBarButtonItem(image: UIImage(systemName: "magnifyingglass"), primaryAction: UIAction { [weak page] _ in page?.searchMail() })
                 search.accessibilityLabel = SeekMailL10n.text("搜索邮件")
                 let compose = UIBarButtonItem(image: UIImage(systemName: "square.and.pencil"), primaryAction: UIAction { [weak self, weak page] _ in
@@ -324,7 +325,7 @@ final class SeekMailHomeViewController: UIViewController {
             }
             drawer.folders = inbox.model.folders.map { ["id": $0.id, "name": $0.name] }
             drawer.selectedMailbox = inbox.model.selectedMailboxID
-            drawer.account = "SeekMail · API Key"
+            drawer.account = SeekMailL10n.text("已通过 API Key 连接")
             drawer.counts["inbox"] = inbox.model.selectedMailboxID.flatMap { inbox.model.unreadByMailbox[$0] } ?? inbox.model.unreadTotal
             switch inbox.model.scope {
             case .inbox: drawer.current = .inbox

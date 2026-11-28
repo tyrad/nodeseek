@@ -45,10 +45,13 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
             scrollView.delegate = singleLine ? self : nil
             scrollView.showsHorizontalScrollIndicator = false
             scrollView.showsVerticalScrollIndicator = !singleLine
+            // 首页下面紧跟文件夹 Tab，只保留 Tab 底部一条分隔线。
+            bottomSeparator.isHidden = singleLine
             setNeedsLayout()
         }
     }
     private let unreadHint = UIButton(type: .custom)
+    private let bottomSeparator = UIView()
     private var revealSelection = false
 
     static let collapsedRows = 2
@@ -85,7 +88,7 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
         scrollView.addSubview(toggleButton)
         configureSettingsButton()
         configureUnreadHint()
-        let separator = UIView()
+        let separator = bottomSeparator
         separator.backgroundColor = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         addSubview(separator)
@@ -226,7 +229,7 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
             button.frame = CGRect(x: x, y: Self.insets.top, width: widths[index], height: Self.rowHeight)
             x += widths[index] + Self.spacing
         }
-        let height = Self.insets.top + Self.rowHeight + Self.insets.bottom
+        let height = Self.insets.top + Self.rowHeight + 4
         scrollView.frame = CGRect(x: 0, y: 0, width: max(width, 0), height: height)
         scrollView.contentSize = CGSize(width: max(x - Self.spacing + 8, width), height: height)
         scrollView.isScrollEnabled = true

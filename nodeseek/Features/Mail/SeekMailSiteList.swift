@@ -42,6 +42,7 @@ enum SeekMailDestination: Equatable {
 }
 
 final class SeekMailSiteList: SeekMailNativeTable {
+    override class var tableStyle: UITableView.Style { .plain }
     var destination: SeekMailDestination = .inbox
     var mailbox: Int64?
     var requiredAddress: String?
@@ -80,16 +81,28 @@ final class SeekMailSiteList: SeekMailNativeTable {
         mails.removeAll()
         models.removeAll()
         more = false
-        sections = [Section(nil, [Row(title: tr("正在加载…"))])]
+        sections = []
+        showState(tr("正在加载…"))
         fetchPage()
+    }
+
+    /// 空列表、加载中和出错都用居中提示，和 Key 收件箱一致。
+    private func showState(_ message: String?, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        table.backgroundView = message.map { SeekMailStateView(message: $0, actionTitle: actionTitle, action: action) }
+        table.separatorStyle = message == nil ? .singleLine : .none
     }
 
     override func showLoadError(_ error: Error) {
         mails.removeAll()
         models.removeAll()
-        super.showLoadError(error)
-        if let bind {
-            sections.append(Section(nil, [Row(title: tr("绑定 API Key"), icon: "key", action: bind)]))
+        sections = []
+        table.refreshControl?.endRefreshing()
+        if (error as? SeekMailSiteSession.Failure)?.needsLogin == true {
+            showState(SeekMailL10n.format("登录 SeekMail 后可查看「%@」", destination.name),
+                      actionTitle: tr("登录 SeekMail")) { [weak self] in self?.authorize() }
+        } else {
+            let message = (error as? SeekMailError)?.userMessage ?? error.localizedDescription
+            showState(message, actionTitle: tr("重试")) { [weak self] in self?.reload() }
         }
     }
 
@@ -110,13 +123,13 @@ final class SeekMailSiteList: SeekMailNativeTable {
             for row in page { if let mail = model(row) { models[mail.id] = mail } }
             mails += page
             more = !page.isEmpty && mails.count < ((value as? Record)?["total"] as? Int ?? (page.count == 40 ? mails.count + 1 : mails.count))
-            var rows = mails.map { mail in
+            var rows: [Row] = mails.map { mail in
                 Row(title: mail.mailText("subject").isEmpty ? tr("无主题") : mail.mailText("subject"),
                     subtitle: destination.path == "mails" ? mail.mailText("fromAddress") : mail.mailText("toAddress"),
                     icon: mail["isFlagged"] as? Bool == true ? "star.fill" : nil,
                     action: { [weak self] in self?.open(mail) })
             }
-            if rows.isEmpty { rows.append(Row(title: tr("暂无邮件"), icon: destination.label.1)) }
+            showState(rows.isEmpty ? tr("暂无邮件") : nil)
             if more { rows.append(Row(title: tr("加载更多"), action: { [weak self] in self?.fetchPage() })) }
             sections = [Section(nil, rows)]
         }

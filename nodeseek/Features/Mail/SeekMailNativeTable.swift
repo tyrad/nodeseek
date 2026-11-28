@@ -15,7 +15,9 @@ class SeekMailNativeTable: UIViewController, UITableViewDataSource, UITableViewD
         var rows: [Row]
         init(_ title: String? = nil, _ rows: [Row]) { self.title = title; self.rows = rows }
     }
-    let table = UITableView(frame: .zero, style: .insetGrouped)
+    /// 邮件列表用平铺样式，和 Key 收件箱一致；设置类页面用分组卡片。
+    class var tableStyle: UITableView.Style { .insetGrouped }
+    lazy var table = UITableView(frame: .zero, style: Self.tableStyle)
     var sections: [Section] = [] { didSet { if isViewLoaded { table.reloadData() } } }
     var loadTask: Task<Void, Never>?
     var submitting = false
@@ -25,7 +27,7 @@ class SeekMailNativeTable: UIViewController, UITableViewDataSource, UITableViewD
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = Self.tableStyle == .plain ? .systemBackground : .systemGroupedBackground
         table.translatesAutoresizingMaskIntoConstraints = false
         table.dataSource = self
         table.delegate = self
