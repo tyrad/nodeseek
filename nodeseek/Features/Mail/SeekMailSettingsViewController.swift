@@ -27,7 +27,6 @@ final class SeekMailSettingsViewController: UIViewController {
         /// 新建邮箱的弹窗；创建成功后回调，用于在本页提示。
         var makeCreateMailbox: (_ onCreated: @escaping (SeekMailbox) -> Void) -> UIViewController
         var refreshMailboxes: () -> Void
-        var editHomeFolders: () -> Void = {}
         /// 草稿、已发送、转让等功能需要网页授权。
         var login: () -> Void = {}
         var replaceKey: () -> Void
@@ -37,7 +36,7 @@ final class SeekMailSettingsViewController: UIViewController {
 
     private enum Section: Int, CaseIterable { case display, mailboxes, key, remove }
     private enum Row {
-        case tabBadge, autoRefresh, homeFolders
+        case tabBadge, autoRefresh
         case createMailbox, storage, manage
         case replaceKey, login
         case removeKey
@@ -95,14 +94,8 @@ final class SeekMailSettingsViewController: UIViewController {
             self, selector: #selector(textSizeDidChange),
             name: AppTextSizeSettings.didChangeNotification, object: nil
         )
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(homeFoldersDidChange),
-            name: SeekMailHomeFolders.didChangeNotification, object: nil
-        )
         loadStorage()
     }
-
-    @objc private func homeFoldersDidChange() { reloadRow(.homeFolders) }
 
     @objc private func textSizeDidChange() {
         toast.refreshFonts()
@@ -111,7 +104,7 @@ final class SeekMailSettingsViewController: UIViewController {
 
     private func rows(in section: Section) -> [Row] {
         switch section {
-        case .display: return [.homeFolders, .tabBadge, .autoRefresh]
+        case .display: return [.tabBadge, .autoRefresh]
         case .mailboxes: return [.createMailbox, .storage, .manage]
         case .key: return [.replaceKey, .login]
         case .remove: return [.removeKey]
@@ -282,10 +275,6 @@ extension SeekMailSettingsViewController: UITableViewDataSource, UITableViewDele
         case .replaceKey:
             content.text = SeekMailL10n.text("更换 API Key")
             cell.accessoryType = .disclosureIndicator
-        case .homeFolders:
-            content.text = SeekMailL10n.text("首页文件夹")
-            content.secondaryText = SeekMailHomeFolders.load().map(\.shortName).joined(separator: "、")
-            cell.accessoryType = .disclosureIndicator
         case .login:
             content.text = SeekMailL10n.text("网页授权")
             content.secondaryText = SeekMailL10n.text("草稿、已发送、转让")
@@ -328,7 +317,6 @@ extension SeekMailSettingsViewController: UITableViewDataSource, UITableViewDele
             }
             navigationController?.pushViewController(management, animated: true)
         case .replaceKey: actions.replaceKey()
-        case .homeFolders: actions.editHomeFolders()
         case .login: actions.login()
         case .removeKey: confirmRemoveKey()
         case .tabBadge, .autoRefresh: break

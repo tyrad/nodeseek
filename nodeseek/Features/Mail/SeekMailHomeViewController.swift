@@ -22,10 +22,6 @@ final class SeekMailHomeViewController: UIViewController {
     private let selectionStore: SeekMailSelectionStore
     private let cache: SeekMailListCache?
     private let memoryCache: SeekMailMemoryCache?
-    private let header = SeekMailHomeHeader()
-    /// 只有网页授权时的邮箱列表，用于首页邮箱标签。
-    private var websiteBoxes: [SeekMailSiteSession.Record] = []
-    private var websiteBoxesTask: Task<Void, Never>?
 
     /// transport 只在测试里替换，正常使用走 URLSession。
     init(keyStore: SeekMailAPIKeyStoring = SeekMailAPIKeyStore.shared,
@@ -49,7 +45,6 @@ final class SeekMailHomeViewController: UIViewController {
         view.backgroundColor = .systemBackground
         // 搜索框挂在导航栏上，结果直接显示在本页
         definesPresentationContext = true
-        setupHeader()
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyDidChange),
             name: SeekMailAPIKeyStore.didChangeNotification, object: nil
@@ -69,41 +64,6 @@ final class SeekMailHomeViewController: UIViewController {
         render()
     }
 
-    private func setupHeader() {
-        header.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(header)
-        let area = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: area.topAnchor),
-            header.leadingAnchor.constraint(equalTo: area.leadingAnchor),
-            header.trailingAnchor.constraint(equalTo: area.trailingAnchor)
-        ])
-        header.mailboxes.onSelect = { [weak self] id in
-            guard let self else { return }
-            select(currentDestination, mailbox: id)
-        }
-        header.mailboxes.onCopyAddress = { address in
-            UIPasteboard.general.string = address
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        }
-        header.mailboxes.onSettings = { [weak self] in
-            guard let self else { return }
-            if keyInbox != nil { showSettings() } else { showManagement() }
-        }
-        header.folders.onSelect = { [weak self] item in
-            guard let self else { return }
-            select(item, mailbox: currentMailbox)
-        }
-        header.folders.onCloseTemporary = { [weak self] in
-            guard let self else { return }
-            select(SeekMailHomeFolders.load().first ?? .inbox, mailbox: currentMailbox)
-        }
-        NotificationCenter.default.addObserver(self, selector: #selector(homeFoldersDidChange),
-                                               name: SeekMailHomeFolders.didChangeNotification, object: nil)
-    }
-
-    @objc private func homeFoldersDidChange() { updateHeader() }
-
     /// 当前列表对应的文件夹：Key 列表按筛选范围换算，网页列表直接取目的地。
     private var currentDestination: SeekMailDestination {
         if let page = content as? SeekMailSiteList { return page.destination }
@@ -119,39 +79,6 @@ final class SeekMailHomeViewController: UIViewController {
 
     private var currentMailbox: Int64? {
         keyInbox?.model.selectedMailboxID ?? websiteMailbox
-    }
-
-    private func updateHeader() {
-        let showsHeader = content is SeekMailInboxViewController || content is SeekMailSiteList
-        header.isHidden = !showsHeader
-        guard showsHeader else { return }
-        let tags: [SeekMailMailboxTag]
-        if let inbox = keyInbox {
-            tags = inbox.model.mailboxTags
-        } else if websiteBoxes.isEmpty {
-            tags = []
-        } else {
-            tags = [SeekMailMailboxTag(id: nil, title: SeekMailL10n.text("全部"), unread: 0)] + websiteBoxes.compactMap { box in
-                guard let id = box.mailID else { return nil }
-                let address = box.mailText("address")
-                return SeekMailMailboxTag(id: id, title: String(address.split(separator: "@").first ?? Substring(address)),
-                                          unread: 0, address: address)
-            }
-        }
-        header.mailboxes.update(tags: tags, selectedID: currentMailbox, expanded: false)
-        header.folders.update(pinned: SeekMailHomeFolders.load(), current: currentDestination)
-    }
-
-    /// 只有网页授权时，首页邮箱标签来自网站的归属列表。
-    private func loadWebsiteBoxes() {
-        websiteBoxesTask?.cancel()
-        websiteBoxesTask = Task { [weak self] in
-            guard let value = try? await SeekMailSiteSession.shared.request("mailboxes"),
-                  let boxes = try? SeekMailSiteSession.records(value, key: "owned"), !Task.isCancelled, let self else { return }
-            websiteBoxes = boxes
-            if let mailbox = websiteMailbox, !boxes.contains(where: { $0.mailID == mailbox }) { websiteMailbox = nil }
-            updateHeader()
-        }
     }
 
     private func render() {
@@ -193,7 +120,6 @@ final class SeekMailHomeViewController: UIViewController {
             page.mailbox = websiteMailbox
             page.bind = { [weak self] in self?.showReplaceKey() }
             next = page
-            loadWebsiteBoxes()
         }
         replaceContent(with: next)
         configureNavigationItems(bound: key != nil)
@@ -222,7 +148,6 @@ final class SeekMailHomeViewController: UIViewController {
         page.mailbox = websiteMailbox
         page.bind = { [weak self] in self?.showReplaceKey() }
         replaceContent(with: page)
-        loadWebsiteBoxes()
         configureNavigationItems(bound: false)
     }
 
@@ -234,15 +159,11 @@ final class SeekMailHomeViewController: UIViewController {
         }
         addChild(next)
         next.view.translatesAutoresizingMaskIntoConstraints = false
-        view.insertSubview(next.view, belowSubview: header)
+        view.addSubview(next.view)
         let area = view.safeAreaLayoutGuide
         content = next
-        updateHeader()
-        // 首页标签只在邮件列表上方显示，绑定页等占满整页。
-        let top = header.isHidden ? next.view.topAnchor.constraint(equalTo: area.topAnchor)
-            : next.view.topAnchor.constraint(equalTo: header.bottomAnchor)
         NSLayoutConstraint.activate([next.view.leadingAnchor.constraint(equalTo: area.leadingAnchor),
-            next.view.trailingAnchor.constraint(equalTo: area.trailingAnchor), top,
+            next.view.trailingAnchor.constraint(equalTo: area.trailingAnchor), next.view.topAnchor.constraint(equalTo: area.topAnchor),
             next.view.bottomAnchor.constraint(equalTo: area.bottomAnchor)])
         next.didMove(toParent: self)
     }
@@ -251,13 +172,12 @@ final class SeekMailHomeViewController: UIViewController {
     private var navigationCanCompose: Bool?
 
     private func configureNavigationItems(bound: Bool) {
-        updateHeader()
         let inbox = content as? SeekMailInboxViewController
         let canCompose = inbox?.model.canCompose
         // 未读数变化不影响导航操作，复用按钮以免系统重复过渡。
         if bound, let inbox {
-            // 文件夹已在 Tab 里标出，标题固定为「邮箱」，避免重复。
-            let label = SeekMailL10n.text("邮箱")
+            // 和网页手机版一样，标题显示当前文件夹。
+            let label = currentDestination.name
             if navigationInbox === inbox, navigationCanCompose == canCompose, title == label { return }
             title = label
         }
@@ -283,7 +203,7 @@ final class SeekMailHomeViewController: UIViewController {
         navigationItem.leftBarButtonItem = drawer
         guard bound else {
             if let page = content as? SeekMailSiteList {
-                title = SeekMailL10n.text("邮箱")
+                title = page.destination.name
                 let search = UIBarButtonItem(image: UIImage(systemName: "magnifyingglass"), primaryAction: UIAction { [weak page] _ in page?.searchMail() })
                 search.accessibilityLabel = SeekMailL10n.text("搜索邮件")
                 let compose = UIBarButtonItem(image: UIImage(systemName: "square.and.pencil"), primaryAction: UIAction { [weak self, weak page] _ in
@@ -325,7 +245,6 @@ final class SeekMailHomeViewController: UIViewController {
             }
             drawer.folders = inbox.model.folders.map { ["id": $0.id, "name": $0.name] }
             drawer.selectedMailbox = inbox.model.selectedMailboxID
-            drawer.account = SeekMailL10n.text("已通过 API Key 连接")
             drawer.counts["inbox"] = inbox.model.selectedMailboxID.flatMap { inbox.model.unreadByMailbox[$0] } ?? inbox.model.unreadTotal
             switch inbox.model.scope {
             case .inbox: drawer.current = .inbox
@@ -341,10 +260,23 @@ final class SeekMailHomeViewController: UIViewController {
             drawer.selectedMailbox = websiteMailbox
         }
         drawer.manage = { [weak self] in self?.showManagement() }
-        drawer.editHomeFolders = { [weak self] in self?.showHomeFolders() }
+        drawer.settings = { [weak self] in
+            guard let self else { return }
+            if keyInbox != nil { showSettings() } else { showManagement() }
+        }
+        drawer.compose = { [weak self] in self?.compose() }
         drawer.choose = { [weak self] item, mailbox in self?.select(item, mailbox: mailbox) }
         drawer.modalPresentationStyle = .overFullScreen
         present(drawer, animated: false)
+    }
+
+    /// 侧栏的「写邮件」：有 Key 用原生写信，否则用网页会话。
+    private func compose() {
+        if let inbox = keyInbox, inbox.model.canCompose {
+            if content === inbox { inbox.presentCompose() } else { presentKeyCompose(inbox) }
+        } else if let page = content as? SeekMailSiteList {
+            page.composeSite(mailboxID: page.mailbox) { [weak page] in page?.reload() }
+        }
     }
 
     private func login() {
@@ -353,19 +285,6 @@ final class SeekMailHomeViewController: UIViewController {
             (self?.content as? SeekMailSiteList)?.reload()
         }
         navigationController?.pushViewController(auth, animated: true)
-    }
-
-    /// 自定义文件夹优先用 Key 读取，没有 Key 时用网页会话。
-    private func showHomeFolders() {
-        let provider = keyInbox?.model.provider
-        let page = SeekMailHomeFoldersViewController {
-            if let provider { return try await provider.folders().map { SeekMailDestination.folder($0.id, $0.name) } }
-            let value = try await SeekMailSiteSession.shared.request("folders")
-            return try SeekMailSiteSession.records(value).compactMap { record in
-                record.mailID.map { SeekMailDestination.folder($0, record.mailText("name")) }
-            }
-        }
-        navigationController?.pushViewController(page, animated: true)
     }
 
     private func select(_ item: SeekMailDestination, mailbox: Int64?) {
@@ -460,7 +379,6 @@ final class SeekMailHomeViewController: UIViewController {
                 inbox?.makeCreateMailboxController(onCreated: onCreated) ?? UIViewController()
             },
             refreshMailboxes: { [weak inbox] in inbox?.model.refreshAfterManagement() },
-            editHomeFolders: { [weak self] in self?.showHomeFolders() },
             login: { [weak self] in self?.login() },
             replaceKey: { [weak self] in self?.showReplaceKey() },
             removeKey: { [weak self] in self?.removeKey() }

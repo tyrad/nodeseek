@@ -306,3 +306,10 @@
 "Key 已创建，但没能保存到本机钥匙串，请重试" = "The key was created but couldn't be saved to the Keychain. Please try again.";
 "登录 SeekMail 后可查看「%@」" = "Sign in to SeekMail to view “%@”";
 "已通过 API Key 连接" = "Connected with API Key";
+
+/* 网页风格侧栏 */
+"写邮件" = "Compose";
+"邮件" = "Mail";
+"暂无自定义文件夹" = "No custom folders";
+"暂无标签" = "No labels";
+"切换邮箱：%@" = "Switch mailbox: %@";

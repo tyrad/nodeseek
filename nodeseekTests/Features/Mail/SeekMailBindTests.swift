@@ -139,7 +139,7 @@ struct SeekMailBindTests {
         #expect(home.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "seek-mail-more" } == false)
         #expect(home.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "seek-mail-drawer-button")
         #expect(inbox.view.mailTestView(id: "seek-mail-settings") == nil)
-        // 邮箱用页面顶部的标签切换，导航栏只显示标题
+        // 邮箱在侧栏切换，导航栏只显示标题
         #expect(home.navigationItem.titleView == nil)
         // 搜索框在页面底部，不挂到导航栏，避免返回时底部 Tab 跳动
         #expect(home.navigationItem.searchController == nil)
@@ -152,34 +152,13 @@ struct SeekMailBindTests {
         home.view.layoutIfNeeded()
         #expect(home.view.mailTestView(id: "seek-mail-row-11") != nil)
 
-        // 首页上方是邮箱标签和常用文件夹
-        #expect(home.view.mailTestView(id: "seek-mail-home-header")?.isHidden == false)
+        // 和网页手机版一样，标题就是当前文件夹
+        #expect(home.title == "收件箱")
 
         store.clear()
         #expect(home.children.first is SeekMailOnboardingViewController)
-        #expect(home.view.mailTestView(id: "seek-mail-home-header")?.isHidden == true)
         #expect(home.children.count == 1)
         #expect(home.navigationItem.titleView == nil)
-    }
-
-    @Test func homeFoldersRoundTripAndFallback() throws {
-        let suite = "home-folders-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(SeekMailHomeFolders.load(defaults: defaults) == SeekMailHomeFolders.fallback)
-        let items: [SeekMailDestination] = [.sent, .folder(7, "发票:2026"), .archived, .tag(3, "重要"), .spam]
-        SeekMailHomeFolders.save(items, defaults: defaults)
-        // 最多保存 4 个，名称里带冒号也能还原
-        #expect(SeekMailHomeFolders.load(defaults: defaults) == Array(items.prefix(4)))
-        #expect(SeekMailDestination(storageValue: "unknown") == nil)
-    }
-
-    @Test func homeHeaderShowsPinnedAndTemporaryFolder() throws {
-        let tabs = SeekMailDestinationTabsView(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
-        tabs.update(pinned: [.inbox, .flagged], current: .archived)
-        #expect(tabs.mailTestView(id: "seek-mail-home-folder-archived") is UIButton)
-        tabs.update(pinned: [.inbox, .flagged], current: .inbox)
-        #expect(tabs.mailTestView(id: "seek-mail-home-folder-archived") == nil)
     }
 
     @Test func expiredKeyReturnsToBindWithReason() async throws {

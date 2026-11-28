@@ -31,7 +31,7 @@ extension SeekMailInboxModel {
 }
 
 /// 邮箱标签平铺，固定在列表上方。超过两行默认折叠，选中的邮箱始终可见；展开后最多占半屏，再多就在区域内滚动。
-final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
+final class SeekMailMailboxTagsView: UIView {
     var onSelect: ((Int64?) -> Void)?
     var onToggle: ((Bool) -> Void)?
     /// 注册网站时要填自己的地址，长按标签直接复制。
@@ -39,20 +39,6 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
     /// 行尾的邮箱设置入口，固定在第一行右侧，不随标签折叠或滚动。
     var onSettings: (() -> Void)?
     private(set) var isExpanded = false
-    /// 首页用单行横滑列出全部邮箱，不折叠；屏外邮箱有未读时行尾显示红点。
-    var singleLine = false {
-        didSet {
-            scrollView.delegate = singleLine ? self : nil
-            scrollView.showsHorizontalScrollIndicator = false
-            scrollView.showsVerticalScrollIndicator = !singleLine
-            // 首页下面紧跟文件夹 Tab，只保留 Tab 底部一条分隔线。
-            bottomSeparator.isHidden = singleLine
-            setNeedsLayout()
-        }
-    }
-    private let unreadHint = UIButton(type: .custom)
-    private let bottomSeparator = UIView()
-    private var revealSelection = false
 
     static let collapsedRows = 2
     /// 字号调大时标签跟着变高，默认档是 30。
@@ -87,8 +73,7 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
         toggleButton.addAction(UIAction { [weak self] _ in self?.toggle() }, for: .touchUpInside)
         scrollView.addSubview(toggleButton)
         configureSettingsButton()
-        configureUnreadHint()
-        let separator = bottomSeparator
+        let separator = UIView()
         separator.backgroundColor = .separator
         separator.translatesAutoresizingMaskIntoConstraints = false
         addSubview(separator)
@@ -115,7 +100,6 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
                 return button
             }
         }
-        if selectedID != self.selectedID || tags.map(\.id) != self.tags.map(\.id) { revealSelection = true }
         self.tags = tags
         self.selectedID = selectedID
         isExpanded = expanded
@@ -181,10 +165,6 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
             max(width, stableWidths.indices.contains(index) ? stableWidths[index] : 0)
         }
         let widths = stableWidths.map { min($0, available) }
-        if singleLine {
-            layoutSingleLine(widths: widths, width: settingsDivider.frame.minX - 4)
-            return
-        }
 
         var visible = Array(buttons.indices)
         var toggleTitle: String?
@@ -220,61 +200,6 @@ final class SeekMailMailboxTagsView: UIView, UIScrollViewDelegate {
         scrollView.isScrollEnabled = contentHeight > height
         if heightConstraint.constant != height { heightConstraint.constant = height }
     }
-
-    private func layoutSingleLine(widths: [CGFloat], width: CGFloat) {
-        toggleButton.isHidden = true
-        var x = Self.insets.left
-        for (index, button) in buttons.enumerated() {
-            button.isHidden = false
-            button.frame = CGRect(x: x, y: Self.insets.top, width: widths[index], height: Self.rowHeight)
-            x += widths[index] + Self.spacing
-        }
-        let height = Self.insets.top + Self.rowHeight + 4
-        scrollView.frame = CGRect(x: 0, y: 0, width: max(width, 0), height: height)
-        scrollView.contentSize = CGSize(width: max(x - Self.spacing + 8, width), height: height)
-        scrollView.isScrollEnabled = true
-        if heightConstraint.constant != height { heightConstraint.constant = height }
-        if revealSelection, let index = tags.firstIndex(where: { $0.id == selectedID }), buttons.indices.contains(index) {
-            revealSelection = false
-            scrollView.scrollRectToVisible(buttons[index].frame.insetBy(dx: -24, dy: 0), animated: window != nil)
-        }
-        updateUnreadHint()
-    }
-
-    private func configureUnreadHint() {
-        var configuration = UIButton.Configuration.plain()
-        configuration.image = UIImage(systemName: "circle.fill")
-        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 7)
-        configuration.baseForegroundColor = .systemRed
-        unreadHint.configuration = configuration
-        unreadHint.accessibilityLabel = SeekMailL10n.text("后面还有未读邮箱")
-        unreadHint.accessibilityIdentifier = "seek-mail-tags-unread-hint"
-        unreadHint.isHidden = true
-        unreadHint.addAction(UIAction { [weak self] _ in self?.revealHiddenUnread() }, for: .touchUpInside)
-        addSubview(unreadHint)
-    }
-
-    /// 第一个滚到右侧屏外、且有未读的邮箱。
-    private var hiddenUnreadIndex: Int? {
-        let visibleMaxX = scrollView.contentOffset.x + scrollView.bounds.width
-        return zip(tags, buttons).enumerated().first { _, pair in
-            pair.0.id != nil && pair.0.unread > 0 && pair.1.frame.midX > visibleMaxX
-        }?.offset
-    }
-
-    private func updateUnreadHint() {
-        let show = singleLine && hiddenUnreadIndex != nil
-        unreadHint.isHidden = !show
-        guard show else { return }
-        unreadHint.frame = CGRect(x: scrollView.frame.maxX - 22, y: Self.insets.top, width: 22, height: Self.rowHeight)
-    }
-
-    private func revealHiddenUnread() {
-        guard let index = hiddenUnreadIndex else { return }
-        scrollView.scrollRectToVisible(buttons[index].frame.insetBy(dx: -24, dy: 0), animated: true)
-    }
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) { updateUnreadHint() }
 
     /// 折叠时尽量多放标签，但要和「展开 N 个」一起挤进两行；选中的邮箱在被折叠的部分时，换到可见的最后一位。
     private func collapsedPlan(widths: [CGFloat], available: CGFloat) -> ([Int], String) {
