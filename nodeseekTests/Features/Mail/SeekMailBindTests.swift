@@ -122,13 +122,15 @@ struct SeekMailBindTests {
     // MARK: - 入口页
 
     @Test func homeSwitchesBetweenBindAndInboxWhenKeyChanges() async throws {
+        SeekMailOnboardingViewController.Preference.skippedKey = false
         let store = InMemorySeekMailKeyStore()
         let transport = SeekMailRouteTransport()
         let home = SeekMailHomeViewController(keyStore: store, transport: transport.load, selectionStore: makeSelectionStore(), cache: nil, memoryCache: nil)
         home.loadViewIfNeeded()
 
-        #expect(home.children.first is SeekMailSiteList)
-        #expect(home.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "seek-mail-drawer-button")
+        // 没有 Key 时先显示授权引导，目录要等授权后再用
+        #expect(home.children.first is SeekMailOnboardingViewController)
+        #expect(home.navigationItem.leftBarButtonItem == nil)
 
         store.save(apiKey: "sk_live_ok")
         let inbox = try #require(home.children.first as? SeekMailInboxViewController)
@@ -150,10 +152,34 @@ struct SeekMailBindTests {
         home.view.layoutIfNeeded()
         #expect(home.view.mailTestView(id: "seek-mail-row-11") != nil)
 
+        // 首页上方是邮箱标签和常用文件夹
+        #expect(home.view.mailTestView(id: "seek-mail-home-header")?.isHidden == false)
+
         store.clear()
-        #expect(home.children.first is SeekMailSiteList)
+        #expect(home.children.first is SeekMailOnboardingViewController)
+        #expect(home.view.mailTestView(id: "seek-mail-home-header")?.isHidden == true)
         #expect(home.children.count == 1)
         #expect(home.navigationItem.titleView == nil)
+    }
+
+    @Test func homeFoldersRoundTripAndFallback() throws {
+        let suite = "home-folders-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(SeekMailHomeFolders.load(defaults: defaults) == SeekMailHomeFolders.fallback)
+        let items: [SeekMailDestination] = [.sent, .folder(7, "发票:2026"), .archived, .tag(3, "重要"), .spam]
+        SeekMailHomeFolders.save(items, defaults: defaults)
+        // 最多保存 4 个，名称里带冒号也能还原
+        #expect(SeekMailHomeFolders.load(defaults: defaults) == Array(items.prefix(4)))
+        #expect(SeekMailDestination(storageValue: "unknown") == nil)
+    }
+
+    @Test func homeHeaderShowsPinnedAndTemporaryFolder() throws {
+        let tabs = SeekMailDestinationTabsView(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
+        tabs.update(pinned: [.inbox, .flagged], current: .archived)
+        #expect(tabs.mailTestView(id: "seek-mail-home-folder-archived") is UIButton)
+        tabs.update(pinned: [.inbox, .flagged], current: .inbox)
+        #expect(tabs.mailTestView(id: "seek-mail-home-folder-archived") == nil)
     }
 
     @Test func expiredKeyReturnsToBindWithReason() async throws {

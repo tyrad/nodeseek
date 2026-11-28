@@ -179,7 +179,8 @@ struct AppNavigationLayoutTests {
         tabs.select(.mail)
         let mail = try #require(tabs.selectedViewController as? SeekMailHomeViewController)
         #expect(tabs.navigationItem.title == mail.navigationItem.title)
-        #expect(tabs.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "seek-mail-drawer-button")
+        // 未授权时是引导页，没有目录按钮；授权后是目录按钮。两种状态都要同步到外层导航栏
+        #expect(tabs.navigationItem.leftBarButtonItem?.accessibilityIdentifier == mail.navigationItem.leftBarButtonItem?.accessibilityIdentifier)
         #expect(mail.tabBarItem.image != nil)
     }
 

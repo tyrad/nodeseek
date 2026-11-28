@@ -8,6 +8,18 @@
 
 进入管理台时，未认证会话跳到登录页；页面提供用户名密码和 NodeSeek 登录。后者打开 NodeSeek Connect 子窗口；点 Connect 后，原窗口取得会话并返回管理页。登录页提示首次登录会创建邮箱账号。App 在系统 WebKit 中完成登录及官方 Key 签发。邮箱首页、侧栏、八个系统文件夹、自定义文件夹与标签、新建及转让表单使用 UIKit。持有 Key 时，常规邮件、文件夹、新建与写信使用公开 API；星标列表、草稿、已发送、归档、稍后提醒以及转让使用登录会话。仅有登录会话也可以进入收件箱。带邮箱筛选切换到会话接口时按完整地址核对归属，服务端凭据留在各自的请求通道中。[登录页](https://seek.li/login) · [开发者控制台](https://seek.li/manage/support?tab=developer)
 
+### 首次授权与一键创建 Key
+
+2026-11-28 在开发者页的前端代码中核实：登录会话可以调用 `GET /api/api-keys` 列出 Key，`POST /api/api-keys` 创建 Key，请求体为 `{name, scopes, expiresAt?}`，响应里的 `key` 是完整密钥（只返回这一次），`DELETE /api/api-keys/{id}` 删除。网页可选的权限分组有邮件、邮箱、联系人、文件夹、标签、过滤规则、签名、存储和附件。
+
+App 首次进入邮箱时显示两步引导：先用 NodeSeek 登录 SeekMail，再用登录会话创建名为「NodeSeek iOS」的 Key。默认勾选 `mail:read`、`mail:manage`、`mailbox:read`、`folder:read`、`folder:write`、`tag:read`、`tag:write`、`attachment:read`、`storage:read` 和 `mail:send`；`mailbox:write` 可能产生星辰费用，默认关闭。新 Key 先请求一次邮箱列表验证，再写入钥匙串；保存失败时删除刚创建的 Key。用户可以改为粘贴已有 Key，或跳过 Key 只用网页授权。
+
+2026-11-28 在 iPhone Duo 模拟器实测：未签名构建无法写钥匙串，显示「Key 已创建，但没能保存到本机钥匙串，请重试」，服务端列表中没有残留新 Key；签名构建一键创建后直接进入原生收件箱。
+
+### 首页布局
+
+首页第一行用单行横滑列出全部邮箱（不限个数），齿轮在右侧；屏外邮箱有未读时行尾显示红点。第二行是固定文件夹，默认收件箱、星标、稍后提醒，最多 4 个，在「邮箱设置 → 首页文件夹」或抽屉里调整。从抽屉选未固定的文件夹时，它临时排在末尾，再点一次关闭。抽屉和网页手机版一致，只放系统文件夹、文件夹和标签，不再切换邮箱。
+
 ## 新建和列表
 
 下表公开接口的前缀是 `/openapi/v1`。网页自身使用 `/api` 和登录会话；两套地址检查的 HTTP 方法不同。[官方 OpenAPI](https://seek.li/api/openapi.json) · [此前的账号实测](2026-11-16-seekli-mail-design.md)

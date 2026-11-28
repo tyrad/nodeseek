@@ -275,3 +275,32 @@
 "重新发送" = "Resend";
 "删除草稿" = "Delete draft";
 "删除已发送邮件" = "Delete sent message";
+
+/* 首页标签与授权引导 */
+"星标" = "Starred";
+"草稿" = "Drafts";
+"未固定到首页，再点一次关闭" = "Not pinned to Home. Tap again to close.";
+"首页文件夹" = "Home Folders";
+"首页文件夹 · 最多 %@ 个" = "Home folders · up to %@";
+"可添加" = "Available";
+"其余文件夹在左上角的目录里打开。" = "Open other folders from the sidebar at the top left.";
+"后面还有未读邮箱" = "More mailboxes with unread mail";
+"授权" = "Authorization";
+"网页授权" = "Web Sign-in";
+"草稿、已发送、转让" = "Drafts, Sent, Transfers";
+"已登录" = "Signed in";
+"连接 SeekMail" = "Connect SeekMail";
+"两步完成，之后收发邮件、切换邮箱和管理都在 App 里完成。" = "Two quick steps, then read, send, switch and manage mail right in the app.";
+"用 NodeSeek 账号授权。草稿、已发送、文件夹、转让和共享需要它。" = "Authorize with your NodeSeek account. Drafts, Sent, folders, transfers and sharing need it.";
+"使用 NodeSeek 登录" = "Sign in with NodeSeek";
+"创建 API Key" = "Create API Key";
+"读取、整理邮件和文件夹" = "Read and organize mail and folders";
+"写信和回复" = "Compose and reply";
+"新建邮箱（可能消耗星辰）" = "Create mailboxes (may cost Stardust)";
+"创建并完成" = "Create and Finish";
+"已有 Key？直接粘贴" = "Already have a key? Paste it";
+"先跳过，只用网页授权" = "Skip for now, use web sign-in only";
+"Key 以「NodeSeek iOS」命名，只保存在本机钥匙串，可随时在设置或 seek.li 吊销。" = "The key is named “NodeSeek iOS”, stays in this device's Keychain, and can be revoked anytime in Settings or on seek.li.";
+"登录后一键创建，用于收信、未读提醒和新建邮箱。" = "Created in one tap after sign-in. Used for receiving mail, unread alerts and new mailboxes.";
+"NodeSeek iOS" = "NodeSeek iOS";
+"Key 已创建，但没能保存到本机钥匙串，请重试" = "The key was created but couldn't be saved to the Keychain. Please try again.";

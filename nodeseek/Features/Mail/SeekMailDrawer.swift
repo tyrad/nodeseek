@@ -10,14 +10,10 @@ final class SeekMailDrawer: SeekMailNativeTable {
     var account = "SeekMail"
     var choose: ((SeekMailDestination, Int64?) -> Void)?
     var manage: (() -> Void)?
-    var bindKey: (() -> Void)?
-    var login: (() -> Void)?
-    var create: (() -> Void)?
     var markRead: (() -> Void)?
-    var preferences: (() -> Void)?
+    var editHomeFolders: (() -> Void)?
     var keyProvider: SeekMailProvider<SeekMailAPI>?
     private var expanded = Set<String>()
-    private var groups: [Record] = []
     var counts: [String: Int] = [:]
     private var failure: String?
     private let shade = UIButton(type: .custom)
@@ -49,6 +45,7 @@ final class SeekMailDrawer: SeekMailNativeTable {
             surface.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
         table.backgroundColor = .systemGroupedBackground
         table.accessibilityIdentifier = "seek-mail-drawer"
+        table.tintColor = .label
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(close))
         swipe.direction = view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
         table.addGestureRecognizer(swipe)
@@ -85,7 +82,6 @@ final class SeekMailDrawer: SeekMailNativeTable {
                 if let selectedMailbox, !boxes.contains(where: { $0.mailID == selectedMailbox }) { self.selectedMailbox = nil }
                 folders = try SeekMailSiteSession.records(try await session.request("folders"))
                 tags = try SeekMailSiteSession.records(try await session.request("tags"))
-                groups = try SeekMailSiteSession.records(try await session.request("mailbox-groups"), key: "groups")
                 let query = selectedMailbox.map { ["mailbox_id": String($0)] } ?? [:]
                 if let value = try? await session.request("mails/counts", query: query) as? [String: Int] { counts = value }
                 if let profile = try await session.request("user/profile") as? Record,
@@ -110,28 +106,9 @@ final class SeekMailDrawer: SeekMailNativeTable {
         finish { callback?(item, mailbox) }
     }
     private func display() {
-        let box = boxes.first { $0.mailID == selectedMailbox }
-        var first = [Row(title: account, icon: "person.crop.circle", action: { [weak self] in self?.finish(self?.manage) }),
-                     Row(title: box?.mailText("address") ?? tr("全部邮箱"), icon: "tray.2", action: { [weak self] in self?.toggle("boxes") })]
-        if let box { first.append(Row(title: tr("复制地址"), icon: "doc.on.doc", action: { UIPasteboard.general.string = box.mailText("address") })) }
-        var result = [Section(nil, first)]
-        if expanded.contains("boxes") {
-            result.append(Section(nil, [Row(title: tr("全部邮箱"), checked: selectedMailbox == nil) { [weak self] in self?.select(.inbox, mailbox: nil) }]))
-            let groupIDs = groups.compactMap(\.mailID)
-            for group in [Int64?.none] + groupIDs.map({ Optional($0) }) {
-                let members = boxes.filter {
-                    let assigned = ($0["groupId"] as? NSNumber)?.int64Value
-                    return group == (assigned.flatMap { groupIDs.contains($0) ? $0 : nil })
-                }
-                if !members.isEmpty {
-                    result.append(Section(groups.first { $0.mailID == group }?.mailText("name"), members.map { item in
-                        Row(title: item.mailText("address"), checked: selectedMailbox == item.mailID) { [weak self] in
-                            self?.select(.inbox, mailbox: item.mailID)
-                        }
-                    }))
-                }
-            }
-        }
+        // 邮箱在首页标签里切换，抽屉和网页手机版一样只放目录。
+        var result = [Section(nil, [Row(title: account, subtitle: tr("邮箱管理"), icon: "person.crop.circle",
+                                        action: { [weak self] in self?.finish(self?.manage) })])]
         result.append(Section(nil, SeekMailDestination.standard.map { item in
             let count = counts[String(describing: item)] ?? 0
             return Row(title: item.name, icon: item.label.1, checked: item == current, count: count) { [weak self] in
@@ -151,13 +128,10 @@ final class SeekMailDrawer: SeekMailNativeTable {
             }
             result.append(Section(nil, rows))
         }
-        var tools = [Row(title: tr("新建邮箱"), icon: "plus", action: { [weak self] in self?.finish(self?.create) }),
-                     Row(title: tr("邮箱管理"), icon: "tray.full", action: { [weak self] in self?.finish(self?.manage) }),
-                     Row(title: tr("登录 SeekMail"), icon: "person.badge.key", action: { [weak self] in self?.finish(self?.login) }),
-                     Row(title: tr("绑定 API Key"), icon: "key", action: { [weak self] in self?.finish(self?.bindKey) })]
+        var tools: [Row] = []
         if let markRead { tools.append(Row(title: tr("全部标为已读"), icon: "envelope.open") { [weak self] in self?.finish(markRead) }) }
-        if let preferences { tools.append(Row(title: tr("邮箱设置"), icon: "gearshape") { [weak self] in self?.finish(preferences) }) }
-        result.append(Section(nil, tools))
+        if let editHomeFolders { tools.append(Row(title: tr("首页文件夹"), icon: "pin") { [weak self] in self?.finish(editHomeFolders) }) }
+        if !tools.isEmpty { result.append(Section(nil, tools)) }
         if let failure { result.append(Section(nil, [Row(title: failure, icon: "arrow.clockwise", action: { [weak self] in self?.reload() })])) }
         sections = result
     }
