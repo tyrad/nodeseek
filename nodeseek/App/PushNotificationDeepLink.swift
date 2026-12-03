@@ -26,6 +26,12 @@ enum PushNotificationDeepLink {
         guard identity != lastResponse else { return }
         lastResponse = identity
         handle(route)
+        switch route {
+        case let .reply(postID, _, floor, _), let .atMe(postID, _, floor, _):
+            Task { await PushNotificationReadMarker.markRead(postID: postID, floor: floor) }
+        default:
+            break
+        }
     }
 
     static func handle(_ route: PushNotificationRoute) {
