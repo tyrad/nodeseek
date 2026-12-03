@@ -171,7 +171,7 @@ final class DetailCodeBlockView: UIView {
 }
 
 enum DetailCodeBlockLayout {
-    static let codeFont = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+    static var codeFont: UIFont { AppTypography.monospacedFont(basePointSize: 13) }
     static let chromeHeight: CGFloat = 38
     static let bottomInset: CGFloat = 12
     static let horizontalInset: CGFloat = 12

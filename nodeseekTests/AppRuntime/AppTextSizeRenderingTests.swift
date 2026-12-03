@@ -26,6 +26,19 @@ struct AppTextSizeRenderingTests {
         #expect(font.pointSize == 19)
     }
 
+    @MainActor @Test func tableAndCodeUseOnlyAppSizeOffset() {
+        let settings = AppTextSizeSettings.shared
+        let previous = settings.pointOffset
+        defer { settings.setPointOffset(previous) }
+        // 基础字号固定，只叠加 App 内偏移；若改回系统文本样式，偏移 4 时就对不上。
+        for offset: CGFloat in [0, 4] {
+            settings.setPointOffset(offset)
+            #expect(DetailTableLayout.font(isHeader: false).pointSize == 15 + offset)
+            #expect(DetailTableLayout.font(isHeader: true).pointSize == 15 + offset)
+            #expect(DetailCodeBlockLayout.codeFont.pointSize == 13 + offset)
+        }
+    }
+
     private func renderedFont(in blocks: [RenderedContentBlock], matching text: String) -> UIFont? {
         for block in blocks {
             switch block {

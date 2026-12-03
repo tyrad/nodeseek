@@ -25,22 +25,24 @@ final class DetailPreviewMigrationTests: XCTestCase {
             window.makeKeyAndVisible()
             navigation.view.layoutIfNeeded()
             let preview = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? DetailFloorPreviewScrollView }.first)
-            var previousBodyFont: CGFloat = 0
+            var previousBody: DetailRichTextView?
             for (style, category) in [(UIUserInterfaceStyle.light, UIContentSizeCategory.large),
                                       (.dark, .accessibilityExtraExtraLarge)] {
                 controller.overrideUserInterfaceStyle = style
                 navigation.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: category), forChild: controller)
                 for _ in 0..<200 {
                     controller.view.layoutIfNeeded()
-                    if let text = (preview.floor.body.arrangedSubviews.first as? DetailRichTextView)?.debugAttributedString,
-                       text.length > 0, let font = text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont,
-                       font.pointSize > previousBodyFont, preview.contentSize.height > 0 { break }
+                    if let body = preview.floor.body.arrangedSubviews.first as? DetailRichTextView,
+                       body !== previousBody, preview.contentSize.height > 0 { break }
                     try await Task.sleep(nanoseconds: 10_000_000)
                 }
-                let text = try XCTUnwrap((preview.floor.body.arrangedSubviews.first as? DetailRichTextView)?.debugAttributedString)
+                // 外观切换后必须换上新排版的正文，否则下面的字号断言可能只是读到了旧视图。
+                let body = try XCTUnwrap(preview.floor.body.arrangedSubviews.first as? DetailRichTextView)
+                XCTAssertFalse(body === previousBody, "切换到 \(style.rawValue)/\(category.rawValue) 后预览没有重排")
+                let text = try XCTUnwrap(body.debugAttributedString)
                 let bodyFont = try XCTUnwrap(text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
-                XCTAssertGreaterThan(bodyFont.pointSize, previousBodyFont)
-                previousBodyFont = bodyFont.pointSize
+                XCTAssertEqual(bodyFont.pointSize, AppTypography.commentBodyFont().pointSize)
+                previousBody = body
                 let safe = controller.view.safeAreaLayoutGuide.layoutFrame
                 XCTAssertEqual(preview.frame.minX, safe.minX, accuracy: 1)
                 XCTAssertEqual(preview.frame.maxX, safe.maxX, accuracy: 1)
@@ -70,6 +72,21 @@ final class DetailPreviewMigrationTests: XCTestCase {
         XCTAssertEqual(published, 1)
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(revealed, 1)
+    }
+
+    func testLoadedCommentPreviewHeightFollowsAppTextSize() {
+        let settings = AppTextSizeSettings.shared
+        let previousOffset = settings.pointOffset
+        defer { settings.setPointOffset(previousOffset) }
+        let comment = Comment(id: "7", authorName: "作者", avatarURL: nil, floorText: "#7", createdAtText: nil,
+                              contentHTML: String(repeating: "较长的回复正文，用来撑出多行。", count: 12), signatureHTML: nil,
+                              isLikeClicked: false, chickenLegCount: 0, opposeCount: 0)
+        let container = CGSize(width: 390, height: 2000)
+        settings.setPointOffset(0)
+        let standard = LoadedCommentPreviewViewController.preferredSize(comment: comment, containerSize: container).height
+        settings.setPointOffset(4)
+        let larger = LoadedCommentPreviewViewController.preferredSize(comment: comment, containerSize: container).height
+        XCTAssertGreaterThan(larger, standard)
     }
 
     func testWidthChangeDiscardsStaleBody() throws {

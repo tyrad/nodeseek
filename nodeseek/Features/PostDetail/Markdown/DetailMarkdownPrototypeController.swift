@@ -82,7 +82,7 @@ final class DetailMarkdownPrototypeController: UIViewController, UIScrollViewDel
         super.viewDidLayoutSubviews()
         let width = scroll.bounds.width - 32
         guard width > 0 else { return }
-        let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: AppTypography.commentBodyFont(), compatibleWith: traitCollection)
+        let font = AppTypography.commentBodyFont()
         let next = DetailTextAppearance(width: width, pointSize: font.pointSize, scale: traitCollection.displayScale, dark: traitCollection.userInterfaceStyle == .dark)
         guard next != appearance else { updatePlayback(); return }
         appearance = next

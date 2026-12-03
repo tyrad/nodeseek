@@ -231,6 +231,52 @@ struct ThreadedRepliesSheetTests {
         #expect(cell0.contentView.backgroundColor == .systemBackground)
     }
 
+    @available(iOS 17.0, *)
+    @Test func sheetBodyFollowsAppTextSizeOnly() async throws {
+        let settings = AppTextSizeSettings.shared
+        let previousOffset = settings.pointOffset
+        defer { settings.setPointOffset(previousOffset) }
+        settings.setPointOffset(0)
+        let root = Self.comment(floor: 3)
+        let coordinator = ThreadedReplyCoordinator(
+            postID: Self.postID,
+            pageFetcher: StaticNoopFetcher(),
+            sessionStore: NodeSeekSessionStore(),
+            accountFingerprintProvider: {
+                ThreadedReplyAccountFingerprint(sessionID: nil, isLoggedIn: false, displayName: nil, profileURL: nil)
+            },
+            sleep: { _ in }
+        )
+        let sheet = ThreadedRepliesSheetViewController(rootComment: root, coordinator: coordinator)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.rootViewController = sheet
+        window.makeKeyAndVisible()
+        sheet.stopSubscription()
+        sheet.apply(ThreadedReplyPanelSnapshot(
+            postID: Self.postID, rootFloor: 3, rootComment: root,
+            nodes: [Self.node(floor: 4, parent: 3, depth: 1, last: true, hasChildren: false)],
+            state: .completed, totalPages: 1, completedPages: [1]
+        ))
+        func bodySizes() -> [CGFloat] {
+            window.layoutIfNeeded()
+            // 单元格是私有类型，按属性名读取它绑定的排版请求。
+            return sheet.collectionView.visibleCells.compactMap { cell in
+                (Mirror(reflecting: cell).children.first { $0.label == "boundRequest" }?.value as? DetailFloorRequest)?.appearance.pointSize
+            }
+        }
+        #expect(!bodySizes().isEmpty && bodySizes().allSatisfy { $0 == 17 })
+
+        // 系统字号不影响正文。
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraLarge
+        #expect(bodySizes().allSatisfy { $0 == 17 })
+
+        // App 内字号变化后，打开中的面板也要按新字号重排。
+        settings.setPointOffset(4)
+        #expect(!bodySizes().isEmpty && bodySizes().allSatisfy { $0 == 21 })
+    }
+
     private static func comment(floor: Int, author: String = "User", markdown: String? = "正文") -> nodeseek.Comment {
         nodeseek.Comment(
             id: "\(90000 + floor)",

@@ -41,6 +41,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     private var heights: [String: CGFloat] = [:]
     private var renderGeneration = 0
     private var previousAppearance: DetailTextAppearance?
+    private var previousContentSizeCategory: UIContentSizeCategory?
 
     private let headerView = UIView()
     private let titleLabel = UILabel()
@@ -114,6 +115,8 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         presentationController?.delegate = self
         configureHierarchy()
         registerTraitUpdates()
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshAppearanceIfNeeded),
+                                               name: AppTextSizeSettings.didChangeNotification, object: nil)
         startSubscription()
     }
 
@@ -285,22 +288,20 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     }
 
     private var currentAppearance: DetailTextAppearance {
-        let font = UIFontMetrics(forTextStyle: .body).scaledFont(
-            for: AppTypography.commentBodyFont(),
-            compatibleWith: traitCollection
-        )
-        return DetailTextAppearance(
+        DetailTextAppearance(
             width: max(1, collectionView.bounds.width),
-            pointSize: font.pointSize,
+            pointSize: AppTypography.commentBodyFont().pointSize,
             scale: traitCollection.displayScale,
             dark: traitCollection.userInterfaceStyle == .dark
         )
     }
 
-    private func refreshAppearanceIfNeeded() {
+    @objc private func refreshAppearanceIfNeeded() {
         guard collectionView.bounds.width > 0 else { return }
         let appearance = currentAppearance
-        guard previousAppearance != appearance else { return }
+        let category = traitCollection.preferredContentSizeCategory
+        guard previousAppearance != appearance || previousContentSizeCategory != category else { return }
+        previousContentSizeCategory = category
         previousAppearance = appearance
         heights.removeAll()
         if let snapshot = currentSnapshot {

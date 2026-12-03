@@ -1179,6 +1179,45 @@ final class DetailCollectionTests: XCTestCase {
         window.layoutIfNeeded()
         XCTAssertNotEqual(versions(), installed)
     }
+
+    func testFloorBodyFollowsOnlyAppTextSizeButSystemSizeStillRemeasuresFloors() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("需要 traitOverrides 模拟系统字号") }
+        let settings = AppTextSizeSettings.shared
+        let previousOffset = settings.pointOffset
+        defer { settings.setPointOffset(previousOffset) }
+        settings.setPointOffset(0)
+        let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
+        let window = try pagingWindow(for: page)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        page.render(detail: makePagedDetail(1...5, pageNumber: 1, next: nil))
+        let collection = page.collectionList
+        func requests() -> [DetailFloorRequest] {
+            collection.view.visibleCells.compactMap { ($0 as? DetailFloorListCell)?.request }
+        }
+        func waitForRequests(newerThan version: Int) async throws -> [DetailFloorRequest] {
+            for _ in 0..<100 {
+                window.layoutIfNeeded()
+                let current = requests()
+                if !current.isEmpty, current.allSatisfy({ $0.version > version }) { return current }
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTFail("楼层没有按新外观重排")
+            return requests()
+        }
+        let installed = try await waitForRequests(newerThan: -1)
+        XCTAssertTrue(installed.allSatisfy { $0.appearance.pointSize == 17 })
+
+        // 系统字号变化：正文仍用 App 字号，但楼层头部和操作栏会变高，必须重新测高。
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraLarge
+        collection.updateAppearance()
+        let afterSystem = try await waitForRequests(newerThan: installed.map(\.version).max() ?? 0)
+        XCTAssertTrue(afterSystem.allSatisfy { $0.appearance.pointSize == 17 })
+
+        // App 内字号变化：正文跟着变大。
+        settings.setPointOffset(4)
+        let afterApp = try await waitForRequests(newerThan: afterSystem.map(\.version).max() ?? 0)
+        XCTAssertTrue(afterApp.allSatisfy { $0.appearance.pointSize == 21 })
+    }
 }
 
 private extension UIView {

@@ -173,9 +173,7 @@ private final class DetailTableCellView: UIView {
             let label = UILabel()
             label.numberOfLines = 0
             label.lineBreakMode = .byCharWrapping
-            let font = isHeader
-                ? UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
-                : UIFont.preferredFont(forTextStyle: .subheadline)
+            let font = DetailTableLayout.font(isHeader: isHeader)
             let textColor = isHeader ? UIColor.label : UIColor.secondaryLabel
             if let links = cell?.links, links.isEmpty == false {
                 label.attributedText = Self.attributedText(
@@ -387,6 +385,10 @@ extension DetailTableImageView: DetailPhotoThumbnailSource {
 }
 
 enum DetailTableLayout {
+    static func font(isHeader: Bool) -> UIFont {
+        AppTypography.font(basePointSize: 15, weight: isHeader ? .semibold : .regular)
+    }
+
     static let defaultRowHeight: CGFloat = 38
     static let imageHeight: CGFloat = 150
 
@@ -459,9 +461,7 @@ enum DetailTableLayout {
         let usableWidth = max(columnWidth - Layout.horizontalPadding, 1)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineBreakMode = .byCharWrapping
-        let font = isHeader
-            ? UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
-            : UIFont.preferredFont(forTextStyle: .subheadline)
+        let font = DetailTableLayout.font(isHeader: isHeader)
         let bounds = (text as NSString).boundingRect(
             with: CGSize(width: usableWidth, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
@@ -477,12 +477,6 @@ enum DetailTableLayout {
     private static func resolvedWidth(_ width: CGFloat) -> CGFloat {
         guard width.isFinite, width > 0 else { return Layout.fallbackWidth }
         return width
-    }
-}
-
-private extension UIFont {
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        UIFont.systemFont(ofSize: pointSize, weight: weight)
     }
 }
 

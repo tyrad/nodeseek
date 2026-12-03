@@ -313,8 +313,9 @@ final class DetailTextKitPrototypeTests: XCTestCase {
         page.view.setNeedsLayout()
         page.view.layoutIfNeeded()
         try await waitFor { (page.installedRequest?.version ?? 0) >= 2 && page.installedRequest?.appearance.dark == true }
-        let larger = try XCTUnwrap(descendants(page.view, DetailSelectableTextView.self).first)
-        XCTAssertGreaterThan(larger.snapshot.size.height, text.snapshot.size.height)
+        let updated = try XCTUnwrap(descendants(page.view, DetailSelectableTextView.self).first)
+        XCTAssertEqual(page.installedRequest?.appearance.pointSize, AppTypography.commentBodyFont().pointSize)
+        XCTAssertEqual(updated.snapshot.size.height, text.snapshot.size.height, accuracy: 0.01)
         add(XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }).keeping("TextKit-dark-accessibility"))

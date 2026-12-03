@@ -61,7 +61,7 @@ final class LoadedCommentPreviewViewController: UIViewController {
                 - PostDetailContentLayout.avatarSpacing,
             1
         )
-        let bodyHeight = estimatedTextHeight(comment.contentHTML, width: textWidth, font: UIFont.preferredFont(forTextStyle: .body))
+        let bodyHeight = estimatedTextHeight(comment.contentHTML, width: textWidth, font: AppTypography.commentBodyFont())
         let rawHeight = Layout.headerHeight + Layout.footerHeight + Layout.verticalChrome + bodyHeight
         let maximumHeight = max(Layout.minimumHeight, floor(containerHeight * Layout.maximumHeightRatio))
         return CGSize(
