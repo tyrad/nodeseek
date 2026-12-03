@@ -128,8 +128,8 @@ final class NotificationViewController: UIViewController {
             segmentedControl.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             segmentedControl.centerYAnchor.constraint(equalTo: segmentedContainer.centerYAnchor),
 
-            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             tableView.topAnchor.constraint(equalTo: segmentedContainer.bottomAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
