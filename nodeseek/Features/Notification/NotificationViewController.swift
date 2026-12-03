@@ -31,6 +31,7 @@ final class NotificationViewController: UIViewController {
     private var browserButton: UIBarButtonItem?
     private var markAllButton: UIBarButtonItem?
     private var isMarkingAllRead = false
+    private var pendingReadIDs: [NodeSeekNotificationTab: Set<Int>] = [:]
 
     private var selectedTab: NodeSeekNotificationTab
     private var displayMode: DisplayMode = .content
@@ -40,6 +41,7 @@ final class NotificationViewController: UIViewController {
     private var loadedTabs: Set<NodeSeekNotificationTab> = []
     private var unreadCount: NodeSeekNotificationUnreadCount = .zero
     private var currentUserID: Int?
+    private var unreadCountToken = 0
     private var loadToken = 0
     private var hasAppeared = false
 
@@ -216,9 +218,12 @@ final class NotificationViewController: UIViewController {
         publishUpdate: Bool = true,
         postReadStateChangeOnFailure: Bool = false
     ) {
+        unreadCountToken += 1
+        let token = unreadCountToken
         Task { [weak self] in
             guard let self else { return }
             await refreshUnreadCount(
+                token: token,
                 publishUpdate: publishUpdate,
                 postReadStateChangeOnFailure: postReadStateChangeOnFailure
             )
@@ -226,11 +231,14 @@ final class NotificationViewController: UIViewController {
     }
 
     private func refreshUnreadCount(
+        token: Int,
         publishUpdate: Bool,
         postReadStateChangeOnFailure: Bool
     ) async {
         do {
             let loadedUnreadCount = try await client.loadUnreadCount()
+            guard token == unreadCountToken else { return }
+            AppLog.info(.service, "\(NotificationReadTrace.label) 应用未读数 selected=\(selectedTab.title), local={\(unreadCount.debugSummary)}, server={\(loadedUnreadCount.debugSummary)}")
             unreadCount = loadedUnreadCount
             updateSegmentTitles()
             updateMarkAllButton()
@@ -238,10 +246,11 @@ final class NotificationViewController: UIViewController {
                 NodeSeekNotificationUnreadCountEvent.post(loadedUnreadCount)
             }
         } catch {
+            guard token == unreadCountToken else { return }
             if postReadStateChangeOnFailure {
                 postNotificationReadStateChange()
             }
-            AppLog.debug(.account, "通知未读数加载失败: \(error.localizedDescription)")
+            AppLog.warning(.service, "\(NotificationReadTrace.label) 未读数刷新失败: \(error.localizedDescription)")
         }
     }
 
@@ -485,58 +494,60 @@ final class NotificationViewController: UIViewController {
     }
 
     private func markRead(
-        id: Int,
+        ids: [Int],
         tab: NodeSeekNotificationTab,
-        rollbackOnFailure: Bool,
         showFailure: Bool
     ) {
         let previousUnreadCount = unreadCount
-        guard markRecordLocally(id: id, tab: tab) else { return }
+        let traceID = UUID().uuidString
+        let source = showFailure ? "行内按钮" : "打开通知"
+        AppLog.info(.service, "[通知已读] trace=\(traceID) \(source) tab=\(tab.title), records=\(ids), before={\(previousUnreadCount.debugSummary)}")
+        // 只提交尚未在途的记录，避免同一条重复提交。
+        let submitIDs = ids.filter { pendingReadIDs[tab, default: []].insert($0).inserted }
+        guard !submitIDs.isEmpty else {
+            AppLog.info(.service, "[通知已读] trace=\(traceID) 跳过重复提交")
+            return
+        }
         if showFailure { BottomToast.show("正在标记已读…", style: .progress, in: view) }
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                try await client.markViewed(ids: [id], tab: tab)
-                if showFailure { BottomToast.show("已标为已读", in: view) }
-                refreshUnreadCountAfterReadStateChange()
-            } catch {
-                if rollbackOnFailure {
-                    unmarkRecordLocally(id: id, tab: tab)
-                    unreadCount = previousUnreadCount
-                    updateSegmentTitles()
-                    updateMarkAllButton()
-                    if selectedTab == tab {
-                        tableView.reloadData()
-                    }
-                } else {
+        NotificationReadTrace.$id.withValue(traceID) {
+            Task { [weak self] in
+                guard let self else { return }
+                defer { submitIDs.forEach { self.pendingReadIDs[tab]?.remove($0) } }
+                do {
+                    try await client.markViewed(ids: submitIDs, tab: tab)
+                    submitIDs.forEach { markRecordLocally(id: $0, tab: tab) }
+                    AppLog.info(.service, "\(NotificationReadTrace.label) 本地已读 records=\(submitIDs), after={\(unreadCount.debugSummary)}")
+                    if showFailure { BottomToast.show("已标为已读", in: view) }
+                    refreshUnreadCountAfterReadStateChange()
+                } catch {
+                    AppLog.warning(.service, "\(NotificationReadTrace.label) 单条已读失败，刷新未读数")
                     loadUnreadCount()
-                }
-                if showFailure, !Task.isCancelled, !UserFacingError.isCancellation(error) {
-                    BottomToast.show(UserFacingError.message(for: error, fallback: "通知操作未完成，请刷新查看。"), style: .failure, in: view)
+                    if showFailure, !Task.isCancelled, !UserFacingError.isCancellation(error) {
+                        BottomToast.show(UserFacingError.message(for: error, fallback: "通知操作未完成，请刷新查看。"), style: .failure, in: view)
+                    }
                 }
             }
         }
     }
 
-    @discardableResult
-    private func markRecordLocally(id: Int, tab: NodeSeekNotificationTab) -> Bool {
+    private func markRecordLocally(id: Int, tab: NodeSeekNotificationTab) {
         switch tab {
         case .atMe:
             guard let index = atMeRecords.firstIndex(where: { $0.id == id }),
                   atMeRecords[index].isViewed == false else {
-                return false
+                return
             }
             atMeRecords[index].markViewed()
         case .reply:
             guard let index = replyRecords.firstIndex(where: { $0.id == id }),
                   replyRecords[index].isViewed == false else {
-                return false
+                return
             }
             replyRecords[index].markViewed()
         case .message:
             guard let index = messageRecords.firstIndex(where: { $0.maxID == id }),
                   messageRecords[index].isViewed == false else {
-                return false
+                return
             }
             messageRecords[index].markViewed()
         }
@@ -547,26 +558,13 @@ final class NotificationViewController: UIViewController {
         if selectedTab == tab {
             tableView.reloadData()
         }
-        return true
-    }
-
-    private func unmarkRecordLocally(id: Int, tab: NodeSeekNotificationTab) {
-        switch tab {
-        case .atMe:
-            guard let index = atMeRecords.firstIndex(where: { $0.id == id }) else { return }
-            atMeRecords[index].viewed = 0
-        case .reply:
-            guard let index = replyRecords.firstIndex(where: { $0.id == id }) else { return }
-            replyRecords[index].viewed = 0
-        case .message:
-            guard let index = messageRecords.firstIndex(where: { $0.maxID == id }) else { return }
-            messageRecords[index].viewed = 0
-        }
     }
 
     private func openNotificationRecord(_ record: NodeSeekNotificationRecord, tab: NodeSeekNotificationTab) {
         if record.isViewed == false {
-            markRead(id: record.id, tab: tab, rollbackOnFailure: false, showFailure: false)
+            markRead(ids: unreadRecordIDs(samePostAs: record, tab: tab), tab: tab, showFailure: false)
+        } else {
+            AppLog.info(.service, "[通知已读] 打开已读记录，跳过提交 tab=\(tab.title), record=\(record.id), local={\(unreadCount.debugSummary)}")
         }
         let detailViewController = PostDetailRouter.createModule(
             post: record.postSummary,
@@ -583,9 +581,23 @@ final class NotificationViewController: UIViewController {
         )
     }
 
+    /// 打开帖子即读到了同帖里的所有 @ 或回复，同帖的未读通知一并标为已读。
+    private func unreadRecordIDs(samePostAs record: NodeSeekNotificationRecord, tab: NodeSeekNotificationTab) -> [Int] {
+        let records: [NodeSeekNotificationRecord]
+        switch tab {
+        case .atMe: records = atMeRecords
+        case .reply: records = replyRecords
+        case .message: return [record.id]
+        }
+        let others = records.filter { $0.postID == record.postID && $0.id != record.id && !$0.isViewed }.map(\.id)
+        return [record.id] + others
+    }
+
     private func openMessageConversation(_ record: NodeSeekMessageConversationRecord) {
         if record.isViewed == false {
-            markRead(id: record.maxID, tab: .message, rollbackOnFailure: false, showFailure: false)
+            markRead(ids: [record.maxID], tab: .message, showFailure: false)
+        } else {
+            AppLog.info(.service, "[通知已读] 打开已读记录，跳过提交 tab=\(NodeSeekNotificationTab.message.title), record=\(record.maxID), local={\(unreadCount.debugSummary)}")
         }
         openWebURL(record.conversationWebURL(currentUserID: currentUserID))
     }
@@ -643,7 +655,7 @@ extension NotificationViewController: UITableViewDataSource {
                 timeText: NodeSeekNotificationDateParser.displayText(from: record.createdAt),
                 onProfileTapped: { [weak self] in self?.openProfile(record) },
                 onMarkReadTapped: { [weak self] in
-                    self?.markRead(id: record.id, tab: .atMe, rollbackOnFailure: true, showFailure: true)
+                    self?.markRead(ids: [record.id], tab: .atMe, showFailure: true)
                 }
             )
             return cell
@@ -659,7 +671,7 @@ extension NotificationViewController: UITableViewDataSource {
                 timeText: NodeSeekNotificationDateParser.displayText(from: record.createdAt),
                 onProfileTapped: { [weak self] in self?.openProfile(record) },
                 onMarkReadTapped: { [weak self] in
-                    self?.markRead(id: record.id, tab: .reply, rollbackOnFailure: true, showFailure: true)
+                    self?.markRead(ids: [record.id], tab: .reply, showFailure: true)
                 }
             )
             return cell

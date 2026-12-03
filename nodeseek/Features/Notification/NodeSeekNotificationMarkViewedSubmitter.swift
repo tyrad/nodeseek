@@ -22,7 +22,7 @@ struct WebViewNodeSeekNotificationMarkViewedSubmitter: NodeSeekNotificationMarkV
     @MainActor
     func submit(_ request: NodeSeekNotificationMarkViewedRequest, referer: URL) async throws {
         let startedAt = Date()
-        AppLog.info(.webView, "通知标记已读 WebView 请求开始: path=\(request.apiPath), hasBody=\(request.bodyJSON != nil), referer=\(referer.absoluteString)")
+        AppLog.info(.webView, "\(NotificationReadTrace.label) WebView 请求开始: path=\(request.apiPath), hasBody=\(request.bodyJSON != nil), referer=\(referer.absoluteString)")
         let object = try await withHiddenWebViewPageActionLoader(
             logMessage: "准备通过隐藏 WebView 标记通知已读: path=\(request.apiPath), referer=\(referer.absoluteString)"
         ) { loader in
@@ -41,23 +41,40 @@ struct WebViewNodeSeekNotificationMarkViewedSubmitter: NodeSeekNotificationMarkV
         let result = NodeSeekNotificationMarkViewedAutomationResponse(object: object)
         AppLog.info(
             .webView,
-            "通知标记已读 WebView 请求结束: path=\(request.apiPath), ok=\(result.ok), status=\(result.statusCode.map(String.init) ?? "nil"), reason=\(result.reason), message=\(result.message ?? "nil"), bodyLength=\(result.body?.count ?? 0), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))"
+            "\(NotificationReadTrace.label) WebView 请求结束: path=\(request.apiPath), ok=\(result.ok), status=\(result.statusCode.map(String.init) ?? "nil"), reason=\(result.reason), message=\(result.message ?? "nil"), bodyLength=\(result.body?.count ?? 0), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))"
         )
         guard result.ok else {
-            if let statusCode = result.statusCode,
-               !(200..<300).contains(statusCode),
-               let message = UserFacingError.submissionHTTPStatusMessage(statusCode) {
-                throw NodeSeekNotificationClientError.unsuccessfulResponse(message)
-            }
-            let message: String
-            switch result.reason {
-            case "submit_timeout": message = "提交超时，请刷新确认是否成功。"
-            case "invalid_response": message = "操作结果未确认，请刷新查看。"
-            case "challenge": message = "需要网页验证，请打开通知网页后重试"
-            case "network_error": message = "操作结果未确认，请刷新查看。"
-            default: message = "标记已读失败，请稍后重试"
-            }
-            throw NodeSeekNotificationClientError.unsuccessfulResponse(message)
+            throw NodeSeekNotificationClientError.unsuccessfulResponse(
+                NotificationMarkViewedFailureMessage.make(
+                    statusCode: result.statusCode,
+                    reason: result.reason,
+                    serverMessage: result.message
+                )
+            )
+        }
+    }
+}
+
+/// 已读失败的提示文案。服务端原因直接写进提示，方便用户截图反馈时带上失败原因。
+nonisolated enum NotificationMarkViewedFailureMessage {
+    static func make(statusCode: Int?, reason: String, serverMessage: String?) -> String {
+        let message = serverMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // 未登录时服务端返回 500 + USER NOT FOUND，不能当作结果未确认。
+        if message.localizedCaseInsensitiveContains("USER NOT FOUND") {
+            return "登录状态已失效，请重新登录。"
+        }
+        if let statusCode,
+           !(200..<300).contains(statusCode),
+           let statusMessage = UserFacingError.submissionHTTPStatusMessage(statusCode) {
+            return statusMessage
+        }
+        switch reason {
+        case "submit_timeout": return "提交超时，请刷新确认是否成功。"
+        case "invalid_response": return "操作结果未确认，请刷新查看。"
+        case "challenge": return "需要网页验证，请打开通知网页后重试"
+        case "network_error": return "操作结果未确认，请刷新查看。"
+        default:
+            return message.isEmpty ? "标记已读失败，请稍后重试" : "标记已读失败：\(message)"
         }
     }
 }

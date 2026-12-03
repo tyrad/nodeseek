@@ -12,6 +12,26 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct NodeSeekNotificationClientTests {
+    @Test func markViewedFailureShowsServerReason() {
+        // 服务端 200 + success:false 时，把原因带进提示
+        #expect(NotificationMarkViewedFailureMessage.make(
+            statusCode: 200, reason: "server_error", serverMessage: "Failed to mark as viewed"
+        ) == "标记已读失败：Failed to mark as viewed")
+        #expect(NotificationMarkViewedFailureMessage.make(
+            statusCode: 200, reason: "server_error", serverMessage: "  "
+        ) == "标记已读失败，请稍后重试")
+    }
+
+    @Test func markViewedFailureTreatsUserNotFoundAsExpiredLogin() {
+        // 未登录时服务端返回 500 + USER NOT FOUND
+        #expect(NotificationMarkViewedFailureMessage.make(
+            statusCode: 500, reason: "server_error", serverMessage: "USER NOT FOUND"
+        ) == "登录状态已失效，请重新登录。")
+        #expect(NotificationMarkViewedFailureMessage.make(
+            statusCode: 503, reason: "server_error", serverMessage: nil
+        ) == "操作结果未确认，请刷新查看。")
+    }
+
     @Test func errorLogSummaryExtractsOnlySafeErrorFields() {
         let data = Data(#"{"code":403,"message":"Invalid origin","data":{"content":"private notification"},"token":"private-token"}"#.utf8)
         #expect(NotificationErrorLogSummary.describe(data) == "jsonObject=true, code=403, message=Invalid origin")

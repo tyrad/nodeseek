@@ -7,6 +7,15 @@
 
 import Foundation
 
+nonisolated enum NotificationReadTrace {
+    // 点击创建的任务和后续未读数刷新继承同一个编号，便于区分连续点击。
+    @TaskLocal static var id: String?
+
+    static var label: String {
+        "[通知已读] trace=\(id ?? "独立刷新")"
+    }
+}
+
 nonisolated protocol NodeSeekNotificationClientProtocol {
     func loadUnreadCount() async throws -> NodeSeekNotificationUnreadCount
     func loadAtMe() async throws -> [NodeSeekNotificationRecord]
@@ -99,7 +108,10 @@ final class NodeSeekNotificationClient: NodeSeekNotificationClientProtocol {
     @MainActor
     func markViewed(ids: [Int], tab: NodeSeekNotificationTab) async throws {
         let normalizedIDs = ids.filter { $0 > 0 }
-        guard normalizedIDs.isEmpty == false else { return }
+        guard !normalizedIDs.isEmpty else {
+            AppLog.warning(.service, "\(NotificationReadTrace.label) 跳过提交，没有有效记录编号")
+            return
+        }
 
         let request = try NodeSeekNotificationMarkViewedRequest.single(ids: normalizedIDs, tab: tab)
         try await submitMarkViewed(request, referer: tab.webURL)
@@ -115,19 +127,18 @@ final class NodeSeekNotificationClient: NodeSeekNotificationClientProtocol {
         _ request: NodeSeekNotificationMarkViewedRequest,
         referer: URL
     ) async throws {
-        let operationID = UUID().uuidString
         let startedAt = Date()
-        AppLog.info(.service, "通知已读操作开始 id=\(operationID), path=\(request.apiPath)")
+        AppLog.info(.service, "\(NotificationReadTrace.label) 提交开始, path=\(request.apiPath)")
         defer {
-            AppLog.info(.service, "通知已读操作结束 id=\(operationID), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
+            AppLog.info(.service, "\(NotificationReadTrace.label) 提交结束, elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
         }
         do {
             try await markViewedSubmitter.submit(request, referer: referer)
-            AppLog.info(.service, "通知已读 WebView 成功 id=\(operationID)")
+            AppLog.info(.service, "\(NotificationReadTrace.label) 提交成功")
         } catch {
             if UserFacingError.isCancellation(error) { throw error }
             let failure = error as NSError
-            AppLog.error(.service, "通知已读 WebView 失败 id=\(operationID), domain=\(failure.domain), code=\(failure.code), error=\(error.localizedDescription)")
+            AppLog.error(.service, "\(NotificationReadTrace.label) 提交失败, domain=\(failure.domain), code=\(failure.code), error=\(error.localizedDescription)")
             if case HiddenWebViewHTMLClientError.timeout = error {
                 throw NodeSeekNotificationClientError.unsuccessfulResponse("请求超时，请重试")
             }
