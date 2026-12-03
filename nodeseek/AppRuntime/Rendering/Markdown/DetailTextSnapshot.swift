@@ -25,6 +25,9 @@ nonisolated struct DetailTextSnapshot: Sendable {
     let string: String
     let size: CGSize
     let tiles: [Tile]
+    let dark: Bool
+    // 单色正文只取位图的 alpha 作遮罩；彩色文字另有按需绘制的配色。
+    let alternatePalette: DetailTextAlternatePalette?
     let characters: [CharacterBox]
     let stickers: [Sticker]
     nonisolated struct Line: Sendable {
@@ -69,6 +72,10 @@ nonisolated struct DetailTextAppearance: Sendable, Equatable {
     let pointSize: CGFloat
     let scale: CGFloat
     let dark: Bool
+
+    func hasSameLayout(as other: Self) -> Bool {
+        width == other.width && pointSize == other.pointSize && scale == other.scale
+    }
 }
 
 nonisolated struct DetailTextSegment: Sendable {
@@ -91,6 +98,9 @@ nonisolated struct DetailTextSegment: Sendable {
 
 nonisolated enum DetailTextTypesetter {
     // 使用自有属性保存跳转目标，避免 NSLayoutManager 强制覆盖站点链接颜色及下划线。
+    private static let accentInk = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor.systemGreen.resolvedColor(with: traits) : NodeSeekLinkStyle.color
+    }
     private static let linkTarget = NSAttributedString.Key("DetailTextLinkTarget")
     /// 正文行高是字号的倍数。
     static let bodyLineHeight: CGFloat = 1.3
@@ -106,16 +116,23 @@ nonisolated enum DetailTextTypesetter {
     }()
 
 
+    private static func needsColorGlyph(_ character: Character) -> Bool {
+        let scalars = character.unicodeScalars
+        guard let base = scalars.first, base.properties.isEmoji else { return false }
+        // 数字、# 和 * 单独出现是普通文字，组合成键帽时才需要保留字形颜色。
+        if base.isASCII { return scalars.contains("\u{20E3}") }
+        return !scalars.contains("\u{FE0E}")
+    }
+
     static func layout(_ segments: [DetailTextSegment], appearance: DetailTextAppearance,
                        width: CGFloat) throws -> DetailTextSnapshot {
         let traits = UITraitCollection(userInterfaceStyle: appearance.dark ? .dark : .light)
-        let color = ReadingColors.text.resolvedColor(with: traits)
-        let linkColor = NodeSeekLinkStyle.color.resolvedColor(with: traits)
         let storage = NSTextStorage()
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = DTCoreTextHTMLContentRenderer.Layout.bodyLineSpacing
         var attachments: [(index: Int, size: CGSize, token: String, url: URL)] = []
         var codeRanges: [NSRange] = []
+        var usesOnlyBodyInk = true
         for (index, segment) in segments.enumerated() {
             if index > 0 {
                 // 两个换行保留复制出的段落。空行单独测量，避免按正文字号撑高。
@@ -127,9 +144,9 @@ nonisolated enum DetailTextTypesetter {
             }
             let pointSize = segment.pointSize
             let start = storage.length
-            let foreground = segment.isSignature ? NodeSeekSignatureStyle.textColor.resolvedColor(with: traits)
-                : segment.isAccentHeading ? (appearance.dark ? UIColor.systemGreen.resolvedColor(with: traits) : NodeSeekLinkStyle.color) : color
-            let runLinkColor = segment.isSignature ? NodeSeekSignatureStyle.linkColor.resolvedColor(with: traits) : linkColor
+            let foreground = segment.isSignature ? NodeSeekSignatureStyle.textColor
+                : segment.isAccentHeading ? Self.accentInk : ReadingColors.text
+            let runLinkColor = segment.isSignature ? NodeSeekSignatureStyle.linkColor : NodeSeekLinkStyle.color
             for run in segment.runs {
                 switch run {
                 case let .text(string, style, url):
@@ -142,7 +159,12 @@ nonisolated enum DetailTextTypesetter {
                     if let descriptor = font.fontDescriptor.withSymbolicTraits(options) {
                         font = UIFont(descriptor: descriptor, size: font.pointSize)
                     }
-                    var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: url == nil ? foreground : runLinkColor]
+                    if usesOnlyBodyInk {
+                        usesOnlyBodyInk = !segment.isSignature && !segment.isAccentHeading && url == nil
+                            && !style.contains(.code) && !string.contains(where: Self.needsColorGlyph)
+                    }
+                    let ink = url == nil ? foreground : runLinkColor
+                    var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
                     if let url { attrs[linkTarget] = url }
                     if style.contains(.strike) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
                     if style.contains(.code), !string.isEmpty {
@@ -249,29 +271,6 @@ nonisolated enum DetailTextTypesetter {
             if let current = box { codeBoxes.append(current.rect) }
         }
         codeBoxes = codeBoxes.map { $0.insetBy(dx: -Self.codeGap / 2, dy: 0) }
-        let codeFill = UIColor.secondarySystemFill.resolvedColor(with: traits)
-
-        var tiles: [DetailTextSnapshot.Tile] = []
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = appearance.scale
-        format.opaque = false
-        var y: CGFloat = 0
-        while y < height {
-            try Task.checkCancellation()
-            let rect = CGRect(x: 0, y: y, width: size.width, height: min(384, height - y))
-            let glyphRange = layout.glyphRange(forBoundingRect: rect, in: container)
-            let image = UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
-                let origin = CGPoint(x: 0, y: -rect.minY)
-                codeFill.setFill()
-                for box in codeBoxes where box.intersects(rect) {
-                    UIBezierPath(roundedRect: box.offsetBy(dx: 0, dy: -rect.minY), cornerRadius: 3).fill()
-                }
-                layout.drawBackground(forGlyphRange: glyphRange, at: origin)
-                layout.drawGlyphs(forGlyphRange: glyphRange, at: origin)
-            }
-            if let cgImage = image.cgImage { tiles.append(.init(rect: rect, image: cgImage)) }
-            y = rect.maxY
-        }
         var lines: [DetailTextSnapshot.Line] = []
         var start = 0
         while start < characters.count {
@@ -283,6 +282,71 @@ nonisolated enum DetailTextTypesetter {
             lines.append(.init(characters: start..<end, maxY: rect.maxY))
             start = end
         }
-        return .init(string: storage.string, size: size, tiles: tiles, characters: characters, stickers: stickers, lines: lines)
+        let tiles = try drawTiles(storage: storage, size: size, scale: appearance.scale, traits: traits, codeBoxes: codeBoxes)
+        let text = storage.string
+        let alternate = usesOnlyBodyInk ? nil : DetailTextAlternatePalette(storage: storage, size: size, scale: appearance.scale,
+                                                   dark: !appearance.dark, codeBoxes: codeBoxes)
+        return .init(string: text, size: size, tiles: tiles, dark: appearance.dark, alternatePalette: alternate,
+                     characters: characters, stickers: stickers, lines: lines)
+    }
+
+    fileprivate static func drawTiles(storage: NSTextStorage, size: CGSize, scale: CGFloat,
+                                      traits: UITraitCollection, codeBoxes: [CGRect]) throws -> [DetailTextSnapshot.Tile] {
+        let layout = storage.layoutManagers[0]
+        let container = layout.textContainers[0]
+        let codeFill = UIColor.secondarySystemFill.resolvedColor(with: traits)
+
+        var tiles: [DetailTextSnapshot.Tile] = []
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        var y: CGFloat = 0
+        while y < size.height {
+            try Task.checkCancellation()
+            let rect = CGRect(x: 0, y: y, width: size.width, height: min(384, size.height - y))
+            let glyphRange = layout.glyphRange(forBoundingRect: rect, in: container)
+            let image = UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
+                traits.performAsCurrent {
+                    let origin = CGPoint(x: 0, y: -rect.minY)
+                    codeFill.setFill()
+                    for box in codeBoxes where box.intersects(rect) {
+                        UIBezierPath(roundedRect: box.offsetBy(dx: 0, dy: -rect.minY), cornerRadius: 3).fill()
+                    }
+                    layout.drawBackground(forGlyphRange: glyphRange, at: origin)
+                    layout.drawGlyphs(forGlyphRange: glyphRange, at: origin)
+                }
+            }
+            if let cgImage = image.cgImage { tiles.append(.init(rect: rect, image: cgImage)) }
+            y = rect.maxY
+        }
+        return tiles
+    }
+}
+
+// 首次换色时继续使用原来的字形与换行。绘制完成后释放 TextKit 对象，后续切换直接复用位图。
+actor DetailTextAlternatePalette {
+    private var storage: NSTextStorage?
+    private var tiles: [DetailTextSnapshot.Tile]?
+    private let size: CGSize
+    private let scale: CGFloat
+    private let dark: Bool
+    private let codeBoxes: [CGRect]
+
+    init(storage: sending NSTextStorage, size: CGSize, scale: CGFloat, dark: Bool, codeBoxes: [CGRect]) {
+        self.storage = storage
+        self.size = size
+        self.scale = scale
+        self.dark = dark
+        self.codeBoxes = codeBoxes
+    }
+
+    func renderedTiles() throws -> [DetailTextSnapshot.Tile] {
+        if let tiles { return tiles }
+        guard let storage else { return [] }
+        let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        let result = try DetailTextTypesetter.drawTiles(storage: storage, size: size, scale: scale, traits: traits, codeBoxes: codeBoxes)
+        tiles = result
+        self.storage = nil
+        return result
     }
 }

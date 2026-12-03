@@ -40,56 +40,183 @@ nonisolated struct DetailMarkdownParser: Sendable {
         return parser
     }
 
+    private indirect enum ContainerPart {
+        case markdown(Int)
+        case details(Int, String, [ContainerPart])
+        case tabs(Int, [(String, [ContainerPart])])
+
+        func blocks(using fragments: [[Block]]) -> [Block] {
+            switch self {
+            case .markdown(let index): return fragments[index]
+            case let .details(line, title, children):
+                return [.details(line: line, title: title, blocks: children.flatMap { $0.blocks(using: fragments) })]
+            case let .tabs(line, tabs):
+                return [.tabs(line: line, sections: tabs.map { title, children in
+                    .init(title: title, blocks: children.flatMap { $0.blocks(using: fragments) })
+                })]
+            }
+        }
+    }
+
     // 仅在独立行识别站点容器。围栏内的冒号（包括与结束符相同的整行）属于代码。
     // 容器外出现站点未识别的 ::: 行（例如外部博客搬运的 :::note）时，以网页正文是否原样保留为依据决定按普通文字解析还是回退网页。
     private func parseContainers(_ markdown: String, html: String) throws -> [Block] {
         guard markdown.contains(":::") else { return try ordinary(markdown) }
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        var result: [Block] = []
-        var buffer: [String] = []
-        var tabs: [DetailDocument.Tab]?
-        var title: String?
-        var fence: (Character, Int)?
+        var chunks: [[String]] = []
+        var index = 0
         var plainHTMLText: String?
-        for line in lines {
-            let marker = line.trimmingCharacters(in: .whitespaces)
-            let indent = line.prefix(while: { $0 == " " }).count
-            let atBoundary = indent <= 3 && !line.hasPrefix("\t")
-            if let active = fence {
-                buffer.append(line)
-                if atBoundary && marker.count >= active.1 && marker.allSatisfy({ $0 == active.0 }) { fence = nil }
-                continue
-            }
-            if atBoundary, let char = marker.first, char == "`" || char == "~" {
-                let count = marker.prefix(while: { $0 == char }).count
-                if count >= 3 && (char != "`" || !marker.dropFirst(count).contains("`")) { fence = (char, count) }
-            }
-            guard atBoundary && marker.hasPrefix(":::") else { buffer.append(line); continue }
-            switch marker {
-            case ":::: tabs" where tabs == nil:
-                result += try ordinary(buffer.joined(separator: "\n"))
-                tabs = []
-            case _ where marker.hasPrefix("::: tab-item ") && tabs != nil && title == nil:
-                guard buffer.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty }) else { throw ParseError.unsupported }
-                title = String(marker.dropFirst("::: tab-item ".count))
-            case ":::" where title != nil:
-                guard let currentTitle = title else { throw ParseError.unsupported }
-                tabs?.append(.init(title: currentTitle, blocks: try ordinary(buffer.joined(separator: "\n"))))
-                title = nil
-            case "::::" where tabs != nil && title == nil:
-                guard let complete = tabs, !complete.isEmpty,
-                      buffer.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).isEmpty }) else { throw ParseError.unsupported }
-                result.append(.tabs(complete))
-                tabs = nil
-            default:
-                guard tabs == nil, isLiteralContainerLine(marker, in: html, cachedPlainText: &plainHTMLText) else { throw ParseError.unsupported }
-                buffer.append(line)
-                continue
-            }
-            buffer.removeAll(keepingCapacity: true)
+        // 当折叠结束行与代码围栏冲突时，网页代码块的实际行数可区分正文和代码示例。
+        lazy var webCode = Dictionary(grouping:
+            (try? HTML(html: html, encoding: .utf8))?.xpath("//details//pre/code").compactMap(\.text) ?? [],
+            by: { $0.filter { $0 == "\n" }.count })
+
+        func matchesWebCode(from start: Int, to boundary: Int) -> Bool {
+            guard let candidates = webCode[boundary - start - 1],
+                  let code = Document(parsing: lines[start..<boundary].joined(separator: "\n")).child(at: 0) as? CodeBlock else { return false }
+            return candidates.contains(code.code)
         }
-        guard tabs == nil else { throw ParseError.unsupported }
-        return result + (try ordinary(buffer.joined(separator: "\n")))
+
+        func section(depth: Int, insideDetails: Bool = false, insideTab: Bool = false) throws -> [ContainerPart] {
+            guard depth <= 32 else { throw ParseError.unsupported }
+            var result: [ContainerPart] = []
+            var buffer: [String] = []
+            func flush() {
+                guard !buffer.isEmpty else { return }
+                result.append(.markdown(chunks.count))
+                chunks.append(buffer)
+                buffer.removeAll(keepingCapacity: true)
+            }
+            while index < lines.count {
+                let start = index
+                let line = lines[index]
+                index += 1
+                let marker = line.trimmingCharacters(in: .whitespaces)
+                guard Self.containerBoundary(line) else { buffer.append(line); continue }
+
+                if let char = marker.first, char == "`" || char == "~" {
+                    let count = marker.prefix(while: { $0 == char }).count
+                    if count >= 3 && (char != "`" || !marker.dropFirst(count).contains("`")) {
+                        // 已闭合的代码围栏保留整段；未闭合的围栏由所在折叠区的结束行截断。
+                        let end = lines[index...].firstIndex { Self.closesFence($0, char: char, count: count) }
+                        let limit = end ?? lines.endIndex
+                        index = end.map { $0 + 1 } ?? limit
+                        var truncatedAt: Int?
+                        if insideDetails {
+                            let boundaries = ((start + 1)..<limit).filter {
+                                Self.containerBoundary(lines[$0]) && lines[$0].trimmingCharacters(in: .whitespaces) == ":::"
+                            }
+                            if !boundaries.isEmpty {
+                                if html.isEmpty {
+                                    truncatedAt = Self.siblingBoundary(lines, boundaries: boundaries, firstClose: end, char: char)
+                                } else if end.map({ matchesWebCode(from: start, to: $0) }) != true {
+                                    truncatedAt = boundaries.first { matchesWebCode(from: start, to: $0) }
+                                }
+                                if truncatedAt == nil, end == nil { truncatedAt = boundaries.first }
+                            }
+                        }
+                        if let truncatedAt { index = truncatedAt }
+                        buffer.append(contentsOf: lines[start..<index])
+                        if truncatedAt != nil { buffer.append(String(repeating: char, count: count)) }
+                        continue
+                    }
+                }
+                if marker == ":::" && (insideDetails || insideTab) { break }
+                if marker == ":::details" || marker.hasPrefix(":::details ") {
+                    flush()
+                    let title = marker.dropFirst(":::details".count).trimmingCharacters(in: .whitespaces)
+                    result.append(.details(start, title, try section(depth: depth + 1, insideDetails: true)))
+                } else if marker == ":::: tabs" {
+                    flush()
+                    var tabs: [(String, [ContainerPart])] = []
+                    var closed = false
+                    while index < lines.count {
+                        let header = lines[index]
+                        let token = header.trimmingCharacters(in: .whitespaces)
+                        index += 1
+                        if token.isEmpty { continue }
+                        guard Self.containerBoundary(header) else { throw ParseError.unsupported }
+                        if token == "::::" { closed = true; break }
+                        guard token.hasPrefix("::: tab-item ") else { throw ParseError.unsupported }
+                        tabs.append((String(token.dropFirst("::: tab-item ".count)),
+                                     try section(depth: depth + 1, insideTab: true)))
+                    }
+                    guard closed, !tabs.isEmpty else { throw ParseError.unsupported }
+                    result.append(.tabs(start, tabs))
+                } else {
+                    if marker.hasPrefix(":::"),
+                       insideTab || !isLiteralContainerLine(marker, in: html, cachedPlainText: &plainHTMLText) {
+                        throw ParseError.unsupported
+                    }
+                    buffer.append(line)
+                }
+            }
+            flush()
+            return result
+        }
+        let structure = try section(depth: 0)
+        let fragments = try parseFragments(chunks)
+        return structure.flatMap { $0.blocks(using: fragments) }
+    }
+
+    /// 各容器共用一个 CommonMark 文档，使前后向引用、重复定义均由同一张引用表解析。
+    private func parseFragments(_ chunks: [[String]]) throws -> [[Block]] {
+        guard !chunks.isEmpty else { return [] }
+        var source: [String] = []
+        var separators: Set<Int> = []
+        for chunk in chunks {
+            if !source.isEmpty {
+                separators.insert(source.count + 2)
+                source.append(contentsOf: ["", "<!-- -->", ""])
+            }
+            source.append(contentsOf: chunk)
+        }
+        var parser = self
+        parser.sourceLines = source.map { $0[...] }
+        let document = Document(parsing: source.joined(separator: "\n"), options: [.disableSmartOpts])
+        var fragments: [[Block]] = [[]]
+        for node in document.children {
+            if node is HTMLBlock, let line = node.range?.lowerBound.line, separators.contains(line) {
+                fragments.append([])
+            } else {
+                fragments[fragments.count - 1] += try parser.blocks(node)
+            }
+        }
+        guard fragments.count == chunks.count else { throw ParseError.unsupported }
+        return fragments
+    }
+
+    // 纯 Markdown 没有网页用于消歧。只有下一个折叠区有独立的代码围栏时才提前截断。
+    private static func siblingBoundary(_ lines: [String], boundaries: [Int], firstClose: Int?, char: Character) -> Int? {
+        let limit = firstClose ?? lines.endIndex
+        guard let first = boundaries.first,
+              let sibling = lines[(first + 1)..<limit].firstIndex(where: {
+                  let token = $0.trimmingCharacters(in: .whitespaces)
+                  return containerBoundary($0) && (token == ":::details" || token.hasPrefix(":::details "))
+              }), let boundary = boundaries.last(where: { $0 < sibling }) else { return nil }
+        guard let firstClose else { return boundary }
+        let length = lines[firstClose].trimmingCharacters(in: .whitespaces).count
+        for line in lines[(sibling + 1)..<firstClose] where containerBoundary(line) {
+            let token = line.trimmingCharacters(in: .whitespaces)
+            let fence = token.prefix { $0 == char }
+            let info = token.dropFirst(fence.count)
+            if (3...length).contains(fence.count), !info.isEmpty, char != "`" || !info.contains("`") { return boundary }
+        }
+        // 无语言名的开启行也可能是前一个围栏的结束行，看下一个容器结束前能否配成一对。
+        for line in lines[(firstClose + 1)...] where containerBoundary(line) {
+            if line.trimmingCharacters(in: .whitespaces) == ":::" { break }
+            if closesFence(line, char: char, count: length) { return boundary }
+        }
+        return nil
+    }
+
+    private static func containerBoundary(_ line: String) -> Bool {
+        line.prefix(while: { $0 == " " }).count <= 3 && !line.drop(while: { $0 == " " }).hasPrefix("\t")
+    }
+
+    private static func closesFence(_ line: String, char: Character, count: Int) -> Bool {
+        let token = line.trimmingCharacters(in: .whitespaces)
+        return containerBoundary(line) && token.count >= count && token.allSatisfy { $0 == char }
     }
 
     /// 网页未把该 `:::` 行当作容器消费时，其非代码正文里会保留开头的字面标记。

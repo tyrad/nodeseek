@@ -78,3 +78,6 @@
 "callout-important" = "重要";
 "callout-warning" = "警告";
 "callout-caution" = "注意";
+"details-title" = "详情";
+"details-expanded" = "已展开";
+"details-collapsed" = "已折叠";

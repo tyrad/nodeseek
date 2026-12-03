@@ -426,7 +426,7 @@ extension DetailBaselineTests {
             throw NSError(domain: "测评未使用 Markdown", code: 1)
         }
         let tabs = document.blocks.compactMap { block -> [DetailDocument.Tab]? in
-            if case .tabs(let sections) = block { return sections }
+            if case .tabs(_, let sections) = block { return sections }
             return nil
         }
         ansi = try XCTUnwrap(tabs.first?.first?.blocks.compactMap { block -> RenderedTerminalBlock? in

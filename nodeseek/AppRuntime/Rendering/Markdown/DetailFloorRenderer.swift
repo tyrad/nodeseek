@@ -11,7 +11,7 @@ nonisolated struct DetailFloorRequest: Equatable, Sendable {
 nonisolated indirect enum DetailLayoutBlock: Sendable {
     case text(DetailTextSnapshot)
     case quote([DetailLayoutBlock], callout: DetailDocument.Callout? = nil)
-    case tabs(sections: [DetailDocument.Tab], firstPage: [DetailLayoutBlock])
+    case tabs(line: Int, sections: [DetailDocument.Tab], firstPage: [DetailLayoutBlock])
     case widget(DetailDocument.Block)
 }
 
@@ -87,10 +87,10 @@ nonisolated struct DetailFloorRenderer: Sendable {
     }
 
     @MainActor
-    func startTab(_ section: DetailDocument.Tab, appearance: DetailTextAppearance, width: CGFloat,
+    func startSection(_ content: [DetailDocument.Block], appearance: DetailTextAppearance, width: CGFloat,
                   deliver: @escaping @MainActor @Sendable ([DetailLayoutBlock]) -> Void) -> Task<Void, Never> {
         Task.detached(priority: .userInitiated) {
-            guard let blocks = try? layout(section.blocks, appearance: appearance, width: width),
+            guard let blocks = try? layout(content, appearance: appearance, width: width),
                   !Task.isCancelled else { return }
             await deliver(blocks)
         }
@@ -148,11 +148,11 @@ nonisolated struct DetailFloorRenderer: Sendable {
                 }
                 // 列表末项与后文的间距和段落相同。
                 if let last = paragraphs.indices.last, paragraphs[last].isListItem { paragraphs[last].endsList = true }
-            case .tabs(let tabs):
+            case let .tabs(line, tabs):
                 try flush()
                 if let first = tabs.first {
                     let visible = try layout(first.blocks, appearance: appearance, width: width)
-                    result.append(.tabs(sections: tabs, firstPage: visible))
+                    result.append(.tabs(line: line, sections: tabs, firstPage: visible))
                 }
             default:
                 try flush()

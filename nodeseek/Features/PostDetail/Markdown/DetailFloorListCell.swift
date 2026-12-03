@@ -76,7 +76,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     private(set) var contentInstalled = false
     private var signatureLoading = false
     /// 正文和签名都已装入，楼层高度不会再因异步内容变化。
-    var isSettled: Bool { contentInstalled && !signatureLoading }
+    var isSettled: Bool { contentInstalled && !signatureLoading && !body.isLayingOutDisclosures }
     private(set) var copyText: String?
     var onNative: (([DetailLayoutBlock]) -> Void)?
     private var signatureStack: DetailBlockStack?

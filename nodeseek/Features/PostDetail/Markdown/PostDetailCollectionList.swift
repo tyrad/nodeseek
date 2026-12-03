@@ -20,10 +20,28 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     let view: UICollectionView
     private(set) var rows: [PostDetailViewController.DetailRow] = []
     private var keys: [String] = []
-    private var heights: [String: CGFloat] = [:]
+    private struct FloorHeights {
+        typealias Measurement = (width: CGFloat, height: CGFloat)
+        var latest: Measurement
+        var previous: Measurement?
+
+        func estimate(at width: CGFloat) -> CGFloat {
+            if let previous, previous.width == width { return previous.height }
+            return latest.height
+        }
+
+        mutating func record(width: CGFloat, height: CGFloat) {
+            if latest.width != width { previous = latest }
+            else if abs(latest.height - height) >= 0.5 { previous = nil }
+            latest = (width, height)
+        }
+    }
+
+    private var heights: [String: FloorHeights] = [:]
     private var headerEstimate: CGFloat = 100
     /// 测评标签选中栏，按楼层 key 和楼层内第几个标签组记录。
     private struct TabGroup: Hashable { let floor: String; let ordinal: Int }
+    private var disclosures: [String: DetailBlockStack.DisclosureState] = [:]
     private var tabSelections: [TabGroup: Int] = [:]
     private let cache = NSCache<NSString, CachedText>()
     private var requestedPage: Int?
@@ -55,7 +73,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         let collection = DetailCollectionView(frame: .zero, collectionViewLayout: flow)
         view = collection
         super.init()
-        // 文字颜色在排版时按外观定好；中途切换外观不会触发页面布局回调，需在这里重排。
+        // 系统字号变化不一定触发页面布局回调。
         collection.onAppearanceChange = { [weak self] in self?.updateAppearance() }
         view.backgroundColor = .systemBackground
         view.alwaysBounceVertical = true
@@ -96,11 +114,36 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     func updateAppearance() {
         let category = view.traitCollection.preferredContentSizeCategory
         // 正文只用 App 字号，楼层头部和操作栏仍需在系统字号变化后重新测高。
+        let next = appearance
         guard view.bounds.width > 0, !isAppInBackground(),
-              previousAppearance != appearance || previousContentSizeCategory != category else { return }
+              previousAppearance != next || previousContentSizeCategory != category else { return }
+        let layoutUnchanged = previousAppearance?.hasSameLayout(as: next) == true && previousContentSizeCategory == category
+        let fontChanged = previousAppearance?.pointSize != next.pointSize || previousContentSizeCategory != category
+        let widthChanged = previousAppearance.map { $0.width != next.width } ?? false
+        let anchor = widthChanged && !fontChanged ? visibleReadingAnchor() : nil
+        previousAppearance = next
         previousContentSizeCategory = category
-        previousAppearance = appearance
-        invalidate()
+        // 正文视图自行换色。只有影响尺寸的变化才需要重建楼层。
+        guard !layoutUnchanged else { return }
+        if fontChanged { heights.removeAll() }
+        cache.removeAllObjects()
+        reload()
+        if let anchor {
+            flow.invalidateLayout()
+            view.layoutIfNeeded()
+            guard let frame = flow.layoutAttributesForItem(at: anchor.path)?.frame else { return }
+            let minY = -view.adjustedContentInset.top
+            let maxY = max(minY, view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom)
+            view.contentOffset.y = min(maxY, max(minY, frame.minY - anchor.relativeY))
+        }
+    }
+
+    private func visibleReadingAnchor() -> (path: IndexPath, relativeY: CGFloat)? {
+        let top = view.contentOffset.y + view.adjustedContentInset.top
+        guard top > 0,
+              let cell = view.visibleCells.filter({ $0.frame.maxY > top }).min(by: { $0.frame.minY < $1.frame.minY }),
+              let path = view.indexPath(for: cell) else { return nil }
+        return (path, cell.frame.minY - view.contentOffset.y)
     }
 
     @objc private func appWillEnterForeground() {
@@ -140,6 +183,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         let currentKeys = Set(keys)
         if let key = pendingAnchorKey, !currentKeys.contains(key) { pendingAnchorKey = nil }
         heights = heights.filter { currentKeys.contains($0.key) }
+        disclosures = disclosures.filter { currentKeys.contains($0.key) }
         tabSelections = tabSelections.filter { currentKeys.contains($0.key.floor) }
         // 预估值在一次加载内保持不变，否则视图尺寸变化会挪动已定位的锚点。
         // 带锚点或翻页打开时主楼可能横跨视口顶部，量完缩短会把目标楼层挤出屏幕，仍按小值预估。
@@ -309,6 +353,9 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
                 self.updateHeight(cell, key: key)
             }
         }
+        let disclosureState = disclosures[key] ?? DetailBlockStack.DisclosureState()
+        disclosures[key] = disclosureState
+        cell.body.disclosureState = disclosureState
         cell.body.onSizeChange = resized
         cell.body.savedTab = { [weak self] in self?.tabSelections[.init(floor: key, ordinal: $0)] ?? 0 }
         cell.body.onTabSelected = { [weak self] in self?.tabSelections[.init(floor: key, ordinal: $0)] = $1 }
@@ -329,7 +376,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             }
         }
         configureFloorActions(page: page, cell: cell, comment: comment)
-        if let cached = cache.object(forKey: key as NSString), cached.source == source, cached.appearance == request.appearance {
+        if let cached = cache.object(forKey: key as NSString), cached.source == source, cached.appearance.hasSameLayout(as: request.appearance) {
             cell.receiver.install(request, .native(cached.blocks))
         } else {
             cell.onNative = { [weak self] blocks in
@@ -390,8 +437,10 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     private static func bitmapCost(_ blocks: [DetailLayoutBlock]) -> Int {
         blocks.reduce(0) { cost, block in
             switch block {
-            case .text(let text): return cost + text.tiles.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
-            case .quote(let nested, _), .tabs(_, let nested): return cost + bitmapCost(nested)
+            case .text(let text):
+                let bytes = text.tiles.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
+                return cost + bytes * (text.alternatePalette == nil ? 1 : 2)
+            case .quote(let nested, _), .tabs(_, _, let nested): return cost + bitmapCost(nested)
             case .widget: return cost
             }
         }
@@ -439,12 +488,15 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
 
     private func updateHeight(_ cell: DetailFloorListCell, key: String) {
         guard let index = data.indexPath(for: key), view.bounds.width > 0 else { return }
+        let width = appearance.width
+        guard cell.request?.appearance.width == max(1, width - cell.textIndent) else { return }
         let height = cell.measuredHeight(width: view.bounds.width)
         // 已量过的楼层在复用时先收到正文、后收到签名；不能用半成品缩短列表。
-        if let measured = heights[key], !cell.isSettled, height < measured { return }
-        let old = heights[key] ?? estimatedHeight(for: key)
+        let estimate = heights[key]?.estimate(at: width)
+        if let estimate, !cell.isSettled, height < estimate { return }
+        let old = estimate ?? estimatedHeight(for: key)
+        heights[key, default: FloorHeights(latest: (width, height))].record(width: width, height: height)
         guard abs(old - height) >= 0.5 else { return }
-        heights[key] = height
         let context = UICollectionViewFlowLayoutInvalidationContext()
         context.invalidateFlowLayoutDelegateMetrics = true
         // 布局失效期间 flow 可能返回零尺寸。仅补偿确实位于视口上方、已经显示过的楼层。
@@ -475,7 +527,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             sizingFilterBanner.configure(text: page.authorFilterBannerText)
             return CGSize(width: width, height: sizingFilterBanner.height(for: width))
         }
-        return CGSize(width: max(1, collectionView.bounds.width), height: heights[key] ?? estimatedHeight(for: key))
+        return CGSize(width: max(1, collectionView.bounds.width), height: heights[key]?.estimate(at: previousAppearance?.width ?? appearance.width) ?? estimatedHeight(for: key))
     }
 
     private func estimatedHeight(for key: String) -> CGFloat {

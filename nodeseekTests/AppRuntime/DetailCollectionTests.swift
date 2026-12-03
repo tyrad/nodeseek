@@ -1146,10 +1146,99 @@ final class DetailCollectionTests: XCTestCase {
         XCTAssertTrue(floors.allSatisfy(\.contentInstalled))
     }
 
+    func testReturningToMeasuredWidthKeepsOffscreenPostHeightAndVisibleReply() async throws {
+        let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
+        let host = UIViewController()
+        let window = try pagingWindow(for: host)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        host.addChild(page)
+        host.view.addSubview(page.view)
+        page.didMove(toParent: host)
+        func resize(_ width: CGFloat) {
+            page.view.frame = CGRect(x: 0, y: 0, width: width, height: 560)
+            page.view.setNeedsLayout()
+            page.view.layoutIfNeeded()
+        }
+        resize(350)
+        let text = String(repeating: "长帖随宽度换行。", count: 140)
+        let replies = makePagedDetail(1...40, pageNumber: 1, next: nil).comments
+        page.render(detail: PostDetail(id: "10", title: "长帖", authorName: "Bob", avatarURL: nil,
+            metadataText: nil, contentHTML: text, visibleMarkdown: text, comments: replies))
+        let list = page.collectionList.view
+        let header = try XCTUnwrap(page.indexPathForCurrentPageAnchor("0"))
+        let reply = try XCTUnwrap(page.indexPathForCurrentPageAnchor("12"))
+        func frame(_ path: IndexPath) throws -> CGRect { try XCTUnwrap(list.layoutAttributesForItem(at: path)?.frame) }
+        func settle() async throws {
+            for _ in 0..<30 {
+                page.view.layoutIfNeeded()
+                list.layoutIfNeeded()
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+        }
+        try await settle()
+        let wideHeight = try frame(header).height
+        resize(245)
+        try await settle()
+        XCTAssertGreaterThan(try frame(header).height, wideHeight + 200)
+        list.scrollToItem(at: reply, at: .top, animated: false)
+        try await settle()
+        XCTAssertFalse(list.indexPathsForVisibleItems.contains(header))
+        let before = try list.convert(frame(reply), to: window).minY
+        resize(350)
+        try await settle()
+        XCTAssertEqual(try frame(header).height, wideHeight, accuracy: 1)
+        XCTAssertEqual(try list.convert(frame(reply), to: window).minY, before, accuracy: 1)
+        XCTAssertTrue(list.indexPathsForVisibleItems.contains(reply))
+    }
+
+    func testThemeChangeKeepsReadingPositionBelowLongPost() async throws {
+        let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
+        let window = try pagingWindow(for: page)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.overrideUserInterfaceStyle = .light
+        let text = Array(repeating: "长帖正文", count: 120).joined(separator: "\n\n")
+        let replies = makePagedDetail(1...40, pageNumber: 1, next: nil).comments
+        page.render(detail: PostDetail(id: "10", title: "长帖", authorName: "Bob", avatarURL: nil,
+                                      metadataText: nil, contentHTML: text, visibleMarkdown: text, comments: replies))
+        let list = page.collectionList.view
+        func settle() async throws {
+            for _ in 0..<30 {
+                window.layoutIfNeeded()
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+        }
+        try await settle()
+        let reply = try XCTUnwrap(page.indexPathForCurrentPageAnchor("9"))
+        list.scrollToItem(at: reply, at: .top, animated: false)
+        try await settle()
+        func screenY() throws -> CGFloat {
+            let frame = try XCTUnwrap(list.layoutAttributesForItem(at: reply)?.frame)
+            return list.convert(frame, to: window).minY
+        }
+        let header = try XCTUnwrap(page.indexPathForCurrentPageAnchor("0"))
+        func mainPostHeight() throws -> CGFloat {
+            try XCTUnwrap(list.layoutAttributesForItem(at: header)?.frame.height)
+        }
+        let measuredHeight = try mainPostHeight()
+        XCTAssertGreaterThan(measuredHeight, list.bounds.height * 2)
+        XCTAssertFalse(list.indexPathsForVisibleItems.contains(header))
+        let before = try screenY()
+        XCTAssertTrue(list.indexPathsForVisibleItems.contains(reply))
+        for style in [UIUserInterfaceStyle.dark, .light] {
+            window.overrideUserInterfaceStyle = style
+            try await settle()
+            // 主楼已离屏；它在新主题下仍要占据原来实测的空间。
+            XCTAssertEqual(try mainPostHeight(), measuredHeight, accuracy: 1)
+            XCTAssertEqual(try screenY(), before, accuracy: 1)
+            XCTAssertTrue(list.indexPathsForVisibleItems.contains(reply))
+        }
+    }
+
     func testAppSwitcherSnapshotAppearanceFlipDoesNotRebuildFloors() async throws {
         let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
         let window = try pagingWindow(for: page)
         defer { window.isHidden = true; window.rootViewController = nil }
+        window.overrideUserInterfaceStyle = .light
         page.render(detail: makePagedDetail(1...5, pageNumber: 1, next: nil))
         let collection = page.collectionList
         window.layoutIfNeeded()
@@ -1162,7 +1251,7 @@ final class DetailCollectionTests: XCTestCase {
         // 切后台时系统为任务切换器拍浅色和深色快照，外观会来回切一次，回到前台时已复原。
         var inBackground = true
         collection.isAppInBackground = { inBackground }
-        for style in [UIUserInterfaceStyle.dark, .unspecified] {
+        for style in [UIUserInterfaceStyle.dark, .light] {
             window.overrideUserInterfaceStyle = style
             window.layoutIfNeeded()
             collection.updateAppearance()
@@ -1172,12 +1261,27 @@ final class DetailCollectionTests: XCTestCase {
         collection.updateAppearance()
         window.layoutIfNeeded()
         XCTAssertEqual(versions(), installed)
-        // 前台真正切换外观仍要重排文字颜色。
+        // 前台换色时原位替换位图，并保留文本选择和楼层绑定。
+        let floor = try XCTUnwrap(collection.view.visibleCells.compactMap { $0 as? DetailFloorListCell }.first {
+            !$0.body.subviewsRecursive.compactMap { $0 as? DetailSelectableTextView }.isEmpty
+        })
+        let text = try XCTUnwrap(floor.body.subviewsRecursive.compactMap { $0 as? DetailSelectableTextView }.first)
+        text.selectAll(nil)
+        let tile = try XCTUnwrap(text.layer.sublayers?.first)
+        let originalMask = try XCTUnwrap(tile.mask?.contents as AnyObject?)
+        let originalInk = try XCTUnwrap(tile.backgroundColor)
         window.overrideUserInterfaceStyle = .dark
         window.layoutIfNeeded()
         collection.updateAppearance()
         window.layoutIfNeeded()
-        XCTAssertNotEqual(versions(), installed)
+        for _ in 0..<100 where tile.backgroundColor == originalInk {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertNotEqual(tile.backgroundColor, originalInk)
+        XCTAssertTrue((tile.mask?.contents as AnyObject?) === originalMask)
+        XCTAssertEqual(versions(), installed)
+        XCTAssertTrue(text.isDescendant(of: floor))
+        XCTAssertFalse(try XCTUnwrap(text.selectedTextRange).isEmpty)
     }
 
     func testFloorBodyFollowsOnlyAppTextSizeButSystemSizeStillRemeasuresFloors() async throws {

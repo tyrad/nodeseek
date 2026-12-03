@@ -146,7 +146,10 @@ private final class DetailTableCellView: UIView {
     ) {
         super.init(frame: .zero)
         backgroundColor = isHeader ? .secondarySystemBackground : .systemBackground
-        layer.borderColor = UIColor.separator.cgColor
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: Self, _) in cell.updateBorderColor() }
+        }
+        updateBorderColor()
         layer.borderWidth = 1 / max(traitCollection.displayScale, 2)
 
         let stack = UIStackView()
@@ -204,6 +207,17 @@ private final class DetailTableCellView: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    private func updateBorderColor() {
+        layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
+    }
+
+    @available(iOS, introduced: 2.0, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if #available(iOS 17.0, *) { return }
+        updateBorderColor()
     }
 
     private static func attributedText(

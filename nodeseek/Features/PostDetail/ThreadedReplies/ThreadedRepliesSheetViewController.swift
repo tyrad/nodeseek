@@ -38,6 +38,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     private(set) var currentSnapshot: ThreadedReplyPanelSnapshot?
     private var rows: [Row] = []
     private var keys: [String] = []
+    private var disclosures: [String: DetailBlockStack.DisclosureState] = [:]
     private var heights: [String: CGFloat] = [:]
     private var renderGeneration = 0
     private var previousAppearance: DetailTextAppearance?
@@ -301,8 +302,10 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         let appearance = currentAppearance
         let category = traitCollection.preferredContentSizeCategory
         guard previousAppearance != appearance || previousContentSizeCategory != category else { return }
+        let sameLayout = previousAppearance?.hasSameLayout(as: appearance) == true && previousContentSizeCategory == category
         previousContentSizeCategory = category
         previousAppearance = appearance
+        guard !sameLayout else { return }
         heights.removeAll()
         if let snapshot = currentSnapshot {
             apply(snapshot, reconfigureExisting: true)
@@ -384,6 +387,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         rows = nextRows
         keys = nextKeys
         let validKeys = Set(nextKeys)
+        disclosures = disclosures.filter { validKeys.contains($0.key) }
         heights = heights.filter { validKeys.contains($0.key) }
 
         var diff = NSDiffableDataSourceSnapshot<Int, String>()
@@ -626,8 +630,11 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
             baseURL: coordinator.baseURL
         )
 
+        let disclosureState = disclosures[key] ?? DetailBlockStack.DisclosureState()
+        disclosures[key] = disclosureState
         cell.configure(
             request: request,
+            disclosureState: disclosureState,
             comment: comment,
             floor: floor,
             parentFloor: parentFloor,
@@ -659,6 +666,8 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     private func updateCellHeight(_ cell: ThreadedReplyCell, key: String) {
         guard let indexPath = dataSource.indexPath(for: key), collectionView.bounds.width > 0 else { return }
         let measured = cell.measuredHeight(width: collectionView.bounds.width)
+        // 折叠区先恢复标题、再异步装入正文，期间保留已测得的高度。
+        if cell.isLayingOutDisclosures, let previous = heights[key], measured < previous { return }
         let old = heights[key] ?? estimatedHeight(for: key)
         guard abs(old - measured) >= 0.5 else { return }
         heights[key] = measured
@@ -878,8 +887,11 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         bottomHighlightDivider.isHidden = true
     }
 
+    var isLayingOutDisclosures: Bool { bodyStack.isLayingOutDisclosures }
+
     func configure(
         request: DetailFloorRequest,
+        disclosureState: DetailBlockStack.DisclosureState,
         comment: Comment,
         floor: Int,
         parentFloor: Int?,
@@ -946,6 +958,7 @@ private final class ThreadedReplyCell: UICollectionViewCell {
             connectsFromTop: connectsFromTop
         )
 
+        bodyStack.disclosureState = disclosureState
         bodyStack.renderer = renderer
         bodyStack.appearance = request.appearance
         bodyStack.viewport = viewport

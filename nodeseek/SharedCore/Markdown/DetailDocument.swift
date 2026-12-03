@@ -47,7 +47,8 @@ nonisolated struct DetailDocument: Equatable, Sendable {
         case brokenImage(alt: String)
         case vote(Int)
         case stardust(StardustReceipt)
-        case tabs([Tab])
+        case details(line: Int, title: String, blocks: [Block])
+        case tabs(line: Int, sections: [Tab])
         case divider
     }
 

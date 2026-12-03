@@ -68,7 +68,8 @@ struct DetailMarkdownParserTests {
                         case .image(let url): images.append(url)
                         }
                     }
-                case .tabs(let tabs): for tab in tabs { paragraphs.append(tab.title); read(tab.blocks) }
+                case .details(_, let title, let children): paragraphs.append(title); read(children)
+                case .tabs(_, let tabs): for tab in tabs { paragraphs.append(tab.title); read(tab.blocks) }
                 case .code(_, let text), .terminal(let text): paragraphs.append(text)
                 case .image(_, let url): images.append(url)
                 case .stardust, .vote, .divider, .brokenImage: break
@@ -125,7 +126,7 @@ struct DetailMarkdownParserTests {
                 let blocks = document.blocks
                 try compareWithPage(item, blocks: blocks)
                 if page.path == "/post-1067722-1" && item.main {
-                    let tabs = try #require(blocks.compactMap { if case .tabs(let tabs) = $0 { tabs } else { nil } }.first)
+                    let tabs = try #require(blocks.compactMap { if case .tabs(_, let tabs) = $0 { tabs } else { nil } }.first)
                     #expect(tabs.map(\.title) == ["💻基本信息", "🎬IP质量", "🌐网络质量", "📍回程路由"])
                     let reports = tabs.flatMap(\.blocks).compactMap { if case .terminal(let ansi) = $0 { ansi } else { nil } }
                     #expect(reports.count == 2)
@@ -243,7 +244,7 @@ struct DetailMarkdownParserTests {
     @Test func calloutsInsideListsAndTabsAndQuoteFirstLineRules() throws {
         let callout: DetailDocument.Block = .callout(.init(kind: .note, title: "标题"), [.paragraph([.text("正文", [], nil)])])
         #expect(try parse("- > [!note] 标题\n  > 正文") == [.list(start: nil, items: [[callout]])])
-        #expect(try parse(":::: tabs\n::: tab-item A\n> [!note] 标题\n> 正文\n:::\n::::") == [.tabs([.init(title: "A", blocks: [callout])])])
+        #expect(try parse(":::: tabs\n::: tab-item A\n> [!note] 标题\n> 正文\n:::\n::::") == [.tabs(line: 0, sections: [.init(title: "A", blocks: [callout])])])
         #expect(try parse("> [!note] 标题\n> 正文\n>\n> 第二段") == [.callout(.init(kind: .note, title: "标题"), [
             .paragraph([.text("正文", [], nil)]), .paragraph([.text("第二段", [], nil)])
         ])])
@@ -342,13 +343,91 @@ struct DetailMarkdownParserTests {
         return try KannaNodeSeekParser(baseURL: NodeSeekSite.baseURL).parsePostDetail(html: html, url: NodeSeekSite.postURL(id: "1", page: 1))
     }
 
+    @Test func detailsKeepSiblingAndNestedSectionsAfterUnclosedFence() throws {
+        // 1100560 的置顶回复：第一段代码在折叠区末尾被截断，最后一层由文末收尾。
+        let markdown = """
+        :::details 预告
+        ```
+        示例
+        :::
+        :::details 新版本
+        更新
+        :::details 旧版本
+        旧内容
+        :::
+        """
+        #expect(try parse(markdown) == [
+            .details(line: 0, title: "预告", blocks: [.code(language: nil, text: "示例\n")]),
+            .details(line: 4, title: "新版本", blocks: [
+                .paragraph([.text("更新", [], nil)]),
+                .details(line: 6, title: "旧版本", blocks: [.paragraph([.text("旧内容", [], nil)])])
+            ])
+        ])
+        #expect(try parse(":::details\n```\n:::\n:::details 示例\n```\n:::\n后文") == [
+            .details(line: 0, title: "", blocks: [.code(language: nil, text: ":::\n:::details 示例\n")]),
+            .paragraph([.text("后文", [], nil)])
+        ])
+    }
+
+    @Test(arguments: [true, false]) func siblingDisclosureKeepsItsOwnCodeFence(withWebpage: Bool) {
+        let markdown = """
+        :::details 预告
+        ```
+        示例
+        :::
+        :::details 更新
+        ```swift
+        let x = 1
+        ```
+        :::
+        """
+        let html = "<details><summary>预告</summary><pre><code>示例\n</code></pre></details>"
+            + "<details><summary>更新</summary><pre><code>let x = 1\n</code></pre></details>"
+        #expect(parser.render(.init(html: withWebpage ? html : "", visibleMarkdown: markdown)) == .native(.init(blocks: [
+            .details(line: 0, title: "预告", blocks: [.code(language: nil, text: "示例\n")]),
+            .details(line: 4, title: "更新", blocks: [.code(language: "swift", text: "let x = 1\n")])
+        ])))
+    }
+
+    @Test(arguments: [true, false]) func truncatedFencePreservesLiteralContainerLine(withWebpage: Bool) {
+        let markdown = ":::details A\n```\n:::\n示例\n:::\n:::details B\n```swift\nx\n```\n:::"
+        let html = "<details><summary>A</summary><pre><code>:::\n示例\n</code></pre></details>"
+            + "<details><summary>B</summary><pre><code>x\n</code></pre></details>"
+        #expect(parser.render(.init(html: withWebpage ? html : "", visibleMarkdown: markdown)) == .native(.init(blocks: [
+            .details(line: 0, title: "A", blocks: [.code(language: nil, text: ":::\n示例\n")]),
+            .details(line: 5, title: "B", blocks: [.code(language: "swift", text: "x\n")])
+        ])))
+    }
+
+    @Test func referenceLinksResolveAcrossDisclosureBoundaries() throws {
+        let url = URL(string: "https://example.com/docs")!
+        let markdown = """
+        [文档][HOME]
+
+        :::details 说明
+        [内文][home]
+
+        [other]: /other
+        :::
+
+        [外文][other]
+
+        [home]: https://example.com/docs
+        """
+        #expect(try parse(markdown) == [
+            .paragraph([.text("文档", [], url)]),
+            .details(line: 2, title: "说明", blocks: [.paragraph([.text("内文", [], url)])]),
+            .paragraph([.text("外文", [], NodeSeekSite.baseURL.appendingPathComponent("other"))])
+        ])
+    }
+
     @Test func votesAndLiteralDelimiters() throws {
         let pages = try JSONDecoder().decode([Page].self, from: data("detail-replay-pages"))
         let vote = try #require(pages.first { $0.path == "/post-917518-1" }?.items.first)
         #expect(try parse(vote.markdown) == [.vote(3108)])
         #expect(try parse("> 前\n> nsapp://vote?id=3108\n> 后") == [.quote([.paragraph([.text("前", [], nil)]), .vote(3108), .paragraph([.text("后", [], nil)])])])
         let tab = ":::: tabs\n::: tab-item A\nnsapp://vote?id=3108\n\n```\n::::\n```\n:::\n::::"
-        #expect(try parse(tab) == [.tabs([.init(title: "A", blocks: [.vote(3108), .code(language: nil, text: "::::\n")])])])
+        #expect(try parse(tab) == [.tabs(line: 0, sections: [.init(title: "A", blocks: [.vote(3108), .code(language: nil, text: "::::\n")])])])
         #expect(try parse("`:xhj003: @a nsapp://vote?id=3`") == [.paragraph([.text(":xhj003: @a nsapp://vote?id=3", .code, nil)])])
         for bad in ["前\n\n:::: tabs\n::: tab-item A\n后", "前 nsapp://vote?id=bad", "<iframe src='x'></iframe>"] {
             #expect(parser.render(.init(html: "整楼", visibleMarkdown: bad)) == .webpage(html: "整楼"))
@@ -517,10 +596,10 @@ struct DetailMarkdownParserTests {
         let noteBlock: DetailDocument.Block = .paragraph([
             .text(":::note[提示]", [], nil), .text("\n", [], nil), .text("正文", [], nil), .text("\n", [], nil), .text(":::", [], nil),
         ])
-        let tabsBlock: DetailDocument.Block = .tabs([.init(title: "A", blocks: [.paragraph([.text("内容", [], nil)])])])
+        let sections = [DetailDocument.Tab(title: "A", blocks: [.paragraph([.text("内容", [], nil)])])]
         let html = #"<p>:::note[提示]<br>正文<br>:::</p><div class="tabs"><div class="tab-item"><p>内容</p></div></div>"#
-        #expect(parser.render(.init(html: html, visibleMarkdown: note + "\n\n" + tabs)) == .native(.init(blocks: [noteBlock, tabsBlock])))
-        #expect(parser.render(.init(html: html, visibleMarkdown: tabs + "\n\n" + note)) == .native(.init(blocks: [tabsBlock, noteBlock])))
+        #expect(parser.render(.init(html: html, visibleMarkdown: note + "\n\n" + tabs)) == .native(.init(blocks: [noteBlock, .tabs(line: 4, sections: sections)])))
+        #expect(parser.render(.init(html: html, visibleMarkdown: tabs + "\n\n" + note)) == .native(.init(blocks: [.tabs(line: 0, sections: sections), noteBlock])))
     }
 
     @Test func lineBreaksAroundImagesDoNotBecomeBlankParagraphs() throws {

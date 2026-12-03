@@ -45,6 +45,9 @@ private final class DetailAccessibleText: UIAccessibilityElement {
 
 final class DetailSelectableTextView: UIView, UITextInput, UITextInteractionDelegate, UIGestureRecognizerDelegate {
     let snapshot: DetailTextSnapshot
+    private var tileLayers: [CALayer] = []
+    private var paletteTask: Task<Void, Never>?
+    private var displayedDark: Bool
     private let onLink: (URL) -> Void
     /// 签名字小、链接常挨在一起：给每个链接至少这么大的点击区，重叠时交给 onLinkCandidates 让用户选。正文为 nil。
     var linkTargetSize: CGSize?
@@ -69,6 +72,7 @@ final class DetailSelectableTextView: UIView, UITextInput, UITextInteractionDele
 
     init(snapshot: DetailTextSnapshot, scale: CGFloat, onLink: @escaping (URL) -> Void, stickerSizeChanged: @escaping () -> Void) {
         self.snapshot = snapshot
+        displayedDark = snapshot.dark
         self.onLink = onLink
         super.init(frame: CGRect(origin: .zero, size: snapshot.size))
         for tile in snapshot.tiles {
@@ -76,8 +80,20 @@ final class DetailSelectableTextView: UIView, UITextInput, UITextInteractionDele
             layer.contents = tile.image
             layer.contentsScale = scale
             layer.frame = tile.rect
-            self.layer.addSublayer(layer)
+            if snapshot.alternatePalette == nil {
+                let ink = CALayer()
+                ink.frame = tile.rect
+                ink.backgroundColor = ReadingColors.text.resolvedColor(with: traitCollection).cgColor
+                layer.frame = ink.bounds
+                ink.mask = layer
+                self.layer.addSublayer(ink)
+                tileLayers.append(ink)
+            } else {
+                self.layer.addSublayer(layer)
+                tileLayers.append(layer)
+            }
         }
+        if snapshot.alternatePalette == nil { displayedDark = traitCollection.userInterfaceStyle == .dark }
         for sticker in snapshot.stickers {
             if ["mp4", "webm"].contains(sticker.url.pathExtension.lowercased()) {
                 addSubview(DetailInlineVideoStickerView(frame: sticker.rect, videoURL: sticker.url))
@@ -107,6 +123,9 @@ final class DetailSelectableTextView: UIView, UITextInput, UITextInteractionDele
         tap.cancelsTouchesInView = false
         addGestureRecognizer(tap)
         isAccessibilityElement = false
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in view.updatePalette() }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -124,7 +143,49 @@ final class DetailSelectableTextView: UIView, UITextInput, UITextInteractionDele
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        updatePalette()
         if window == nil { gifs.forEach { $0.stopAnimating() } }
+    }
+
+    @available(iOS, introduced: 2.0, deprecated: 17.0)
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if #available(iOS 17.0, *) { return }
+        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle { updatePalette() }
+    }
+
+    deinit { paletteTask?.cancel() }
+
+    private func updatePalette() {
+        paletteTask?.cancel()
+        let dark = traitCollection.userInterfaceStyle == .dark
+        guard window != nil, displayedDark != dark else { return }
+        guard let palette = snapshot.alternatePalette else {
+            let ink = ReadingColors.text.resolvedColor(with: traitCollection).cgColor
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for layer in tileLayers { layer.backgroundColor = ink }
+            CATransaction.commit()
+            displayedDark = dark
+            return
+        }
+        if dark == snapshot.dark {
+            installPalette(snapshot.tiles, dark: dark)
+        } else {
+            paletteTask = Task { [weak self] in
+                guard let tiles = try? await palette.renderedTiles(), !Task.isCancelled else { return }
+                self?.installPalette(tiles, dark: dark)
+            }
+        }
+    }
+
+    private func installPalette(_ tiles: [DetailTextSnapshot.Tile], dark: Bool) {
+        guard tiles.count == tileLayers.count else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (layer, tile) in zip(tileLayers, tiles) { layer.contents = tile.image }
+        CATransaction.commit()
+        displayedDark = dark
     }
 
     // UIKit 将 UITextInput 自动暴露为一个文本框。让外层容器负责逐段朗读和链接激活。

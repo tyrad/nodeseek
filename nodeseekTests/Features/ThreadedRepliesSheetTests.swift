@@ -277,6 +277,51 @@ struct ThreadedRepliesSheetTests {
         #expect(!bodySizes().isEmpty && bodySizes().allSatisfy { $0 == 21 })
     }
 
+    @Test func expandedReplyKeepsItsMeasuredHeightWhileRestoringContent() async throws {
+        let line = String(repeating: "长回复内容", count: 8)
+        let text = Array(repeating: line, count: 90).joined(separator: "\n\n")
+        let root = Self.comment(floor: 3, markdown: ":::details 详情\n" + text + "\n:::")
+        let coordinator = ThreadedReplyCoordinator(postID: Self.postID, pageFetcher: StaticNoopFetcher(),
+                                                  sessionStore: NodeSeekSessionStore())
+        let sheet = ThreadedRepliesSheetViewController(rootComment: root, coordinator: coordinator)
+        sheet.loadViewIfNeeded()
+        sheet.stopSubscription()
+        sheet.view.frame = CGRect(x: 0, y: 0, width: 360, height: 640)
+        sheet.view.layoutIfNeeded()
+        let snapshot = ThreadedReplyPanelSnapshot(postID: Self.postID, rootFloor: 3, rootComment: root,
+            nodes: [], state: .completed, totalPages: 1, completedPages: [1])
+        let list = sheet.collectionView
+        let path = IndexPath(item: 0, section: 0)
+        func header() -> UIButton? { list.cellForItem(at: path)?.firstButton(accessibilityIdentifier: "detail-disclosure-0") }
+        func height() -> CGFloat { list.layoutAttributesForItem(at: path)?.frame.height ?? 0 }
+        func wait(until ready: () -> Bool) async throws {
+            for _ in 0..<500 {
+                list.layoutIfNeeded()
+                if ready() { return }
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            try #require(ready())
+        }
+        sheet.apply(snapshot)
+        try await wait { header() != nil }
+        let first = try #require(header())
+        first.sendActions(for: .touchUpInside)
+        try await wait { height() > list.bounds.height * 2 }
+        let expandedHeight = height()
+        func displaysBody(_ view: UIView) -> Bool {
+            if let textView = view as? DetailSelectableTextView { return textView.snapshot.string.hasPrefix(line) }
+            return view.subviews.contains(where: displaysBody)
+        }
+        sheet.apply(snapshot, reconfigureExisting: true)
+        var smallestHeight = expandedHeight
+        try await wait {
+            smallestHeight = min(smallestHeight, height())
+            guard let current = header(), current !== first, let cell = list.cellForItem(at: path) else { return false }
+            return displaysBody(cell) && abs(height() - expandedHeight) < 1
+        }
+        #expect(smallestHeight >= expandedHeight - 1)
+    }
+
     private static func comment(floor: Int, author: String = "User", markdown: String? = "正文") -> nodeseek.Comment {
         nodeseek.Comment(
             id: "\(90000 + floor)",

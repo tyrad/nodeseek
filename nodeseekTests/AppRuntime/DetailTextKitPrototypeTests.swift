@@ -8,6 +8,60 @@ import XCTest
 @testable import nodeseek
 
 @MainActor
+final class DetailDisclosureTests: XCTestCase {
+    func testToggleNestedDetailsAndRestoreAfterRebuildingFloor() async throws {
+        let stack = DetailBlockStack()
+        stack.axis = .vertical
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let page = UIViewController()
+        window.rootViewController = page
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        page.view.addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let area = page.view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+                                     stack.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+                                     stack.topAnchor.constraint(equalTo: area.topAnchor)])
+        page.view.layoutIfNeeded()
+        let width = stack.bounds.width
+        stack.appearance = .init(width: width, pointSize: 19, scale: 2, dark: false)
+        let nested = DetailDocument.Block.details(line: 1, title: "内层", blocks: [.paragraph([.text("正文", [], nil)])])
+        let block = DetailLayoutBlock.widget(.details(line: 0, title: "外层", blocks: [nested]))
+        func buttons(in view: UIView) -> [UIButton] {
+            if let button = view as? UIButton { return [button] }
+            return view.subviews.flatMap { buttons(in: $0) }
+        }
+        func tap(_ index: Int) throws {
+            let button = try XCTUnwrap(buttons(in: stack).first { $0.accessibilityIdentifier == "detail-disclosure-\(index)" })
+            button.sendActions(for: .touchUpInside)
+        }
+        func waitForLayout(after action: () throws -> Void) async throws {
+            let changed = expectation(description: "正文完成排版")
+            stack.onSizeChange = { if !stack.disclosureState.expandedLines.isEmpty,
+                buttons(in: stack).count == 2 { changed.fulfill(); stack.onSizeChange = nil } }
+            try action()
+            await fulfillment(of: [changed], timeout: 5)
+        }
+        stack.append([block], to: stack, width: width)
+        XCTAssertEqual(buttons(in: stack).count, 1)
+        try await waitForLayout { try tap(0) }
+        try tap(1)
+        XCTAssertTrue(stack.isLayingOutDisclosures)
+        XCTAssertEqual(stack.disclosureState.expandedLines, [0, 1])
+        try tap(0)
+        XCTAssertFalse(stack.isLayingOutDisclosures)
+        XCTAssertEqual(buttons(in: stack).count, 1)
+        try await waitForLayout { try tap(0) }
+        stack.removeAllBlocks()
+        try await waitForLayout { stack.append([block], to: stack, width: width) }
+        XCTAssertEqual(buttons(in: stack).last?.accessibilityValue, DetailListStrings.text("details-expanded"))
+        try tap(1)
+        XCTAssertEqual(stack.disclosureState.expandedLines, [0])
+    }
+}
+
+@MainActor
 final class DetailTextKitPrototypeTests: XCTestCase {
     private func descendants<T: UIView>(_ root: UIView, _ type: T.Type) -> [T] {
         (root as? T).map { [$0] } ?? root.subviews.flatMap { descendants($0, type) }
@@ -138,6 +192,41 @@ final class DetailTextKitPrototypeTests: XCTestCase {
         // 与旧版一致：已知尺寸的图直接按最终高度占位，加载完成后楼层不再撑开。
         let expected = DetailImageLayout.presentation(for: CGSize(width: 400, height: 1000), maxWidth: 300, kind: .normal).size.height
         XCTAssertEqual(height, ceil(expected), accuracy: 1)
+    }
+
+    func testReopeningDisclosureRestoresSelectedTab() async throws {
+        let markdown = """
+        :::details 更新
+        :::: tabs
+        ::: tab-item 一
+        第一栏
+        :::
+        ::: tab-item 二
+        第二栏
+        :::
+        ::::
+        :::
+        """
+        let page = DetailMarkdownPrototypeController(id: "disclosure-tabs", source: .init(html: "", visibleMarkdown: markdown))
+        let window = try host(page)
+        defer { window.isHidden = true }
+        func toggle() -> UIButton? {
+            descendants(page.view, UIButton.self).first { $0.accessibilityIdentifier == "detail-disclosure-0" }
+        }
+        try await waitFor { toggle() != nil }
+        try XCTUnwrap(toggle()).sendActions(for: .touchUpInside)
+        try await waitFor { self.tabButton(1, in: page.view) != nil }
+        try XCTUnwrap(tabButton(1, in: page.view)).sendActions(for: .touchUpInside)
+        func showsSecondTab() -> Bool {
+            descendants(page.view, DetailSelectableTextView.self).contains { $0.snapshot.string == "第二栏" }
+        }
+        try await waitFor { showsSecondTab() }
+        try XCTUnwrap(toggle()).sendActions(for: .touchUpInside)
+        XCTAssertNil(tabButton(1, in: page.view))
+        try XCTUnwrap(toggle()).sendActions(for: .touchUpInside)
+        try await waitFor { self.tabButton(1, in: page.view) != nil }
+        XCTAssertTrue(try XCTUnwrap(tabButton(1, in: page.view)).accessibilityTraits.contains(.selected))
+        try await waitFor { showsSecondTab() }
     }
 
     func testTabsRestoreSelectionAfterReuse() async throws {
@@ -363,13 +452,44 @@ final class DetailTextKitPrototypeTests: XCTestCase {
         XCTAssertEqual(view.text(in: hit), "下")
     }
 
+    func testVersionNumbersReuseMonochromeTilesAndKeycapsKeepTheirColor() throws {
+        func render(_ text: String) throws -> DetailTextSnapshot {
+            try DetailTextTypesetter.layout([.init(runs: [.text(text, [], nil)], pointSize: 17)],
+                appearance: .init(width: 240, pointSize: 17, scale: 2, dark: false), width: 240)
+        }
+        XCTAssertNil(try render("#12 版本 1.2.3 *").alternatePalette)
+        XCTAssertNotNil(try render("键帽 2️⃣").alternatePalette)
+    }
+
+    func testRecoloredTilesMatchFreshLayoutInBothThemes() async throws {
+        let link = URL(string: "https://www.nodeseek.com")!
+        let segments: [DetailTextSegment] = [
+            .init(runs: [.text("粗体🙂", .bold, nil), .text("链接", [], link), .text("code", [.code, .strike], nil)], pointSize: 17),
+            .init(runs: [.text("标题", [], nil)], pointSize: 20, isHeading: true, isAccentHeading: true),
+            .init(runs: [.text("签名", [], nil)], pointSize: 13, isSignature: true)
+        ]
+        func render(dark: Bool) throws -> DetailTextSnapshot {
+            try DetailTextTypesetter.layout(segments, appearance: .init(width: 240, pointSize: 17, scale: 2, dark: dark), width: 240)
+        }
+        let light = try render(dark: false)
+        let dark = try render(dark: true)
+        for (source, target) in [(light, dark), (dark, light)] {
+            let palette = try XCTUnwrap(source.alternatePalette)
+            let tiles = try await palette.renderedTiles()
+            XCTAssertEqual(tiles.map(\.rect), target.tiles.map(\.rect))
+            for (recolored, fresh) in zip(tiles, target.tiles) {
+                XCTAssertTrue(UIImage(cgImage: recolored.image).pngData() == UIImage(cgImage: fresh.image).pngData())
+            }
+        }
+    }
+
     func testUnopenedTabDoesNotAllocateTextBitmaps() async throws {
         func residentBytes(_ blocks: [DetailLayoutBlock]) -> Int {
             blocks.reduce(0) { sum, block in
                 switch block {
                 case .text(let text): return sum + text.tiles.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
                 case .quote(let nested, _): return sum + residentBytes(nested)
-                case .tabs(_, let firstPage): return sum + residentBytes(firstPage)
+                case .tabs(_, _, let firstPage): return sum + residentBytes(firstPage)
                 case .widget: return sum
                 }
             }

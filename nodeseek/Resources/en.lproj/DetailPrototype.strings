@@ -79,3 +79,6 @@
 "callout-important" = "Important";
 "callout-warning" = "Warning";
 "callout-caution" = "Caution";
+"details-title" = "Details";
+"details-expanded" = "Expanded";
+"details-collapsed" = "Collapsed";
