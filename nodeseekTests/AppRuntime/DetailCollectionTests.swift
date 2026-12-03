@@ -5,6 +5,32 @@ import XCTest
 
 @MainActor
 final class DetailCollectionTests: XCTestCase {
+    func testCodeCopyTapPassesThroughHiddenCommentThreadEntry() throws {
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 240))
+        var copiedText: String?
+        let code = DetailCodeBlockView(codeBlock: .init(text: "first\nsecond")) { copiedText = $0 }
+        code.frame = container.bounds
+        container.addSubview(code)
+        code.layoutIfNeeded()
+        let copy = try XCTUnwrap(allButtons(code).first { $0.accessibilityIdentifier == "detail-code-copy-button" })
+        let tap = copy.convert(CGPoint(x: copy.bounds.midX, y: copy.bounds.midY), to: container)
+
+        // 列表更新布局后，隐藏的热评仍可能留在主楼上方。
+        let comment = DetailFloorListCell(frame: container.bounds)
+        comment.configureThreadEntry(floor: 2) { XCTFail("点击复制打开了隐藏楼层的相关对话") }
+        container.addSubview(comment)
+        comment.layoutIfNeeded()
+        let thread = try XCTUnwrap(allButtons(comment).first { $0.accessibilityIdentifier == "detail-floor-thread-button-2" })
+        let center = thread.convert(CGPoint(x: thread.bounds.midX, y: thread.bounds.midY), to: container)
+        comment.frame.origin = CGPoint(x: tap.x - center.x, y: tap.y - center.y)
+        XCTAssertTrue(container.hitTest(tap, with: nil) === thread)
+
+        comment.isHidden = true
+        let target = try XCTUnwrap(container.hitTest(tap, with: nil) as? UIControl)
+        target.sendActions(for: .touchUpInside)
+        XCTAssertEqual(copiedText, "first\nsecond")
+    }
+
     func testReusedFloorActionUsesOnlyCurrentCountAndHandler() throws {
         let cell = DetailFloorListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 120))
         let appearance = DetailTextAppearance(width: 358, pointSize: 16, scale: 3, dark: false)

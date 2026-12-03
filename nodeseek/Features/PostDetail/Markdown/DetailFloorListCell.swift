@@ -421,7 +421,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // 细线分支图标与右侧楼号合体为宽松单手热区，点击直达「吃瓜」面板且不干扰列表滚动。
+        // 只在 UIKit 命中当前楼层后扩大楼号热区，避免隐藏的热评拦截其他楼层的触摸。
+        guard let hit = super.hitTest(point, with: event) else { return nil }
         if !threadButton.isHidden, threadButton.isUserInteractionEnabled, openThread != nil {
             let iconRect = threadButton.convert(threadButton.bounds, to: self)
             let combinedRect = floorNumber.isHidden
@@ -432,7 +433,6 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
                 return threadButton
             }
         }
-        guard let hit = super.hitTest(point, with: event) else { return nil }
         guard !floorActions.isEmpty else { return hit }
         if hit === threadButton { return hit }
         if let text = hit as? DetailSelectableTextView {
