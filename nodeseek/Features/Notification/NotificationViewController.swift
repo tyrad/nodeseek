@@ -73,6 +73,12 @@ final class NotificationViewController: UIViewController {
             name: AppTextSizeSettings.didChangeNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(remoteNotificationDidArrive),
+            name: .nodeSeekRemoteNotificationDidArrive,
+            object: nil
+        )
         setupUI()
         loadCurrentUserID()
         loadUnreadCount()
@@ -81,6 +87,16 @@ final class NotificationViewController: UIViewController {
 
     @objc private func appTextSizeDidChange() {
         tableView.reloadData()
+    }
+
+    /// 前台收到推送：正在显示时静默刷新计数和当前列表。其他分类的缓存作废，切过去时重新加载。
+    /// 不在屏幕上时回到本页会经 viewWillAppear 刷新。
+    @objc private func remoteNotificationDidArrive() {
+        loadedTabs = loadedTabs.intersection([selectedTab])
+        guard isViewLoaded, view.window != nil else { return }
+        AppLog.info(.service, "[通知已读] 前台收到推送，刷新通知 selected=\(selectedTab.title)")
+        loadUnreadCount()
+        loadSelectedTab(showLoading: false)
     }
 
     override func viewWillAppear(_ animated: Bool) {

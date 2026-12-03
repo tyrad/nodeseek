@@ -57,6 +57,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             completionHandler([.banner, .sound, .list])
             return
         }
+        // 推送不带未读数，收到原始推送时让各处重新查询；本地回显不重复触发。
+        NotificationCenter.default.post(name: .nodeSeekRemoteNotificationDidArrive, object: nil)
         if UIApplication.shared.applicationState == .active {
             PushNotificationForegroundEcho.schedule(from: notification)
             completionHandler([])

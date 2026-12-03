@@ -250,6 +250,8 @@ struct PostListViewControllerTests {
 
         NotificationCenter.default.post(name: .nodeSeekNotificationReadStateDidChange, object: nil)
         #expect(presenter.didReceiveNotificationReadStateChangeCount == 1)
+        NotificationCenter.default.post(name: .nodeSeekRemoteNotificationDidArrive, object: nil)
+        #expect(presenter.didReceiveNotificationReadStateChangeCount == 2)
 
         let unreadCount = NodeSeekNotificationUnreadCount(message: 0, atMe: 2, reply: 1, all: 3)
         NodeSeekNotificationUnreadCountEvent.post(unreadCount)

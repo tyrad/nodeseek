@@ -445,6 +445,24 @@ struct NotificationViewControllerTests {
         #expect(await client.markViewedCallCount() == 2)
     }
 
+    @Test func foregroundPushRefreshesVisibleListAndCount() async throws {
+        let counts = NotificationLoadQueue<NodeSeekNotificationUnreadCount>()
+        let client = StubNotificationViewClient(
+            unreadCount: .zero, unreadLoads: counts, atMeRecords: [makeNotificationRecord(id: 71, viewed: 0)]
+        )
+        let screen = try makeNotificationScreen(client: client)
+        defer { screen.window.isHidden = true }
+        await counts.complete(id: try await nextLoadID(in: counts), returning: .zero)
+        try await waitUntil { screen.table.numberOfRows(inSection: 0) == 1 }
+        #expect(await client.loadedTabs() == [.atMe])
+
+        NotificationCenter.default.post(name: .nodeSeekRemoteNotificationDidArrive, object: nil)
+        let afterPush = try await nextLoadID(in: counts)
+        await counts.complete(id: afterPush, returning: NodeSeekNotificationUnreadCount(message: 0, atMe: 1, reply: 0, all: 1))
+        try await waitUntil { screen.control.titleForSegment(at: 0) == "@我 1" }
+        #expect(await client.loadedTabs() == [.atMe, .atMe])
+    }
+
     @Test func openingUnreadReplyMarksOnlyThatRowViewed() async throws {
         let records = [makeNotificationRecord(id: 101, viewed: 0), makeNotificationRecord(id: 102, viewed: 0, postID: 999)]
         let client = StubNotificationViewClient(

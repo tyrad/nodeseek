@@ -75,6 +75,8 @@ extension Notification.Name {
     static let nodeSeekLoginSessionDidClose = Notification.Name("nodeSeekLoginSessionDidClose")
     static let nodeSeekNotificationReadStateDidChange = Notification.Name("nodeSeekNotificationReadStateDidChange")
     static let nodeSeekNotificationUnreadCountDidUpdate = Notification.Name("nodeSeekNotificationUnreadCountDidUpdate")
+    /// App 在前台收到远程推送，站内通知可能有新增。
+    static let nodeSeekRemoteNotificationDidArrive = Notification.Name("nodeSeekRemoteNotificationDidArrive")
 }
 
 private extension Optional where Wrapped == AccountResponse {
