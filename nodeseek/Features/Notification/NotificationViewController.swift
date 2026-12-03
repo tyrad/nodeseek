@@ -32,6 +32,8 @@ final class NotificationViewController: UIViewController {
     private var markAllButton: UIBarButtonItem?
     private var isMarkingAllRead = false
     private var pendingReadIDs: [NodeSeekNotificationTab: Set<Int>] = [:]
+    /// 服务端已确认已读的记录。已读提交前发出的列表请求可能晚到，写入时据此保持已读，避免红点重现。
+    private var confirmedReadIDs: [NodeSeekNotificationTab: Set<Int>] = [:]
 
     private var selectedTab: NodeSeekNotificationTab
     private var displayMode: DisplayMode = .content
@@ -278,15 +280,20 @@ final class NotificationViewController: UIViewController {
                 case .atMe:
                     let records = try await client.loadAtMe()
                     guard token == loadToken, tab == selectedTab else { return }
-                    atMeRecords = records
+                    atMeRecords = keepingConfirmedReads(records, tab: tab)
                 case .reply:
                     let records = try await client.loadReplies()
                     guard token == loadToken, tab == selectedTab else { return }
-                    replyRecords = records
+                    replyRecords = keepingConfirmedReads(records, tab: tab)
                 case .message:
                     let records = try await client.loadMessageConversations()
                     guard token == loadToken, tab == selectedTab else { return }
-                    messageRecords = records
+                    let confirmed = confirmedReadIDs[.message, default: []]
+                    messageRecords = records.map { record in
+                        var updated = record
+                        if confirmed.contains(record.maxID) { updated.markViewed() }
+                        return updated
+                    }
                 }
                 loadedTabs.insert(tab)
                 finishLoading(tab: tab, token: token)
@@ -294,6 +301,19 @@ final class NotificationViewController: UIViewController {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 showError(UserFacingError.message(for: error, fallback: "通知加载失败，请稍后刷新。"), tab: tab, token: token)
             }
+        }
+    }
+
+    private func keepingConfirmedReads(
+        _ records: [NodeSeekNotificationRecord],
+        tab: NodeSeekNotificationTab
+    ) -> [NodeSeekNotificationRecord] {
+        let confirmed = confirmedReadIDs[tab, default: []]
+        guard !confirmed.isEmpty else { return records }
+        return records.map { record in
+            var updated = record
+            if confirmed.contains(record.id) { updated.markViewed() }
+            return updated
         }
     }
 
@@ -489,7 +509,21 @@ final class NotificationViewController: UIViewController {
         }
     }
 
+    private func hasCachedUnreadRows(tab: NodeSeekNotificationTab) -> Bool {
+        guard loadedTabs.contains(tab) else { return false }
+        switch tab {
+        case .atMe: return atMeRecords.contains { !$0.isViewed }
+        case .reply: return replyRecords.contains { !$0.isViewed }
+        case .message: return messageRecords.contains { !$0.isViewed }
+        }
+    }
+
     private func markAllLocally(tab: NodeSeekNotificationTab) {
+        switch tab {
+        case .atMe: confirmedReadIDs[tab, default: []].formUnion(atMeRecords.map(\.id))
+        case .reply: confirmedReadIDs[tab, default: []].formUnion(replyRecords.map(\.id))
+        case .message: confirmedReadIDs[tab, default: []].formUnion(messageRecords.map(\.maxID))
+        }
         switch tab {
         case .atMe:
             atMeRecords = atMeRecords.map { record in
@@ -540,6 +574,7 @@ final class NotificationViewController: UIViewController {
                 defer { submitIDs.forEach { self.pendingReadIDs[tab]?.remove($0) } }
                 do {
                     try await client.markViewed(ids: submitIDs, tab: tab)
+                    confirmedReadIDs[tab, default: []].formUnion(submitIDs)
                     submitIDs.forEach { markRecordLocally(id: $0, tab: tab) }
                     AppLog.info(.service, "\(NotificationReadTrace.label) 本地已读 records=\(submitIDs), after={\(unreadCount.debugSummary)}")
                     if showFailure { BottomToast.show("已标为已读", in: view) }
@@ -586,11 +621,13 @@ final class NotificationViewController: UIViewController {
     }
 
     private func openNotificationRecord(_ record: NodeSeekNotificationRecord, tab: NodeSeekNotificationTab) {
-        if record.isViewed == false {
-            markRead(ids: unreadRecordIDs(samePostAs: record, tab: tab), tab: tab, showFailure: false)
+        let ids = unreadRecordIDs(samePostAs: record, tab: tab)
+        if ids.isEmpty {
+            AppLog.info(.service, "[通知已读] 同帖没有未读记录，跳过提交 tab=\(tab.title), record=\(record.id), local={\(unreadCount.debugSummary)}")
         } else {
-            AppLog.info(.service, "[通知已读] 打开已读记录，跳过提交 tab=\(tab.title), record=\(record.id), local={\(unreadCount.debugSummary)}")
+            markRead(ids: ids, tab: tab, showFailure: false)
         }
+        markPairedRecordsRead(for: record, from: tab)
         let detailViewController = PostDetailRouter.createModule(
             post: record.postSummary,
             page: record.commentPage,
@@ -607,15 +644,45 @@ final class NotificationViewController: UIViewController {
     }
 
     /// 打开帖子即读到了同帖里的所有 @ 或回复，同帖的未读通知一并标为已读。
+    /// 点开的这条即使已读，也要收集同帖其他未读。
     private func unreadRecordIDs(samePostAs record: NodeSeekNotificationRecord, tab: NodeSeekNotificationTab) -> [Int] {
         let records: [NodeSeekNotificationRecord]
         switch tab {
         case .atMe: records = atMeRecords
         case .reply: records = replyRecords
-        case .message: return [record.id]
+        case .message: return record.isViewed ? [] : [record.id]
         }
         let others = records.filter { $0.postID == record.postID && $0.id != record.id && !$0.isViewed }.map(\.id)
-        return [record.id] + others
+        return (record.isViewed ? [] : [record.id]) + others
+    }
+
+    /// 同一条评论可能同时产生「@我」和「回复主题」两条通知，打开其中一条即读到了这条评论，另一条一并标为已读。
+    /// 另一分类可能还没加载过，有未读时现查一次列表，只匹配同一评论，同帖其他楼层保持未读。
+    private func markPairedRecordsRead(for record: NodeSeekNotificationRecord, from tab: NodeSeekNotificationTab) {
+        let pairedTab: NodeSeekNotificationTab
+        switch tab {
+        case .atMe: pairedTab = .reply
+        case .reply: pairedTab = .atMe
+        case .message: return
+        }
+        guard unreadCount.count(for: pairedTab) > 0 || hasCachedUnreadRows(tab: pairedTab) else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let records: [NodeSeekNotificationRecord]
+            do {
+                records = pairedTab == .atMe ? try await client.loadAtMe() : try await client.loadReplies()
+            } catch {
+                AppLog.warning(.service, "[通知已读] 查询配对通知失败 tab=\(pairedTab.title), post=\(record.postID), comment=\(record.commentID): \(error.localizedDescription)")
+                return
+            }
+            let ids = records
+                .filter { $0.postID == record.postID && $0.commentID == record.commentID && !$0.isViewed }
+                .map(\.id)
+                .filter { confirmedReadIDs[pairedTab, default: []].contains($0) == false }
+            guard !ids.isEmpty else { return }
+            AppLog.info(.service, "[通知已读] 同评论配对通知 from=\(tab.title), to=\(pairedTab.title), comment=\(record.commentID), records=\(ids)")
+            markRead(ids: ids, tab: pairedTab, showFailure: false)
+        }
     }
 
     private func openMessageConversation(_ record: NodeSeekMessageConversationRecord) {
