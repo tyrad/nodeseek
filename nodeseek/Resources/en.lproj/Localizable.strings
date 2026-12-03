@@ -24,6 +24,12 @@
 "已全部标为已读" = "All notifications marked as read";
 "notification.markAll.retry" = "Please try again.";
 "notification.markAll.failure" = "%1$@: %2$@";
+"登录状态已失效，请重新登录。" = "Your session has expired. Please sign in again.";
+"提交超时，请刷新确认是否成功。" = "The request timed out. Refresh to check whether it went through.";
+"操作结果未确认，请刷新查看。" = "The result could not be confirmed. Refresh to check.";
+"需要网页验证，请打开通知网页后重试" = "Web verification is required. Open the notifications page on the web and try again.";
+"标记已读失败，请稍后重试" = "Couldn't mark as read. Please try again later.";
+"标记已读失败：%@" = "Couldn't mark as read: %@";
 "@我" = "Mentions";
 "回复主题" = "Replies";
 "私信" = "Messages";

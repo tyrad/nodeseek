@@ -61,7 +61,7 @@ nonisolated enum NotificationMarkViewedFailureMessage {
         let message = serverMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // 未登录时服务端返回 500 + USER NOT FOUND，不能当作结果未确认。
         if message.localizedCaseInsensitiveContains("USER NOT FOUND") {
-            return "登录状态已失效，请重新登录。"
+            return NSLocalizedString("登录状态已失效，请重新登录。", comment: "")
         }
         if let statusCode,
            !(200..<300).contains(statusCode),
@@ -69,12 +69,12 @@ nonisolated enum NotificationMarkViewedFailureMessage {
             return statusMessage
         }
         switch reason {
-        case "submit_timeout": return "提交超时，请刷新确认是否成功。"
-        case "invalid_response": return "操作结果未确认，请刷新查看。"
-        case "challenge": return "需要网页验证，请打开通知网页后重试"
-        case "network_error": return "操作结果未确认，请刷新查看。"
+        case "submit_timeout": return NSLocalizedString("提交超时，请刷新确认是否成功。", comment: "")
+        case "invalid_response", "network_error": return NSLocalizedString("操作结果未确认，请刷新查看。", comment: "")
+        case "challenge": return NSLocalizedString("需要网页验证，请打开通知网页后重试", comment: "")
         default:
-            return message.isEmpty ? "标记已读失败，请稍后重试" : "标记已读失败：\(message)"
+            guard !message.isEmpty else { return NSLocalizedString("标记已读失败，请稍后重试", comment: "") }
+            return String.localizedStringWithFormat(NSLocalizedString("标记已读失败：%@", comment: "服务端返回的失败原因"), message)
         }
     }
 }
