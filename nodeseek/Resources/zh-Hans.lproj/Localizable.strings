@@ -18,3 +18,12 @@
 "Draft saved." = "已保存草稿。";
 "Your existing draft was kept." = "已保留原草稿。";
 "%@ is offline. Last checked: %@." = "%@ 已离线，最后查询于 %@。";
+
+"全部标为已读" = "将所有通知标为已读";
+"正在标记已读…" = "正在标记已读…";
+"已全部标为已读" = "已全部标为已读";
+"notification.markAll.retry" = "请稍后重试。";
+"notification.markAll.failure" = "%1$@：%2$@";
+"@我" = "@我";
+"回复主题" = "回复主题";
+"私信" = "私信";

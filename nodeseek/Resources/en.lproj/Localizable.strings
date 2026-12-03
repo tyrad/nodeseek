@@ -18,3 +18,12 @@
 "Draft saved." = "Draft saved.";
 "Your existing draft was kept." = "Your existing draft was kept.";
 "%@ is offline. Last checked: %@." = "%@ is offline. Last checked: %@.";
+
+"全部标为已读" = "Mark all notifications as read";
+"正在标记已读…" = "Marking as read…";
+"已全部标为已读" = "All notifications marked as read";
+"notification.markAll.retry" = "Please try again.";
+"notification.markAll.failure" = "%1$@: %2$@";
+"@我" = "Mentions";
+"回复主题" = "Replies";
+"私信" = "Messages";

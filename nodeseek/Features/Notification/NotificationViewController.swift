@@ -165,7 +165,7 @@ final class NotificationViewController: UIViewController {
             target: self,
             action: #selector(markAllReadTapped)
         )
-        markAllButton.accessibilityLabel = "全部标为已读"
+        markAllButton.accessibilityLabel = NSLocalizedString("全部标为已读", comment: "")
         self.markAllButton = markAllButton
 
         navigationItem.rightBarButtonItems = [markAllButton, browserButton]
@@ -427,40 +427,65 @@ final class NotificationViewController: UIViewController {
     }
 
     @objc private func markAllReadTapped() {
+        NotificationReadTrace.$id.withValue(UUID().uuidString) {
+            AppLog.info(.service, "\(NotificationReadTrace.label) 点击全部已读 scope=所有分类, selected=\(selectedTab.title), busy=\(isMarkingAllRead), before={\(unreadCount.debugSummary)}")
+            markAllRead()
+        }
+    }
+
+    private func markAllRead() {
         guard !isMarkingAllRead else { return }
-        BottomToast.show("正在标记已读…", style: .progress, in: view)
+        BottomToast.show(NSLocalizedString("正在标记已读…", comment: ""), style: .progress, in: view)
         isMarkingAllRead = true
         updateMarkAllButton()
-        let tab = selectedTab
-        let previousUnreadCount = unreadCount
-        let previousAtMeRecords = atMeRecords
-        let previousReplyRecords = replyRecords
-        let previousMessageRecords = messageRecords
-
-        markAllLocally(tab: tab)
         Task { [weak self] in
             guard let self else { return }
             defer {
                 isMarkingAllRead = false
                 updateMarkAllButton()
             }
-            do {
-                try await client.markAllViewed(tab: tab)
-                BottomToast.show("已全部标为已读", in: view)
-                refreshUnreadCountAfterReadStateChange()
-            } catch {
-                unreadCount = previousUnreadCount
-                atMeRecords = previousAtMeRecords
-                replyRecords = previousReplyRecords
-                messageRecords = previousMessageRecords
-                updateSegmentTitles()
-                updateMarkAllButton()
-                if selectedTab == tab {
-                    tableView.reloadData()
+            let tabs = await tabsToMarkAllRead()
+            var failures: [String] = []
+            // 官网按分类提交；即使一类失败，仍继续处理剩余分类。
+            for tab in tabs {
+                do {
+                    try await client.markAllViewed(tab: tab)
+                    markAllLocally(tab: tab)
+                } catch {
+                    if UserFacingError.isCancellation(error) { return }
+                    let reason = UserFacingError.message(for: error, fallback: NSLocalizedString("notification.markAll.retry", comment: ""))
+                    let category = NSLocalizedString(tab.title, comment: "通知分类")
+                    failures.append(String.localizedStringWithFormat(
+                        NSLocalizedString("notification.markAll.failure", comment: ""), category, reason
+                    ))
+                    AppLog.warning(.service, "\(NotificationReadTrace.label) 分类已读失败 tab=\(tab.title)")
                 }
-                guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
-                BottomToast.show(UserFacingError.message(for: error, fallback: "通知操作未完成，请刷新查看。"), style: .failure, in: view)
             }
+            AppLog.info(.service, "\(NotificationReadTrace.label) 全部已读提交完成 failed=\(failures.count), local={\(unreadCount.debugSummary)}")
+            if failures.isEmpty {
+                BottomToast.show(NSLocalizedString("已全部标为已读", comment: ""), in: view)
+            } else {
+                BottomToast.show(failures.joined(separator: "\n"), style: .failure, in: view)
+            }
+            refreshUnreadCountAfterReadStateChange()
+        }
+    }
+
+    /// 以点击时的服务端未读数决定提交哪些分类，本地计数可能已过期。
+    /// 查询失败或各分类都为 0 时提交全部分类，兜底服务端计数与列表不一致的情况。
+    private func tabsToMarkAllRead() async -> [NodeSeekNotificationTab] {
+        let allTabs = NodeSeekNotificationTab.allCases
+        // 让点击前发出的未读数请求失效，避免旧结果晚到后覆盖已读结果。
+        unreadCountToken += 1
+        do {
+            let serverCount = try await client.loadUnreadCount()
+            let unreadTabs = allTabs.filter { serverCount.count(for: $0) > 0 }
+            let tabs = unreadTabs.isEmpty ? Array(allTabs) : unreadTabs
+            AppLog.info(.service, "\(NotificationReadTrace.label) 全部已读分类 server={\(serverCount.debugSummary)}, tabs=\(tabs.map(\.title))")
+            return tabs
+        } catch {
+            AppLog.warning(.service, "\(NotificationReadTrace.label) 未读数查询失败，提交全部分类: \(error.localizedDescription)")
+            return Array(allTabs)
         }
     }
 
@@ -508,7 +533,7 @@ final class NotificationViewController: UIViewController {
             AppLog.info(.service, "[通知已读] trace=\(traceID) 跳过重复提交")
             return
         }
-        if showFailure { BottomToast.show("正在标记已读…", style: .progress, in: view) }
+        if showFailure { BottomToast.show(NSLocalizedString("正在标记已读…", comment: ""), style: .progress, in: view) }
         NotificationReadTrace.$id.withValue(traceID) {
             Task { [weak self] in
                 guard let self else { return }
