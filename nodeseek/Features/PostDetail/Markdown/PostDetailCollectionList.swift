@@ -386,7 +386,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         blocks.reduce(0) { cost, block in
             switch block {
             case .text(let text): return cost + text.tiles.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
-            case .quote(let nested), .tabs(_, let nested): return cost + bitmapCost(nested)
+            case .quote(let nested, _), .tabs(_, let nested): return cost + bitmapCost(nested)
             case .widget: return cost
             }
         }

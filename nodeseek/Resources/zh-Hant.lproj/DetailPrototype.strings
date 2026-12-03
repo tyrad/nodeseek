@@ -73,3 +73,8 @@
 "reply-page-number" = "第 %ld 頁";
 "reply-page-summary" = "回覆 %1$@ / %2$@ 頁";
 "reply-page-loading" = "正在載入第 %ld 頁";
+"callout-note" = "說明";
+"callout-tip" = "提示";
+"callout-important" = "重要";
+"callout-warning" = "警告";
+"callout-caution" = "注意";

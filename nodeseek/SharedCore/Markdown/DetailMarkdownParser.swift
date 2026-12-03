@@ -11,6 +11,8 @@ nonisolated struct DetailMarkdownParser: Sendable {
     /// 网页 linkify 生成的无协议域名链接，按显示文字索引。
     private var fuzzyLinks: [String: URL] = [:]
 
+    private var sourceLines: [Substring] = []
+
     nonisolated private enum ParseError: Error { case unsupported }
 
     func render(_ source: DetailFloorSource) -> DetailDocumentResult {
@@ -124,7 +126,11 @@ nonisolated struct DetailMarkdownParser: Sendable {
     }
 
     private func ordinary(_ markdown: String) throws -> [Block] {
-        try Document(parsing: markdown, options: [.disableSmartOpts]).children.flatMap(blocks)
+        var parser = self
+        if markdown.contains("[!") {
+            parser.sourceLines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        }
+        return try Document(parsing: markdown, options: [.disableSmartOpts]).children.flatMap(parser.blocks)
     }
 
     private func blocks(_ node: Markup) throws -> [Block] {
@@ -134,6 +140,10 @@ nonisolated struct DetailMarkdownParser: Sendable {
         case let heading as Heading:
             return [.heading(min(6, heading.level + 1), try inlineOnly(node))]
         case is BlockQuote:
+            if let first = node.child(at: 0) as? Paragraph, let callout = calloutHeader(first, in: node) {
+                let body = try inlineBlocks(first, skippingHeader: true) + node.children.dropFirst().flatMap(blocks)
+                return [.callout(callout, body)]
+            }
             return [.quote(try node.children.flatMap(blocks))]
         case is UnorderedList, is OrderedList:
             let items = try node.children.map { item in
@@ -153,6 +163,20 @@ nonisolated struct DetailMarkdownParser: Sendable {
         case is ThematicBreak: return [.divider]
         default: throw ParseError.unsupported
         }
+    }
+
+    // 从引用首行的原文识别标记，保留转义、行内代码及普通引用的语义。
+    // 标题按原文显示，与网页一致：站点把标记后的整行原样放进标题，不再解析其中的 Markdown。
+    private func calloutHeader(_ paragraph: Paragraph, in quote: Markup) -> DetailDocument.Callout? {
+        guard let start = paragraph.range?.lowerBound, start.line == quote.range?.lowerBound.line,
+              sourceLines.indices.contains(start.line - 1) else { return nil }
+        let bytes = sourceLines[start.line - 1].utf8.dropFirst(start.column - 1)
+        let line = String(decoding: bytes, as: UTF8.self)
+        guard line.hasPrefix("[!"), let end = line.firstIndex(of: "]"),
+              let kind = DetailDocument.Callout.Kind(rawValue: line[line.index(line.startIndex, offsetBy: 2)..<end].lowercased()) else { return nil }
+        let suffix = line[line.index(after: end)...]
+        guard suffix.first?.isWhitespace != false else { return nil }
+        return .init(kind: kind, title: suffix.trimmingCharacters(in: .whitespaces))
     }
 
     nonisolated private enum Piece {
@@ -180,7 +204,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
         }
     }
 
-    private func inlineBlocks(_ parent: Markup) throws -> [Block] {
+    private func inlineBlocks(_ parent: Markup, skippingHeader: Bool = false) throws -> [Block] {
         var result: [Block] = []
         var run: [Inline] = []
         // 图片等块把段落切开后，切口处的换行不再有意义；保留会形成只有换行的空段，图片之间多出一大段空白。
@@ -197,7 +221,17 @@ nonisolated struct DetailMarkdownParser: Sendable {
             if !run.isEmpty { result.append(.paragraph(run)) }
             run.removeAll(keepingCapacity: true)
         }
-        for child in try inlineChildren(parent) {
+        var children = try inlineChildren(parent)[...]
+        if skippingHeader {
+            if let lineEnd = children.firstIndex(where: { $0 is SoftBreak || $0 is LineBreak }) {
+                children = children[children.index(after: lineEnd)...]
+            } else {
+                // 段落跨行却找不到顶层换行，说明换行落在加粗等行内元素里，无法只去掉标题行；交给网页正文，避免吞掉正文。
+                guard let range = parent.range, range.lowerBound.line == range.upperBound.line else { throw ParseError.unsupported }
+                children = []
+            }
+        }
+        for child in children {
             for piece in try pieces(child) {
                 switch piece {
                 case .inline(let inline): run.append(inline)

@@ -2802,6 +2802,36 @@ struct PostDetailViewControllerTests {
         #expect(layout.height > 320)
     }
 
+    @Test func calloutRendersColoredTitleWithLocalizedDefault() async throws {
+        let appearance = DetailTextAppearance(width: 320, pointSize: 19, scale: 3, dark: false)
+        let request = DetailFloorRequest(
+            id: "callout", version: 1,
+            source: .init(html: "", visibleMarkdown: "> [!warning]\n> 默认标题\n\n> [!tip] 自定义标题\n> 正文"),
+            appearance: appearance, baseURL: NodeSeekSite.baseURL
+        )
+        let layout = await withCheckedContinuation { continuation in
+            _ = DetailFloorRenderer().start(request) { _, layout in continuation.resume(returning: layout) }
+        }
+        guard case .native(let blocks) = layout else {
+            Issue.record("提示块不应回退到网页正文")
+            return
+        }
+        let callouts = blocks.compactMap { block -> DetailDocument.Callout? in
+            if case .quote(_, let callout?) = block { callout } else { nil }
+        }
+        #expect(callouts == [.init(kind: .warning, title: ""), .init(kind: .tip, title: "自定义标题")])
+
+        let stack = DetailBlockStack()
+        stack.axis = .vertical
+        stack.appearance = appearance
+        stack.append(blocks, to: stack, width: 320)
+        let titles = stack.allSubviews(of: UILabel.self).filter { $0.accessibilityTraits.contains(.header) }
+        #expect(titles.map(\.text) == [DetailListStrings.text("callout-warning"), "自定义标题"])
+        #expect(titles.map(\.textColor) == [.systemOrange, .systemGreen])
+        // 标题与正文同样只跟随 App 字号，不再按系统字号缩放。
+        #expect(titles.allSatisfy { $0.font.pointSize == 19 && !$0.adjustsFontForContentSizeCategory })
+    }
+
     @Test(arguments: [false, true], [CGSize(width: 1200, height: 180), CGSize(width: 1200, height: 1800)])
     func loadedImageChangesTheHeightOfItsParent(quoted: Bool, original: CGSize) throws {
         let url = URL(string: "https://example.invalid/post.webp")!

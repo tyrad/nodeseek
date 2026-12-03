@@ -52,8 +52,8 @@ final class DetailBlockStack: UIStackView {
                     text.onLinkCandidates = { [weak self] in self?.onSignatureLinks?($0) }
                 }
                 stack.addArrangedSubview(text.accessibleContainer())
-            case .quote(let children):
-                append(children, to: quote(in: stack), width: DetailQuoteLayout.contentWidth(width))
+            case .quote(let children, let callout):
+                append(children, to: quote(in: stack, callout: callout), width: DetailQuoteLayout.contentWidth(width))
             case .tabs(let sections, let firstPage):
                 let rendered = RenderedMagicTabsBlock(id: "", sections: sections.map { .init(title: $0.title, blocks: Self.galleryBlocks($0.blocks)) })
                 tabs(sections.map(\.title), in: stack, width: width, gallery: { try await DetailMagicTabGallery.images(in: rendered, host: $0) }, initial: { page in
@@ -119,7 +119,7 @@ final class DetailBlockStack: UIStackView {
         })
     }
 
-    private func quote(in parent: UIStackView) -> UIStackView {
+    private func quote(in parent: UIStackView, callout: DetailDocument.Callout? = nil) -> UIStackView {
         let stack = UIStackView()
         stack.axis = .vertical
         stack.spacing = DetailQuoteLayout.blockSpacing
@@ -140,6 +140,34 @@ final class DetailBlockStack: UIStackView {
             border.widthAnchor.constraint(equalToConstant: DetailQuoteLayout.borderWidth)
         ])
         stack.backgroundColor = .secondarySystemBackground
+        if let callout {
+            let style: (color: UIColor, symbol: String)
+            switch callout.kind {
+            case .note: style = (.systemBlue, "info.circle")
+            case .tip: style = (.systemGreen, "lightbulb")
+            case .important: style = (.systemPurple, "exclamationmark.bubble")
+            case .warning: style = (.systemOrange, "exclamationmark.triangle")
+            case .caution: style = (.systemRed, "exclamationmark.octagon")
+            }
+            border.backgroundColor = style.color
+            stack.backgroundColor = style.color.withAlphaComponent(0.08)
+            stack.layer.cornerRadius = 0
+            let title = UILabel()
+            title.font = .systemFont(ofSize: appearance?.pointSize ?? AppTypography.commentBodyFont().pointSize, weight: .semibold)
+            title.textColor = style.color
+            title.numberOfLines = 0
+            title.text = callout.title.isEmpty ? DetailListStrings.text("callout-\(callout.kind.rawValue)") : callout.title
+            title.accessibilityTraits.insert(.header)
+            let icon = UIImageView(image: UIImage(systemName: style.symbol, withConfiguration: UIImage.SymbolConfiguration(font: title.font)))
+            icon.tintColor = style.color
+            icon.isAccessibilityElement = false
+            icon.setContentHuggingPriority(.required, for: .horizontal)
+            icon.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let header = UIStackView(arrangedSubviews: [icon, title])
+            header.alignment = .firstBaseline
+            header.spacing = 6
+            stack.addArrangedSubview(header)
+        }
         parent.addArrangedSubview(stack)
         return stack
     }
@@ -359,7 +387,7 @@ final class DetailBlockStack: UIStackView {
             switch block {
             case let .image(alt, url): return [.image(.init(url: url, altText: alt))]
             case .terminal(let ansi): return [.terminal(.init(ansi: ansi))]
-            case .quote(let children): return [.quote(.init(children: galleryBlocks(children)))]
+            case .quote(let children), .callout(_, let children): return [.quote(.init(children: galleryBlocks(children)))]
             case .list(_, let items): return items.flatMap(galleryBlocks)
             case .table(let rows): return [.table(table(rows))]
             case .tabs(let tabs): return [.tabs(.init(id: "", sections: tabs.map { .init(title: $0.title, blocks: galleryBlocks($0.blocks)) }))]

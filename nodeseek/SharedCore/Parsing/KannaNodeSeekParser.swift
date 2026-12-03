@@ -523,9 +523,12 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         let status = "contains(concat(' ', normalize-space(@class), ' '), ' blocked ') or contains(concat(' ', normalize-space(@class), ' '), ' deleted ') or contains(concat(' ', normalize-space(@class), ' '), ' restricted ')"
         let text = article.text ?? ""
         // 屏蔽、删除以原文数据的标记和网页结构为准；不按正文字样判断，作者写的「已删除」「权限不足」都是正文。
+        // 提示框标题中站点生成的纯图形 SVG 仅对读屏隐藏；正文及其他隐藏节点仍按原规则检查。
+        let alertIcon = "self::svg[@class='markdown-alert-icon' and @aria-hidden='true' and not(normalize-space(.)) and not(.//*[not(self::path)]) and parent::span[@class='markdown-alert-title' and parent::div[contains(concat(' ',normalize-space(@class),' '),' markdown-alert ')]]]"
+        let hiddenContent = "@hidden or \(Self.displayNoneStyle) or (@aria-hidden='true' and not(\(alertIcon)))"
         guard article.at_xpath("ancestor-or-self::*[\(status) or \(Self.hiddenElement)]") == nil,
-              article.at_xpath(".//*[\(status) or \(Self.hiddenElement)]") == nil else { return nil }
-        if let visible = text.normalizedNonEmpty, article.at_css("a, img, video, pre, table, strong, em, blockquote, ul, ol, del, s, code, br, h1, h2, h3, h4, h5, h6") == nil,
+              article.at_xpath(".//*[\(status) or \(hiddenContent)]") == nil else { return nil }
+        if let visible = text.normalizedNonEmpty, article.at_css(".markdown-alert, a, img, video, pre, table, strong, em, blockquote, ul, ol, del, s, code, br, h1, h2, h3, h4, h5, h6") == nil,
            markdown.normalizedNonEmpty != visible {
             return nil
         }
@@ -538,7 +541,8 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         return markdown
     }
 
-    private static let hiddenElement = "@hidden or @aria-hidden='true' or contains(translate(@style,'ABCDEFGHIJKLMNOPQRSTUVWXYZ ','abcdefghijklmnopqrstuvwxyz'),'display:none')"
+    private static let displayNoneStyle = "contains(translate(@style,'ABCDEFGHIJKLMNOPQRSTUVWXYZ ','abcdefghijklmnopqrstuvwxyz'),'display:none')"
+    private static let hiddenElement = "@hidden or @aria-hidden='true' or \(displayNoneStyle)"
 
     private func visibleArticleHTML(in item: Kanna.XMLElement?) -> String? {
         guard let article = item?.at_xpath(XPathRules.contentArticle),

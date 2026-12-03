@@ -74,3 +74,8 @@
 "reply-page-number" = "Page %ld";
 "reply-page-summary" = "Replies %1$@ / %2$@";
 "reply-page-loading" = "Loading page %ld";
+"callout-note" = "Note";
+"callout-tip" = "Tip";
+"callout-important" = "Important";
+"callout-warning" = "Warning";
+"callout-caution" = "Caution";

@@ -55,6 +55,10 @@ struct DetailMarkdownParserTests {
             for block in blocks {
                 switch block {
                 case .paragraph(let runs), .heading(_, let runs): read(runs)
+                case .callout(let header, let children):
+                    // 网页省略标题时显示首字母大写的类型名。
+                    paragraphs.append(header.title.isEmpty ? header.kind.rawValue.capitalized : header.title)
+                    read(children)
                 case .quote(let children): read(children)
                 case .list(_, let items): for item in items { read(item) }
                 case .table(let rows):
@@ -93,7 +97,7 @@ struct DetailMarkdownParserTests {
         func normalize(_ string: String) -> String {
             string.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         }
-        let content = body.xpath("//p[not(ancestor::li)] | //li[not(descendant::ul or descendant::ol)] | //th | //td | //pre | //h1 | //h2 | //h3 | //h4 | //h5 | //h6 | //*[@class='nsk-magic-tab-title']")
+        let content = body.xpath("//p[not(ancestor::li)] | //li[not(descendant::ul or descendant::ol)] | //th | //td | //pre | //h1 | //h2 | //h3 | //h4 | //h5 | //h6 | //*[@class='nsk-magic-tab-title'] | //*[@class='markdown-alert-title']")
         let expected = content.map { normalize(($0.text ?? "").replacingOccurrences(of: "ESCAPE_FOR_TEST", with: "\u{1b}").replacingOccurrences(of: "BACKSPACE_FOR_TEST", with: "\u{8}")) }.filter { !$0.isEmpty }
         let actual = native.paragraphs.map(normalize).filter { !$0.isEmpty }
         if expected != actual {
@@ -165,6 +169,94 @@ struct DetailMarkdownParserTests {
         #expect(DetailFloorSource(post: detail).visibleMarkdown == "主帖")
         #expect(DetailFloorSource(comment: detail.comments[0]).visibleMarkdown == "回复")
         #expect(DetailFloorSource(comment: detail.comments[1]).visibleMarkdown == nil)
+    }
+
+    @Test func siteCalloutKeepsNativeSourceOnlyWithDecorativeIcon() throws {
+        let payload = #"{"postData":{"comments":[{"commentId":1,"blocked":false,"markdown":"> [!note] 标题\n> 正文"}]}}"#
+        let icon = #"<svg class="markdown-alert-icon" aria-hidden="true"><path d="M0 0"/></svg>"#
+        let article = #"<div class="markdown-alert markdown-alert-note"><span class="markdown-alert-title">\#(icon)标题</span><p>正文</p></div>"#
+        let source = DetailFloorSource(post: try page(payload: payload, main: article, reply: ""))
+        #expect(parser.render(source) == .native(.init(blocks: [
+            .callout(.init(kind: .note, title: "标题"), [.paragraph([.text("正文", [], nil)])])
+        ])))
+        for hidden in [article + "<p aria-hidden='true'>隐藏正文</p>",
+                       article.replacingOccurrences(of: "<path", with: "<text>隐藏正文</text><path"),
+                       article.replacingOccurrences(of: "<svg", with: "<svg hidden"),
+                       article.replacingOccurrences(of: "<span", with: "<span aria-hidden='true'")] {
+            let detail = try page(payload: payload, main: hidden, reply: "")
+            #expect(detail.visibleMarkdown == nil)
+        }
+    }
+
+    @Test func calloutsKeepNestedBlocksAndOrdinaryQuoteBoundaries() throws {
+        let body: DetailDocument.Block = .paragraph([.text("正文", [.bold], nil)])
+        for kind: DetailDocument.Callout.Kind in [.note, .tip, .important, .warning, .caution] {
+            let source = "> [!\(kind.rawValue.uppercased())]\n> **正文**\n>\n> > 引用"
+            #expect(try parse(source) == [.callout(.init(kind: kind, title: ""), [
+                body, .quote([.paragraph([.text("引用", [], nil)])])
+            ])])
+        }
+        for literal in ["> [!other] 提示", #"> \[!note] 转义"#, "> 普通引用\n> [!tip]"] {
+            guard case .quote = try parse(literal).first else {
+                Issue.record("应保留普通引用：\(literal)")
+                continue
+            }
+        }
+    }
+
+    @Test func post1081430RendersSiteCalloutsNatively() throws {
+        let captured = try JSONDecoder().decode(Page.self, from: data("post-1081430"))
+        let main = try #require(captured.items.first)
+        let config = ["postData": ["comments": [["commentId": 1, "blocked": false, "markdown": main.markdown]]]]
+        let payload = try JSONSerialization.data(withJSONObject: config)
+        let detail = try page(payload: String(decoding: payload, as: UTF8.self), main: main.html, reply: "")
+        let source = DetailFloorSource(post: detail)
+        // 站点给提示框图标加了 aria-hidden，不能因此整楼退回网页正文。
+        #expect(source.visibleMarkdown == main.markdown)
+        guard case .native(let document) = parser.render(source) else {
+            Issue.record("原帖主楼意外回退到网页正文")
+            return
+        }
+        let callouts = document.blocks.compactMap { block -> (DetailDocument.Callout, [DetailDocument.Block])? in
+            if case let .callout(header, body) = block { (header, body) } else { nil }
+        }
+        #expect(callouts.map(\.0) == [
+            .init(kind: .note, title: "锁价与取消："),
+            .init(kind: .important, title: "白号提前买（有一定概率，非必出）："),
+            .init(kind: .tip, title: ""),
+            .init(kind: .note, title: "欢迎补充和提问")
+        ])
+        // 逐个提示框对照网页：标题和正文段落都要一致，标题行不能混进正文。
+        let html = try Kanna.HTML(html: "<html><body>\(main.html)</body></html>", encoding: .utf8)
+        let alerts = Array(html.xpath("//div[contains(concat(' ', normalize-space(@class), ' '), ' markdown-alert ')]"))
+        #expect(alerts.count == callouts.count)
+        func normalize(_ string: String) -> String { string.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        for (alert, (header, body)) in zip(alerts, callouts) {
+            var native = VisibleContent()
+            native.read([.callout(header, body)])
+            let expected = alert.xpath("./span[@class='markdown-alert-title'] | ./p").map { normalize($0.text ?? "") }.filter { !$0.isEmpty }
+            let actual = native.paragraphs.map(normalize).filter { !$0.isEmpty }
+            #expect(actual == expected)
+        }
+    }
+
+    @Test func calloutsInsideListsAndTabsAndQuoteFirstLineRules() throws {
+        let callout: DetailDocument.Block = .callout(.init(kind: .note, title: "标题"), [.paragraph([.text("正文", [], nil)])])
+        #expect(try parse("- > [!note] 标题\n  > 正文") == [.list(start: nil, items: [[callout]])])
+        #expect(try parse(":::: tabs\n::: tab-item A\n> [!note] 标题\n> 正文\n:::\n::::") == [.tabs([.init(title: "A", blocks: [callout])])])
+        #expect(try parse("> [!note] 标题\n> 正文\n>\n> 第二段") == [.callout(.init(kind: .note, title: "标题"), [
+            .paragraph([.text("正文", [], nil)]), .paragraph([.text("第二段", [], nil)])
+        ])])
+        // 网页把标记后的整行原样作为标题，不解析其中的 Markdown。
+        #expect(try parse(#"> [!tip] **重点** a\_b"# + "\n> 正文") == [.callout(.init(kind: .tip, title: #"**重点** a\_b"#), [
+            .paragraph([.text("正文", [], nil)])
+        ])])
+        guard case .quote? = try parse(">\n> [!note] 标题").first else {
+            Issue.record("标记不在引用首行时应保留普通引用")
+            return
+        }
+        // 换行落在加粗里时无法只去掉标题行，退回网页正文，而不是吞掉正文。
+        #expect(parser.render(.init(html: "整楼", visibleMarkdown: "> [!note] **标题\n> 正文**")) == .webpage(html: "整楼"))
     }
 
     @Test func restrictedOrUncertainFloorsOnlyExposeWebpage() throws {

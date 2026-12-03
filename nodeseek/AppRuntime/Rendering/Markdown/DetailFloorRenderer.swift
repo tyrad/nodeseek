@@ -10,7 +10,7 @@ nonisolated struct DetailFloorRequest: Equatable, Sendable {
 
 nonisolated indirect enum DetailLayoutBlock: Sendable {
     case text(DetailTextSnapshot)
-    case quote([DetailLayoutBlock])
+    case quote([DetailLayoutBlock], callout: DetailDocument.Callout? = nil)
     case tabs(sections: [DetailDocument.Tab], firstPage: [DetailLayoutBlock])
     case widget(DetailDocument.Block)
 }
@@ -126,6 +126,9 @@ nonisolated struct DetailFloorRenderer: Sendable {
             case .quote(let nested):
                 try flush()
                 result.append(.quote(try layout(nested, appearance: appearance, width: DetailQuoteLayout.contentWidth(width), inQuote: true)))
+            case .callout(let header, let nested):
+                try flush()
+                result.append(.quote(try layout(nested, appearance: appearance, width: DetailQuoteLayout.contentWidth(width), inQuote: true), callout: header))
             case .list(let start, let items):
                 // 与网页默认列表样式一致：一级实心圆点，二级空心圆点，更深用方块。
                 let level = listLevel + 1

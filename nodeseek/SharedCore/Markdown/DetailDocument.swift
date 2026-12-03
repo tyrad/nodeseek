@@ -24,10 +24,20 @@ nonisolated struct DetailDocument: Equatable, Sendable {
         let blocks: [Block]
     }
 
+    nonisolated struct Callout: Equatable, Sendable {
+        nonisolated enum Kind: String, Sendable {
+            case note, tip, important, warning, caution
+        }
+
+        let kind: Kind
+        let title: String
+    }
+
     nonisolated indirect enum Block: Equatable, Sendable {
         case paragraph([Inline])
         case heading(Int, [Inline])
         case quote([Block])
+        case callout(Callout, [Block])
         case list(start: Int?, items: [[Block]])
         case table(rows: [[TableCell]])
         case code(language: String?, text: String)

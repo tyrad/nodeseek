@@ -367,7 +367,7 @@ final class DetailTextKitPrototypeTests: XCTestCase {
             blocks.reduce(0) { sum, block in
                 switch block {
                 case .text(let text): return sum + text.tiles.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
-                case .quote(let nested): return sum + residentBytes(nested)
+                case .quote(let nested, _): return sum + residentBytes(nested)
                 case .tabs(_, let firstPage): return sum + residentBytes(firstPage)
                 case .widget: return sum
                 }
