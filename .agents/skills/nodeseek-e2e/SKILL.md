@@ -53,6 +53,12 @@ make e2e-smoke
 E2E_PROFILE=member make e2e-smoke
 ```
 
+### 设备选择
+
+- E2E 只在普通 iPhone 模拟器上跑。iPhone Duo 是双屏特殊机型，WebDriverAgent 在上面初始化会超时，一般不主动测；`run.sh` 遇到 Duo 会直接拒绝，确需尝试时设 `E2E_ALLOW_DUO=1`。Duo 适配按 AGENTS.md 的步骤手动检查。
+- 已登录用例默认使用测试账号（`account.env` 中的 `E2E_MEMBER_USERNAME`）。若该账号只登录在 Duo 或其他不能自动化的设备上，先在一台普通 iPhone 模拟器上执行 `SIMULATOR_ID=<UDID> make e2e-login` 登录同一账号，再把本机配置的 `memberUDID` 改成这台设备。新模拟器默认是多 Tab 布局，登录和推送用例需要阅读布局，登录前先执行 `xcrun simctl spawn <UDID> defaults write com.mistj.nodeseek appNavigationLayout.layout reading` 和 `xcrun simctl spawn <UDID> defaults write com.mistj.nodeseek appNavigationLayout.hasConfirmedChoice -bool YES`。
+- 不要为了凑设备临时改用其他个人账号：推送用例的固定帖和第 18 楼编辑按钮只对测试账号可见，换账号必然失败。
+
 可用 `xcrun simctl list devices available` 核对设备。两轮顺序执行，各自保留会话。跟踪命令直至退出，自行读报告。只有用户想看过程时才需要打开 Device Hub。缺少已登录测试设备时先完成游客回归，在结论中列出尚未验证的已登录流程。
 
 ## 真实登录与会话保持

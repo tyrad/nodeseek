@@ -80,6 +80,12 @@ udid=${SIMULATOR_ID:-$(jq -r --arg profile "$device_profile" '.[$profile + "UDID
 udid=$(xcrun simctl list -j devices available | jq -er --arg id "$udid" --arg name "$device_name" '
   [.devices[][] | select(if $id != "" then .udid == $id else .name == $name end)]
   | if length == 1 then .[0].udid else error("请核对 " + $name + " 的设备配置或指定 SIMULATOR_ID") end')
+# Duo 是双屏特殊机型，WebDriverAgent 在上面无法完成初始化，回归默认不用它；适配检查按 AGENTS.md 手动走。
+if [[ ${E2E_ALLOW_DUO:-} != 1 ]] && xcrun simctl list -j devices available \
+  | jq -e --arg id "$udid" '[.devices[][] | select(.udid == $id and ((.name + .deviceTypeIdentifier) | test("Duo")))] | length > 0' >/dev/null; then
+  echo "设备 $udid 是 iPhone Duo，E2E 不在 Duo 上运行。请把测试账号登录到普通 iPhone 模拟器后指定 SIMULATOR_ID 或更新本机配置；确需尝试时设 E2E_ALLOW_DUO=1" >&2
+  exit 2
+fi
 if [[ $profile == gesture ]]; then
   command -v axe >/dev/null || { echo "分页手势回放需要 AXe" >&2; exit 2; }
   if [[ ${1:-} == --check ]]; then echo "AXe 与手势设备 $udid 可用"; exit 0; fi
