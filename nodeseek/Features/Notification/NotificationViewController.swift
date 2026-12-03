@@ -472,7 +472,7 @@ final class NotificationViewController: UIViewController {
                     try await client.markAllViewed(tab: tab)
                     markAllLocally(tab: tab)
                 } catch {
-                    if UserFacingError.isCancellation(error) { return }
+                    // 单个请求被取消只算这一类失败，其余分类照常提交，最后仍刷新计数。
                     let reason = UserFacingError.message(for: error, fallback: NSLocalizedString("notification.markAll.retry", comment: ""))
                     let category = NSLocalizedString(tab.title, comment: "通知分类")
                     failures.append(String.localizedStringWithFormat(
@@ -492,6 +492,7 @@ final class NotificationViewController: UIViewController {
     }
 
     /// 以点击时的服务端未读数决定提交哪些分类，本地计数可能已过期。
+    /// 本地列表仍有未读行的分类也提交，否则切回该分类还会看到红点。
     /// 查询失败或各分类都为 0 时提交全部分类，兜底服务端计数与列表不一致的情况。
     private func tabsToMarkAllRead() async -> [NodeSeekNotificationTab] {
         let allTabs = NodeSeekNotificationTab.allCases
@@ -499,7 +500,7 @@ final class NotificationViewController: UIViewController {
         unreadCountToken += 1
         do {
             let serverCount = try await client.loadUnreadCount()
-            let unreadTabs = allTabs.filter { serverCount.count(for: $0) > 0 }
+            let unreadTabs = allTabs.filter { serverCount.count(for: $0) > 0 || hasCachedUnreadRows(tab: $0) }
             let tabs = unreadTabs.isEmpty ? Array(allTabs) : unreadTabs
             AppLog.info(.service, "\(NotificationReadTrace.label) 全部已读分类 server={\(serverCount.debugSummary)}, tabs=\(tabs.map(\.title))")
             return tabs
