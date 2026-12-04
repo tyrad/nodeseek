@@ -85,10 +85,12 @@
 - 发布前 E2E 用 `make e2e-list` 按功能查编号，再用 `make e2e-case CASE=<编号>` 单跑。账号条件和验收方式见 [NodeSeek E2E 技能](.agents/skills/nodeseek-e2e/SKILL.md)。
 - 模拟器测试用 `make xcode-test-class TEST="类名 ..."` 等 make 目标，不要手写 `xcodebuild test`/`test-without-building`，原因见 `docs/project-overview.md`「常用验证命令」。
 
-### 本地构建与 CPU
+### 本地构建、模拟器与内存
 
-- 运行本地构建、在新 worktree 验证或排查 CPU 满载时，读 [NodeSeek 本地构建加速技能](.agents/skills/nodeseek-build-performance/SKILL.md)。
-- 复用当前 worktree 的 DerivedData。Xcode 默认 `XCODE_JOBS=2`，Xcode 27 及以上可用 `XCODE_CACHE=1` 跨 worktree 复用编译结果。错开 SwiftPM 冷编译、Xcode 构建和 Duo 启动。
+- 启动本地构建、测试或模拟器前，先检查 Mac 内存压力、已启动的模拟器和正在运行的构建。压力达到警告或危急时，暂缓启动新的重任务，释放本任务已用完的资源，复查压力恢复正常后再继续。
+- 每个任务默认同时只用一台模拟器。单测、E2E 和手工验证依次运行，机型合适时复用同一设备。需要换机时，先关闭本任务专用且已用完的模拟器。用户或其他任务正在使用的设备保持运行，并计入整机负载。
+- 错开 SwiftPM 冷编译、独立的 Xcode 构建和 Duo 启动。复用当前 worktree 的 DerivedData。Xcode 默认 `XCODE_JOBS=2`，Xcode 27 及以上可用 `XCODE_CACHE=1` 跨 worktree 复用编译结果。
+- 本地构建与模拟器验证按 [NodeSeek 本地构建加速技能](.agents/skills/nodeseek-build-performance/SKILL.md) 执行，内存压力检查命令、设备切换步骤和编译缓存参数见该技能。
 
 ### 模拟器操作经验
 - `make xcode-test-class` 默认用 iPhone 16 / iOS 18.0，本机没有时传 `SIMULATOR_ID=<UDID>`（用 `xcrun simctl list devices available` 查）。
