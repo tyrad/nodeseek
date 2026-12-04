@@ -82,6 +82,27 @@ struct AppLogTests {
         }
     }
 
+    @Test func previewReadsOnlyRecentUTF8BytesAndKeepsFullLog() async throws {
+        try await withTemporaryFileLogging { directory in
+            let url = logURL(in: directory)
+            #expect(try AppLog.fileLogPreview().text.isEmpty)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let small = "一条日志\n"
+            try Data(small.utf8).write(to: url)
+            let shortPreview = try AppLog.fileLogPreview()
+            #expect(shortPreview.text == small)
+            #expect(!shortPreview.truncated)
+
+            let large = "最早记录\n" + String(repeating: "新", count: 100_000) + "\n"
+            try Data(large.utf8).write(to: url)
+            let preview = try AppLog.fileLogPreview()
+            #expect(preview.truncated)
+            #expect(large.hasSuffix(preview.text))
+            #expect((32_766...32_768).contains(preview.text.utf8.count))
+            #expect(try AppLog.fileLogContent() == large)
+        }
+    }
+
     @Test func deleteFileLogRemovesCurrentLogFile() async throws {
         try await withTemporaryFileLogging { _ in
             AppLog.info(.service, "log before delete")

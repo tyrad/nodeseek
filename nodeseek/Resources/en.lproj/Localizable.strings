@@ -39,3 +39,5 @@
 "@我" = "Mentions";
 "回复主题" = "Replies";
 "私信" = "Messages";
+
+"settings.log.recentPreview" = "Showing recent entries. Copy to get the full log.";

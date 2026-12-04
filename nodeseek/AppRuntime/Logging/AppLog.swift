@@ -68,6 +68,10 @@ enum AppLog {
         try fileWriter.readContent()
     }
 
+    nonisolated static func fileLogPreview() throws -> (text: String, truncated: Bool) {
+        try fileWriter.readPreview()
+    }
+
     nonisolated static func deleteFileLog() throws {
         try fileWriter.deleteLogFile()
     }
@@ -154,6 +158,23 @@ private final class AppLogFileWriter: @unchecked Sendable {
                 return ""
             }
             return try String(contentsOf: logURL, encoding: .utf8)
+        }
+    }
+
+    nonisolated func readPreview() throws -> (text: String, truncated: Bool) {
+        try queue.sync {
+            let url = Self.logURL(in: directoryOverride ?? Self.defaultDirectory())
+            guard FileManager.default.fileExists(atPath: url.path) else { return ("", false) }
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let length = try handle.seekToEnd()
+            let limit: UInt64 = 32 * 1024
+            let start = length > limit ? length - limit : 0
+            try handle.seek(toOffset: start)
+            let data = try handle.read(upToCount: Int(limit)) ?? Data()
+            // 起点可能在中文字符中间，跳过残留的 UTF-8 后续字节。
+            let bytes = data.drop(while: { $0 & 0xC0 == 0x80 })
+            return (String(decoding: bytes, as: UTF8.self), start > 0)
         }
     }
 

@@ -8,6 +8,14 @@
 import UIKit
 
 final class LogFileViewController: UIViewController {
+    private var readTask: Task<Void, Never>?
+    private var copyTask: Task<Void, Never>?
+
+    deinit {
+        readTask?.cancel()
+        copyTask?.cancel()
+    }
+
     private let textView: UITextView = {
         let textView = UITextView()
         textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -48,8 +56,8 @@ final class LogFileViewController: UIViewController {
 
         view.addSubview(textView)
         NSLayoutConstraint.activate([
-            textView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            textView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            textView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            textView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             textView.topAnchor.constraint(equalTo: view.topAnchor),
             textView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
@@ -78,7 +86,27 @@ final class LogFileViewController: UIViewController {
     }
 
     @objc private func copyButtonTapped() {
-        UIPasteboard.general.string = textView.text
+        guard NodeSeekDebugConfig.enableFileLogging else {
+            UIPasteboard.general.string = textView.text
+            return
+        }
+        copyTask?.cancel()
+        copyTask = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result {
+                    let pathLine = "路径：\(AppLog.fileLogURL.path)"
+                    let content = try AppLog.fileLogContent()
+                    return content.isEmpty ? "暂无文件日志\n\(pathLine)" : "\(pathLine)\n\n\(content)"
+                }
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            switch result {
+            case .success(let content):
+                UIPasteboard.general.string = content
+            case .failure(let error):
+                textView.text = error.localizedDescription
+            }
+        }
     }
 
     @objc private func deleteButtonTapped() {
@@ -95,6 +123,8 @@ final class LogFileViewController: UIViewController {
     }
 
     private func deleteLogFile() {
+        readTask?.cancel()
+        copyTask?.cancel()
         do {
             try AppLog.deleteFileLog()
             reloadContent()
@@ -104,19 +134,28 @@ final class LogFileViewController: UIViewController {
     }
 
     private func reloadContent() {
-        let pathLine = "路径：\(AppLog.fileLogURL.path)"
-        if NodeSeekDebugConfig.enableFileLogging == false {
-            textView.text = "文件日志未开启\n\(pathLine)\n\n可在设置中打开“记录日志”，新的 AppLog 记录会写入这里。"
-            scrollToBottom()
-            return
-        }
-
-        do {
-            let content = try AppLog.fileLogContent()
-            textView.text = content.isEmpty ? "暂无文件日志\n\(pathLine)" : "\(pathLine)\n\n\(content)"
-            scrollToBottom()
-        } catch {
-            textView.text = "读取文件日志失败：\(error.localizedDescription)\n\(pathLine)"
+        readTask?.cancel()
+        let enabled = NodeSeekDebugConfig.enableFileLogging
+        readTask = Task { [weak self] in
+            let (path, result) = await Task.detached(priority: .userInitiated) {
+                let path = AppLog.fileLogURL.path
+                return (path, Result { enabled ? try AppLog.fileLogPreview() : ("", false) })
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            let pathLine = "路径：\(path)"
+            guard enabled else {
+                textView.text = "文件日志未开启\n\(pathLine)\n\n可在设置中打开“记录日志”，新的 AppLog 记录会写入这里。"
+                return
+            }
+            switch result {
+            case .success(let preview):
+                let (content, truncated) = preview
+                let heading = truncated ? NSLocalizedString("settings.log.recentPreview", comment: "") : pathLine
+                textView.text = content.isEmpty ? "暂无文件日志\n\(pathLine)" : "\(heading)\n\n\(content)"
+                scrollToBottom()
+            case .failure(let error):
+                textView.text = "读取文件日志失败：\(error.localizedDescription)\n\(pathLine)"
+            }
         }
     }
 
