@@ -8,3 +8,5 @@
 "conversation.subtitle" = "See who a comment replied to and who replied next.";
 "profile.title" = "Edit your profile";
 "profile.subtitle" = "Tap your profile card in Me to change your avatar or signature.";
+"privateProbe.title" = "Private probes";
+"privateProbe.subtitle" = "Connect private Komari dashboards with an API key.";

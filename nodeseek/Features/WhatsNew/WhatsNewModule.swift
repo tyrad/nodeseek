@@ -23,6 +23,14 @@ enum WhatsNewModule {
     /// ])
     /// ```
     static let catalog: [WhatsNew] = [
+        release("1.7.0", features: [
+            feature(
+                systemName: "lock.shield.fill",
+                tint: .systemIndigo,
+                title: localized("privateProbe.title"),
+                subtitle: localized("privateProbe.subtitle")
+            )
+        ]),
         release("1.5.0", features: [
             feature(
                 systemName: "person.2.fill",

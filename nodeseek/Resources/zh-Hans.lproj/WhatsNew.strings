@@ -8,3 +8,5 @@
 "conversation.subtitle" = "查看一条评论回复了谁，以及谁又回复了它";
 "profile.title" = "编辑个人资料";
 "profile.subtitle" = "点「我的」资料卡，更换头像或修改签名";
+"privateProbe.title" = "私有探针";
+"privateProbe.subtitle" = "Komari 私有面板可用 API Key 连接";
