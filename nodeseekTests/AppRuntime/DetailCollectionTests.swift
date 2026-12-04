@@ -538,6 +538,41 @@ final class DetailCollectionTests: XCTestCase {
         XCTAssertEqual(spy.didApproachCommentEndCount, 1)
     }
 
+    func testFloorHeightChangeKeepsReadingPositionExceptDuringBottomBounce() async throws {
+        let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
+        let window = try pagingWindow(for: page)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        page.render(detail: makePagedDetail(1...24, pageNumber: 1, next: nil))
+        window.layoutIfNeeded()
+        let host = page.collectionList
+        let list = host.view
+        // 扩大顶部留白，使视口上方的一层仍有绑定的 cell，可重放它异步回写高度的场景。
+        list.contentInset.top = 300
+        func bottom() -> CGFloat { list.contentSize.height - list.bounds.height + list.adjustedContentInset.bottom }
+        func adjustment() throws -> CGFloat {
+            let top = list.contentOffset.y + list.adjustedContentInset.top
+            let cell = try XCTUnwrap(list.visibleCells.compactMap { $0 as? DetailFloorListCell }.first {
+                $0.frame.height > 0 && $0.frame.maxY <= top
+            })
+            return host.heightOffsetAdjustment(for: cell, at: try XCTUnwrap(list.indexPath(for: cell)), heightChange: 1)
+        }
+        host.scrollViewWillBeginDragging(list)
+        list.contentOffset.y = bottom() / 2
+        list.layoutIfNeeded()
+        XCTAssertEqual(try adjustment(), 1)
+
+        list.contentOffset.y = bottom()
+        list.layoutIfNeeded()
+        XCTAssertEqual(try adjustment(), 1)
+        host.scrollViewDidEndDragging(list, willDecelerate: true)
+        list.contentOffset.y = bottom() + 1
+        XCTAssertEqual(try adjustment(), 0)
+        list.contentOffset.y = bottom()
+        XCTAssertEqual(try adjustment(), 0)
+        host.scrollViewDidEndDecelerating(list)
+        XCTAssertEqual(try adjustment(), 1)
+    }
+
     func testSlowAppendKeepsBottomBoundaryUntilBounceReturns() async throws {
         let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
         let window = try pagingWindow(for: page)

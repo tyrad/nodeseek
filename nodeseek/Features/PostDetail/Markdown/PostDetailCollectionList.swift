@@ -46,7 +46,8 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     private let cache = NSCache<NSString, CachedText>()
     private var requestedPage: Int?
     private var retryOnNextDrag = false
-    private var userScrollInProgress = false
+    private enum UserScrollPhase { case idle, dragging, decelerating }
+    private var userScrollPhase = UserScrollPhase.idle
     private var lastOffsetY: CGFloat = 0
     private var queuedRows: [(row: PostDetailViewController.DetailRow, key: String)] = []
     private var refreshQueuedBanner = false
@@ -239,8 +240,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     // 手指已拉过旧页底时，改变 contentSize 会移动系统回弹的终点。
     private func flushAppendIfPossible() {
         guard !queuedRows.isEmpty || refreshQueuedBanner else { return }
-        let bottom = max(-view.adjustedContentInset.top, view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom)
-        guard !userScrollInProgress || view.contentOffset.y <= bottom + 0.5 else { return }
+        guard userScrollPhase == .idle || view.contentOffset.y <= bottomOffsetY + 0.5 else { return }
         var snapshot = data.snapshot()
         let addedKeys = queuedRows.map(\.key)
         rows.append(contentsOf: queuedRows.map(\.row))
@@ -510,13 +510,22 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         guard abs(old - height) >= 0.5 else { return }
         let context = UICollectionViewFlowLayoutInvalidationContext()
         context.invalidateFlowLayoutDelegateMetrics = true
-        // 布局失效期间 flow 可能返回零尺寸。仅补偿确实位于视口上方、已经显示过的楼层。
-        let visibleTop = view.contentOffset.y + view.adjustedContentInset.top
-        if visibleTop > 0, view.indexPath(for: cell) == index, cell.frame.height > 0,
-           cell.frame.maxY <= visibleTop {
-            context.contentOffsetAdjustment.y = height - old
-        }
+        context.contentOffsetAdjustment.y = heightOffsetAdjustment(for: cell, at: index, heightChange: height - old)
         flow.invalidateLayout(with: context)
+    }
+
+    private var bottomOffsetY: CGFloat {
+        max(-view.adjustedContentInset.top, view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom)
+    }
+
+    func heightOffsetAdjustment(for cell: DetailFloorListCell, at index: IndexPath, heightChange: CGFloat) -> CGFloat {
+        // 到底松手后由系统决定回弹落点，上方楼层回写高度时再推一次会让减速无法结束。
+        if userScrollPhase == .decelerating && view.contentOffset.y >= bottomOffsetY { return 0 }
+        let visibleTop = view.contentOffset.y + view.adjustedContentInset.top
+        // 布局失效期间 flow 可能返回零尺寸。仅补偿确实位于视口上方、已经显示过的楼层。
+        guard visibleTop > 0, view.indexPath(for: cell) == index,
+              cell.frame.height > 0, cell.frame.maxY <= visibleTop else { return 0 }
+        return heightChange
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
@@ -604,7 +613,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if !decelerate { finishUserScroll() }
+        if decelerate { userScrollPhase = .decelerating } else { finishUserScroll() }
         page?.scrollViewDidEndDragging(scrollView, willDecelerate: decelerate)
     }
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
@@ -613,7 +622,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     }
 
     private func finishUserScroll() {
-        userScrollInProgress = false
+        userScrollPhase = .idle
         flushAppendIfPossible()
     }
 }
@@ -752,7 +761,7 @@ extension PostDetailCollectionList {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         pendingAnchorKey = nil
-        userScrollInProgress = true
+        userScrollPhase = .dragging
         if retryOnNextDrag { resetPagination() }
     }
 
