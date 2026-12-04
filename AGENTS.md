@@ -85,6 +85,11 @@
 - 发布前 E2E 用 `make e2e-list` 按功能查编号，再用 `make e2e-case CASE=<编号>` 单跑。账号条件和验收方式见 [NodeSeek E2E 技能](.agents/skills/nodeseek-e2e/SKILL.md)。
 - 模拟器测试用 `make xcode-test-class TEST="类名 ..."` 等 make 目标，不要手写 `xcodebuild test`/`test-without-building`，原因见 `docs/project-overview.md`「常用验证命令」。
 
+### 本地构建与 CPU
+
+- 运行本地构建、在新 worktree 验证或排查 CPU 满载时，读 [NodeSeek 本地构建加速技能](.agents/skills/nodeseek-build-performance/SKILL.md)。
+- 复用当前 worktree 的 DerivedData。Xcode 默认 `XCODE_JOBS=2`，Xcode 27 及以上可用 `XCODE_CACHE=1` 跨 worktree 复用编译结果。错开 SwiftPM 冷编译、Xcode 构建和 Duo 启动。
+
 ### 模拟器操作经验
 - `make xcode-test-class` 默认用 iPhone 16 / iOS 18.0，本机没有时传 `SIMULATOR_ID=<UDID>`（用 `xcrun simctl list devices available` 查）。
 - `TEST` 只接受类名（Makefile 会拒绝 `类名/方法名`），需要看单个方法时按类名跑，再从 `.build/XcodeDerivedData/Logs/Test/` 最新的 `.xcresult` 用 `xcrun xcresulttool get test-results tests --path <路径>` 读失败信息。

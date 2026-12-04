@@ -92,6 +92,16 @@ make xcode-test-class TEST="NodeSeekServiceTests CookieBridgeTests"
 
 不要手写 `xcodebuild test` / `test-without-building`。make 目标带了 `-collect-test-diagnostics never`；手写命令缺这个参数时，测试跑完后 xcodebuild 会一直等模拟器诊断收集，常卡到 600 秒超时才退出。
 
+本地 Xcode 构建默认最多并发两个构建任务。传 `SIMULATOR_ID` 时，构建和测试使用同一个模拟器目标。需要调整并发时传 `XCODE_JOBS=4`，传空值则恢复 Xcode 默认值。
+
+Xcode 27 及以上可以在多个 worktree 间共享编译缓存。每个 worktree 继续使用各自的 `DERIVED_DATA`，临时路径通过 Swift 和 Clang 的前缀映射归一化。命令行启用缓存时关闭构建索引，适合本地验证。
+
+```bash
+make xcode-test-class TEST=NodeSeekServiceTests SIMULATOR_ID="$SIMULATOR_ID" XCODE_CACHE=1
+```
+
+缓存默认写入 `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`，可用 `XCODE_CACHE_PATH` 覆盖。排查命中时加 `XCODE_CACHE_REMARKS=YES`。冷构建先填充缓存，后续相同输入才会受益。
+
 需要刷新 Xcode 测试构建产物：
 
 ```bash

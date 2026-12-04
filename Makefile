@@ -7,20 +7,25 @@ CONFIGURATION ?= Debug
 SIMULATOR_NAME ?= iPhone 16
 SIMULATOR_OS ?= 18.0
 SIMULATOR_ID ?=
-BUILD_DESTINATION ?= generic/platform=iOS Simulator
 DERIVED_DATA ?= .build/XcodeDerivedData
 SOURCE_PACKAGES ?= .build/SourcePackages
+XCODE_JOBS ?= 2
+XCODE_CACHE ?= 0
+XCODE_CACHE_PATH ?= $(HOME)/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+XCODE_CACHE_REMARKS ?= NO
 SWIFTLINT ?= swiftlint
 SWIFTLINT_CONFIG ?= .swiftlint.yml
 export TEST
 
 ifneq ($(strip $(SIMULATOR_ID)),)
 TEST_DESTINATION ?= platform=iOS Simulator,id=$(SIMULATOR_ID)
+BUILD_DESTINATION ?= platform=iOS Simulator,id=$(SIMULATOR_ID)
 else ifneq ($(strip $(SIMULATOR_OS)),)
 TEST_DESTINATION ?= platform=iOS Simulator,name=$(SIMULATOR_NAME),OS=$(SIMULATOR_OS)
 else
 TEST_DESTINATION ?= platform=iOS Simulator,name=$(SIMULATOR_NAME)
 endif
+BUILD_DESTINATION ?= generic/platform=iOS Simulator
 
 RUNTIME_TEST_CLASSES := \
 	NodeSeekServiceTests \
@@ -40,9 +45,29 @@ XCODE_BASE = \
 	-parallel-testing-enabled NO \
 	-maximum-concurrent-test-simulator-destinations 1
 
+XCODE_BUILD_OPTIONS = $(if $(strip $(XCODE_JOBS)),-jobs "$(XCODE_JOBS)")
+XCODE_BUILD_OUTPUT = -quiet
+
+ifeq ($(XCODE_CACHE),1)
+# worktree 各自保留 DerivedData，同一份源码在不同目录使用相同的缓存路径前缀。
+XCODE_BUILD_OPTIONS += \
+	COMPILATION_CACHE_ENABLE_CACHING=YES \
+	COMPILATION_CACHE_CAS_PATH="$(XCODE_CACHE_PATH)" \
+	COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=$(XCODE_CACHE_REMARKS) \
+	SWIFT_ENABLE_PREFIX_MAPPING=YES SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=YES \
+	CLANG_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PROJECT_PREFIX_MAPPING=YES \
+	SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^nodeseek" \
+	CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^nodeseek" \
+	COMPILER_INDEX_STORE_ENABLE=NO INDEX_ENABLE_DATA_STORE=NO
+ifeq ($(XCODE_CACHE_REMARKS),YES)
+XCODE_BUILD_OUTPUT =
+endif
+endif
+
 XCODE_BUILD_COMMON = \
 	$(XCODE_BASE) \
-	-destination "$(BUILD_DESTINATION)"
+	-destination "$(BUILD_DESTINATION)" \
+	$(XCODE_BUILD_OPTIONS)
 
 # 测试结束后 xcodebuild 默认会跑 simctl diagnose 收集模拟器诊断，常卡到 600 秒超时才退出。
 XCODE_TEST_COMMON = \
@@ -77,7 +102,10 @@ help:
 		'Variables:' \
 		'  BUILD_DESTINATION defaults to $(BUILD_DESTINATION)' \
 		'  TEST_DESTINATION defaults to $(TEST_DESTINATION)' \
-		'  Override BUILD_DESTINATION or TEST_DESTINATION directly; set SIMULATOR_ID for a specific simulator UDID.' \
+		'  SIMULATOR_ID selects the same simulator for build and test; either destination can be overridden.' \
+		'  XCODE_JOBS defaults to $(XCODE_JOBS); leave it empty to use the Xcode default.' \
+		'  XCODE_CACHE=1 enables cross-worktree compilation caching with Xcode 27+.' \
+		'  XCODE_CACHE_PATH overrides the shared cache location; XCODE_CACHE_REMARKS=YES shows cache diagnostics.' \
 		'  SWIFTLINT defaults to $(SWIFTLINT), config: $(SWIFTLINT_CONFIG).'
 
 lint:
@@ -100,7 +128,7 @@ spm-test:
 	swift test
 
 xcode-build-tests:
-	xcodebuild -quiet build-for-testing $(XCODE_BUILD_COMMON)
+	xcodebuild $(XCODE_BUILD_OUTPUT) build-for-testing $(XCODE_BUILD_COMMON)
 
 xcode-test-runtime-core: xcode-build-tests
 	xcodebuild -quiet test-without-building $(XCODE_TEST_COMMON) $(addprefix -only-testing:nodeseekTests/,$(RUNTIME_TEST_CLASSES))
@@ -123,7 +151,7 @@ xcode-test-class:
 	xcodebuild -quiet test-without-building $(XCODE_TEST_COMMON) $(addprefix -only-testing:nodeseekTests/,$(TEST))
 
 xcode-test-full:
-	xcodebuild -quiet test $(XCODE_TEST_COMMON)
+	xcodebuild $(XCODE_BUILD_OUTPUT) test $(XCODE_TEST_COMMON) $(XCODE_BUILD_OPTIONS)
 
 .PHONY: e2e-list e2e-case e2e-smoke e2e-login e2e-comment e2e-draft
 e2e-list:
