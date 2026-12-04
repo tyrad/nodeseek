@@ -25,6 +25,8 @@ class PostDetailInteractor: PostDetailInteractorInput {
     // MARK: - Properties
     weak var presenter: PostDetailInteractorOutput?
     let threadedReplyCoordinator: ThreadedReplyCoordinator?
+    private var ownerPinnedCommentIDs: Set<String>?
+    private var detailLoadGeneration = 0
     private let post: PostSummary?
     private let service: NodeSeekService
     private let initialPage: Int
@@ -92,6 +94,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
     }
 
     func invalidateThreadedReplySession() {
+        ownerPinnedCommentIDs = nil
         threadedReplyCoordinator?.invalidateSession()
     }
 
@@ -104,6 +107,13 @@ class PostDetailInteractor: PostDetailInteractorInput {
         loadPostDetail(page: initialPage)
     }
 
+    func loadFirstPageAfterCommentPin() {
+        // 写入前发出的请求可能带旧置顶状态，首页必须重新请求。
+        ownerPinnedCommentIDs = nil
+        threadedReplyCoordinator?.invalidateSession(keepsMainDetailLoads: false)
+        loadPostDetail(page: 1)
+    }
+
     func loadPostDetail(page: Int) {
         guard let post else {
             presenter?.didFailLoadPostDetail(error: "缺少帖子信息，无法加载详情。")
@@ -111,12 +121,14 @@ class PostDetailInteractor: PostDetailInteractorInput {
         }
 
         let normalizedPage = max(1, page)
+        detailLoadGeneration += 1
+        let generation = detailLoadGeneration
         Task {
+            guard generation == detailLoadGeneration else { return }
             AppLog.info(.postDetail, "开始加载帖子详情，postID=\(post.id), page=\(normalizedPage)")
             do {
-                guard let detail = try await loadDetail(postID: post.id, page: normalizedPage) else {
-                    return
-                }
+                guard let detail = try await loadDetail(postID: post.id, page: normalizedPage, generation: generation),
+                      generation == detailLoadGeneration else { return }
                 AppLog.info(.postDetail, "帖子详情加载成功，postID=\(detail.id), 评论数量: \(detail.comments.count)")
                 let actionPageURL = NodeSeekSite.postURL(id: detail.id, page: normalizedPage)
                 currentActionPageURL = actionPageURL
@@ -124,19 +136,16 @@ class PostDetailInteractor: PostDetailInteractorInput {
                     didPrepareInitialActionPage = true
                     actionPagePreparer.prepareActionPage(pageURL: actionPageURL)
                 }
-                await MainActor.run {
-                    presenter?.didLoadPostDetail(PostDetailResponse(detail: detail))
-                    loadAuthorRiskWarning(for: detail, referer: actionPageURL)
-                }
+                presenter?.didLoadPostDetail(PostDetailResponse(detail: detail))
+                loadAuthorRiskWarning(for: detail, referer: actionPageURL)
             } catch {
-                await MainActor.run {
-                    if Self.isCancelledLoad(error) {
-                        AppLog.info(.postDetail, "帖子详情加载取消，postID=\(post.id)")
-                        presenter?.didCancelLoadPostDetail()
-                    } else {
-                        AppLog.error(.postDetail, "帖子详情加载失败，postID=\(post.id): \(error.localizedDescription)")
-                        presenter?.didFailLoadPostDetail(error: UserFacingError.message(for: error, fallback: "帖子加载失败，请稍后刷新。"))
-                    }
+                guard generation == detailLoadGeneration else { return }
+                if Self.isCancelledLoad(error) {
+                    AppLog.info(.postDetail, "帖子详情加载取消，postID=\(post.id)")
+                    presenter?.didCancelLoadPostDetail()
+                } else {
+                    AppLog.error(.postDetail, "帖子详情加载失败，postID=\(post.id): \(error.localizedDescription)")
+                    presenter?.didFailLoadPostDetail(error: UserFacingError.message(for: error, fallback: "帖子加载失败，请稍后刷新。"))
                 }
             }
         }
@@ -432,7 +441,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
         }
     }
 
-    private func loadDetail(postID: String, page: Int) async throws -> PostDetail? {
+    private func loadDetail(postID: String, page: Int, generation: Int) async throws -> PostDetail? {
         AppLog.info(.postDetail, "详情请求开始，postID=\(postID), page=\(page)")
         let result: NodeSeekResult<PostDetail>
         if let coordinator = threadedReplyCoordinator, coordinator.postID == postID {
@@ -440,20 +449,71 @@ class PostDetailInteractor: PostDetailInteractorInput {
         } else {
             result = try await service.loadPostDetail(postID: postID, page: page)
         }
+        guard generation == detailLoadGeneration else { return nil }
         switch result {
-        case .value(let detail):
+        case .value(var detail):
+            if page == 1 || !detail.isOwnPost {
+                ownerPinnedCommentIDs = detail.ownerPinnedCommentIDs
+            } else if !detail.isRestricted {
+                // 单独打开续页时，楼主菜单也需要首页的置顶状态。
+                if ownerPinnedCommentIDs == nil,
+                   case .value(let firstPage) = try? await service.loadPostDetail(postID: postID, page: 1) {
+                    guard generation == detailLoadGeneration else { return nil }
+                    ownerPinnedCommentIDs = firstPage.ownerPinnedCommentIDs
+                }
+                detail.ownerPinnedCommentIDs = ownerPinnedCommentIDs
+            }
             await sessionStore.recordSuccess()
             return detail
         case .challenge(let challenge):
             AppLog.warning(.postDetail, "详情请求命中验证，postID=\(postID): \(challenge.logDescription)")
             let message = await sessionStore.recordChallenge(challenge)
+            guard generation == detailLoadGeneration else { return nil }
             if case .loginRequired = challenge {
-                await MainActor.run {
-                    presenter?.didRequireLogin(message: message)
-                }
+                presenter?.didRequireLogin(message: message)
                 return nil
             }
             throw MessageError(message: message)
+        }
+    }
+
+    func setCommentPinned(_ pinned: Bool, commentID: Int) async throws {
+        let fallback = DetailListStrings.text("pin-failed")
+        guard let post else { throw MessageError(message: fallback) }
+        let action = pinned ? "add" : "remove"
+        let body = try JSONSerialization.data(withJSONObject: ["commentId": commentID, "action": action])
+        let referer = actionReferer(for: post)
+        let object: [String: Any]
+        do {
+            object = try await withHiddenWebViewPageActionLoader(logMessage: "提交回复置顶变更") { loader in
+                try await loader.runPageAutomationScript(
+                    pageURL: referer,
+                    source: NotificationMarkViewedAutomationScript.source,
+                    arguments: ["apiPath": "/api/content/pin-comment", "bodyJSON": String(decoding: body, as: UTF8.self)],
+                    timeoutInterval: 20,
+                    actionName: "回复置顶变更"
+                )
+            }
+        } catch {
+            throw MessageError(message: fallback)
+        }
+        try Self.validatePinResponse(object, pinned: pinned)
+    }
+
+    static func validatePinResponse(_ object: [String: Any], pinned: Bool) throws {
+        let fallback = DetailListStrings.text("pin-failed")
+        guard let status = object["statusCode"] as? Int else { throw MessageError(message: fallback) }
+        // 脚本遇到缺少 success 的旧式回包时，只返回原始 body。
+        let response = object["response"] as? [String: Any] ?? (object["body"] as? String).flatMap {
+            try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
+        }
+        let message = ["message", "msg", "error"].compactMap { response?[$0] as? String }.first
+        let expectedMessage = pinned ? "added" : "removed"
+        let oppositeMessage = pinned ? "removed" : "added"
+        let succeeded = response?["success"] as? Bool ?? (message == expectedMessage)
+        guard (200..<300).contains(status), succeeded, message != oppositeMessage else {
+            let reason = message.flatMap { ["added", "removed", ""].contains($0) ? nil : $0 }
+            throw MessageError(message: reason ?? fallback)
         }
     }
 

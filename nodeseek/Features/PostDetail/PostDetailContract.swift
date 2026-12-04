@@ -46,6 +46,7 @@ protocol PostDetailPresenterProtocol: AnyObject {
     func refreshInitialPage()
     /// 页码面板选中某页：清空已加载评论，从该页重新加载。
     func didSelectCommentPage(_ page: Int)
+    func reloadAfterCommentPin()
     func didTapLogin()
     @discardableResult func didApproachCommentEnd() -> Bool
     func didTapRefreshCommentsAtEnd()
@@ -57,6 +58,7 @@ protocol PostDetailPresenterProtocol: AnyObject {
     func didTapCommentLike(_ comment: Comment)
     func didTapCommentChickenLeg(_ comment: Comment)
     func didTapCommentOppose(_ comment: Comment)
+    func confirmCommentPin(_ comment: Comment, pinned: Bool) async -> Bool
     /// 编辑自己的帖子：先读原文再打开编辑页。
     func didTapEditPost()
     /// 编辑自己的评论：先在评论所在页读原文再打开编辑页。
@@ -67,6 +69,7 @@ protocol PostDetailPresenterProtocol: AnyObject {
 
 extension PostDetailPresenterProtocol {
     func didTapThreadedReplies(for comment: Comment) {}
+    func reloadAfterCommentPin() {}
 }
 
 // MARK: - Interactor Input (Presenter -> Interactor)
@@ -74,8 +77,10 @@ protocol PostDetailInteractorInput: AnyObject {
     var threadedReplyCoordinator: ThreadedReplyCoordinator? { get }
     func loadPostDetail()
     func loadPostDetail(page: Int)
+    func loadFirstPageAfterCommentPin()
     func invalidateThreadedReplySession()
     func submitReply(content: String)
+    func setCommentPinned(_ pinned: Bool, commentID: Int) async throws
     func addFavorite()
     func removeFavorite()
     func addPostLike()
@@ -89,6 +94,7 @@ protocol PostDetailInteractorInput: AnyObject {
 extension PostDetailInteractorInput {
     var threadedReplyCoordinator: ThreadedReplyCoordinator? { nil }
     func invalidateThreadedReplySession() {}
+    func loadFirstPageAfterCommentPin() { loadPostDetail(page: 1) }
 }
 
 // MARK: - Interactor Output (Interactor -> Presenter)

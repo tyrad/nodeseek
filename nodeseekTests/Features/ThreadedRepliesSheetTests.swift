@@ -372,6 +372,7 @@ private final class ThreadMenuSpyPresenter: PostDetailPresenterProtocol {
     func didTapCommentLike(_ comment: nodeseek.Comment) {}
     func didTapCommentChickenLeg(_ comment: nodeseek.Comment) {}
     func didTapCommentOppose(_ comment: nodeseek.Comment) {}
+    func confirmCommentPin(_ comment: nodeseek.Comment, pinned: Bool) async -> Bool { false }
     func didTapEditPost() {}
     func didTapEditComment(_ comment: nodeseek.Comment) {}
     func didTapThreadedReplies(for comment: nodeseek.Comment) {

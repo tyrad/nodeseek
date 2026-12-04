@@ -220,6 +220,7 @@ private final class UXAuditSpyPostDetailInteractor: PostDetailInteractorInput {
     func loadPostDetail() { loadPostDetail(page: 1) }
     func loadPostDetail(page: Int) { loadedPages.append(page) }
     func submitReply(content: String) {}
+    func setCommentPinned(_ pinned: Bool, commentID: Int) async throws {}
     func addFavorite() {}
     func removeFavorite() {}
     func addPostLike() {}

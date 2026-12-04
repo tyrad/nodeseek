@@ -140,6 +140,8 @@ nonisolated struct PostDetail: Equatable, Sendable {
     private(set) var favoriteCount: Int?
     private(set) var isFavoriteCollected: Bool
     let isRestricted: Bool
+    /// 仅楼主可管理。续页原楼不携带置顶状态，需从首页补齐。
+    var ownerPinnedCommentIDs: Set<String>?
     private(set) var comments: [Comment]
     private(set) var page: Int
     private(set) var pagination: PostDetailPagination?
@@ -197,6 +199,7 @@ nonisolated struct PostDetail: Equatable, Sendable {
         self.favoriteCount = favoriteCount
         self.isFavoriteCollected = isFavoriteCollected
         self.isRestricted = isRestricted
+        ownerPinnedCommentIDs = isOwnPost && page == 1 && !isRestricted ? Set(comments.filter(\.isPinnedCopy).map(\.id)) : nil
         self.comments = comments
         self.page = max(1, page)
         self.pagination = pagination
@@ -282,6 +285,13 @@ nonisolated struct PostDetail: Equatable, Sendable {
 
 nonisolated struct Comment: Equatable, Sendable {
     let id: String
+    /// 缺少 data-comment-id 时，列表可用楼号作为本地标识，但写接口必须使用评论 ID。
+    let hasServerID: Bool
+    var pinTargetID: Int? {
+        guard hasServerID, let id = Int(id), id > 0,
+              let floor = CommentReplyRelationParser.floorNumber(for: self), floor > 0 else { return nil }
+        return id
+    }
     let anchorID: String?
     let authorName: String
     let isPoster: Bool
@@ -293,13 +303,14 @@ nonisolated struct Comment: Equatable, Sendable {
     let createdAtTitleText: String?
     let contentHTML: String
     let signatureHTML: String?
+    let isPinnedCopy: Bool
     let isHot: Bool
-    let likeCount: Int?
-    let isLikeClicked: Bool
-    let chickenLegCount: Int?
-    let isChickenLegClicked: Bool
-    let opposeCount: Int?
-    let isOpposeClicked: Bool
+    private(set) var likeCount: Int?
+    private(set) var isLikeClicked: Bool
+    private(set) var chickenLegCount: Int?
+    private(set) var isChickenLegClicked: Bool
+    private(set) var opposeCount: Int?
+    private(set) var isOpposeClicked: Bool
     /// 当前登录用户发的评论，可以编辑。
     let isOwnComment: Bool
     /// 页面配置里的原始 Markdown，引用时按网页逻辑逐行加 "> "；热评等不在当前页配置里的评论为 nil。
@@ -309,6 +320,7 @@ nonisolated struct Comment: Equatable, Sendable {
 
     init(
         id: String,
+        hasServerID: Bool = true,
         anchorID: String? = nil,
         authorName: String,
         isPoster: Bool = false,
@@ -320,6 +332,7 @@ nonisolated struct Comment: Equatable, Sendable {
         createdAtTitleText: String? = nil,
         contentHTML: String,
         signatureHTML: String? = nil,
+        isPinnedCopy: Bool = false,
         isHot: Bool = false,
         likeCount: Int? = nil,
         isLikeClicked: Bool = false,
@@ -333,6 +346,7 @@ nonisolated struct Comment: Equatable, Sendable {
         editedAtTitleText: String? = nil
     ) {
         self.id = id
+        self.hasServerID = hasServerID
         self.anchorID = anchorID
         self.authorName = authorName
         self.isPoster = isPoster
@@ -344,6 +358,7 @@ nonisolated struct Comment: Equatable, Sendable {
         self.createdAtTitleText = createdAtTitleText
         self.contentHTML = contentHTML
         self.signatureHTML = signatureHTML
+        self.isPinnedCopy = isPinnedCopy
         self.isHot = isHot
         self.likeCount = likeCount
         self.isLikeClicked = isLikeClicked
@@ -358,87 +373,24 @@ nonisolated struct Comment: Equatable, Sendable {
     }
 
     func updatingLikeReaction(count: Int?, isClicked: Bool) -> Comment {
-        Comment(
-            id: id,
-            anchorID: anchorID,
-            authorName: authorName,
-            isPoster: isPoster,
-            avatarURL: avatarURL,
-            authorProfileURL: authorProfileURL,
-            authorBadgeTexts: authorBadgeTexts,
-            floorText: floorText,
-            createdAtText: createdAtText,
-            createdAtTitleText: createdAtTitleText,
-            contentHTML: contentHTML,
-            signatureHTML: signatureHTML,
-            isHot: isHot,
-            likeCount: count,
-            isLikeClicked: isClicked,
-            chickenLegCount: chickenLegCount,
-            isChickenLegClicked: isChickenLegClicked,
-            opposeCount: opposeCount,
-            isOpposeClicked: isOpposeClicked,
-            isOwnComment: isOwnComment,
-            markdown: markdown,
-            hasVisibleMarkdown: hasVisibleMarkdown,
-            editedAtTitleText: editedAtTitleText
-        )
+        var updated = self
+        updated.likeCount = count
+        updated.isLikeClicked = isClicked
+        return updated
     }
 
     func updatingChickenLegReaction(count: Int?, isClicked: Bool) -> Comment {
-        Comment(
-            id: id,
-            anchorID: anchorID,
-            authorName: authorName,
-            isPoster: isPoster,
-            avatarURL: avatarURL,
-            authorProfileURL: authorProfileURL,
-            authorBadgeTexts: authorBadgeTexts,
-            floorText: floorText,
-            createdAtText: createdAtText,
-            createdAtTitleText: createdAtTitleText,
-            contentHTML: contentHTML,
-            signatureHTML: signatureHTML,
-            isHot: isHot,
-            likeCount: likeCount,
-            isLikeClicked: isLikeClicked,
-            chickenLegCount: count,
-            isChickenLegClicked: isClicked,
-            opposeCount: opposeCount,
-            isOpposeClicked: isOpposeClicked,
-            isOwnComment: isOwnComment,
-            markdown: markdown,
-            hasVisibleMarkdown: hasVisibleMarkdown,
-            editedAtTitleText: editedAtTitleText
-        )
+        var updated = self
+        updated.chickenLegCount = count
+        updated.isChickenLegClicked = isClicked
+        return updated
     }
 
     func updatingOpposeReaction(count: Int?, isClicked: Bool) -> Comment {
-        Comment(
-            id: id,
-            anchorID: anchorID,
-            authorName: authorName,
-            isPoster: isPoster,
-            avatarURL: avatarURL,
-            authorProfileURL: authorProfileURL,
-            authorBadgeTexts: authorBadgeTexts,
-            floorText: floorText,
-            createdAtText: createdAtText,
-            createdAtTitleText: createdAtTitleText,
-            contentHTML: contentHTML,
-            signatureHTML: signatureHTML,
-            isHot: isHot,
-            likeCount: likeCount,
-            isLikeClicked: isLikeClicked,
-            chickenLegCount: chickenLegCount,
-            isChickenLegClicked: isChickenLegClicked,
-            opposeCount: count,
-            isOpposeClicked: isClicked,
-            isOwnComment: isOwnComment,
-            markdown: markdown,
-            hasVisibleMarkdown: hasVisibleMarkdown,
-            editedAtTitleText: editedAtTitleText
-        )
+        var updated = self
+        updated.opposeCount = count
+        updated.isOpposeClicked = isClicked
+        return updated
     }
 }
 

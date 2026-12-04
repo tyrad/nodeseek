@@ -141,8 +141,23 @@ extension PostDetailViewController {
         present(picker, animated: true)
     }
 
-    func jumpToCommentPage(_ page: Int) {
+    func jumpToCommentPage(_ page: Int, anchorID: String? = nil) {
         AppLog.info(.postDetail, "页码面板选中: page=\(page), visiblePage=\(visibleCommentPage), total=\(totalCommentPages)")
+        pendingInitialAnchorID = anchorID
+        prepareCommentPageJump()
+        showPageJumpToast(page: page)
+        presenter.didSelectCommentPage(page)
+    }
+
+    func reloadAfterCommentPin() {
+        ownerPinnedCommentIDs = nil
+        collectionList.refreshReplyActions()
+        pendingInitialAnchorID = nil
+        prepareCommentPageJump()
+        presenter.reloadAfterCommentPin()
+    }
+
+    private func prepareCommentPageJump() {
         let oldRowCount = detailRows.count
         let clearsAuthorFilter = authorFilter != nil
         // 筛选结果只覆盖已加载的页，跳页后已加载范围被清空，直接退出只看楼主更直观。
@@ -156,7 +171,5 @@ extension PostDetailViewController {
             reloadTableData()
         }
         pendingPageJumpScroll = true
-        showPageJumpToast(page: page)
-        presenter.didSelectCommentPage(page)
     }
 }

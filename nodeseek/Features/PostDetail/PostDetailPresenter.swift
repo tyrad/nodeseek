@@ -171,6 +171,7 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
     private let router: PostDetailRouterProtocol
     private let visitedStore: VisitedPostStoreProtocol
     private let discussionEditor: NodeSeekDiscussionEditing
+    private var isChangingPin = false
     private var isLoadingEditablePost = false
     /// 右上角刷新回到的页码：默认是进入详情时的页码，跳页后改为跳到的页。
     private var reloadPage: Int
@@ -179,6 +180,7 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
     private var staleInFlightPage: Int?
     private var nextCommentPage: Int?
     private var activeCommentPageRequest: CommentPageRequest?
+    private var scheduledCommentPageRefresh: Task<Void, Never>?
     private var commentPageTracker = CommentPageTracker()
     private var currentDetail: PostDetail?
     /// 跳页或刷新前已显示的分页状态；新页没加载成功时恢复，页面仍可续页和再跳页。
@@ -247,16 +249,30 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
     }
 
     private func reloadFromPage(_ page: Int, previousReloadPage: Int? = nil) {
+        view?.showLoading()
+        prepareDetailReload(page, previousReloadPage: previousReloadPage)
+        interactor.loadPostDetail(page: page)
+    }
+
+    func reloadAfterCommentPin() {
+        let previousReloadPage = reloadPage
+        reloadPage = 1
+        staleInFlightPage = nil
+        prepareDetailReload(1, previousReloadPage: previousReloadPage)
+        view?.hideLoadingMoreComments()
+        interactor.loadFirstPageAfterCommentPin()
+    }
+
+    private func prepareDetailReload(_ page: Int, previousReloadPage: Int?) {
+        scheduledCommentPageRefresh?.cancel()
         if let currentDetail {
             reloadRollback = (currentDetail, currentPage, previousReloadPage ?? reloadPage, nextCommentPage, commentPageTracker)
         }
-        view?.showLoading()
         activeCommentPageRequest = nil
         nextCommentPage = nil
         commentPageTracker.reset()
         currentDetail = nil
         currentPage = page
-        interactor.loadPostDetail(page: page)
     }
 
     func didTapLogin() {
@@ -433,6 +449,25 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
         isSubmittingPostOppose = true
         view?.showProgressToast(message: ReactionKind.oppose.pendingToast)
         interactor.addPostOppose()
+    }
+
+    func confirmCommentPin(_ comment: Comment, pinned: Bool) async -> Bool {
+        guard !isChangingPin, let detail = currentDetail, detail.isOwnPost,
+              let ids = detail.ownerPinnedCommentIDs, ids.contains(comment.id) != pinned,
+              let id = comment.pinTargetID else { return false }
+        isChangingPin = true
+        view?.showProgressToast(message: DetailListStrings.text(pinned ? "pin-progress" : "unpin-progress"))
+        defer { isChangingPin = false }
+        do {
+            try await interactor.setCommentPinned(pinned, commentID: id)
+            currentDetail?.ownerPinnedCommentIDs = nil
+            reloadRollback?.detail.ownerPinnedCommentIDs = nil
+            view?.showToast(message: DetailListStrings.text(pinned ? "pin-success" : "unpin-success"))
+            return true
+        } catch {
+            view?.showFailureToast(message: error.localizedDescription)
+            return false
+        }
     }
 
     func didTapEditPost() {
@@ -696,6 +731,7 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
 
         currentPage = handling.renderedDetail.page
         currentDetail = handling.renderedDetail
+        currentDetail?.ownerPinnedCommentIDs = response.detail.ownerPinnedCommentIDs
         nextCommentPage = handling.renderedDetail.pagination?.nextPage
         fallbackFavoriteCollectedState = handling.renderedDetail.isFavoriteCollected
         markDetailVisited(handling.renderedDetail)
@@ -903,9 +939,10 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
 
     private func scheduleCommentPageRefresh(page: Int, reason: String) {
         AppLog.info(.postDetail, "\(reason)成功后调度评论页刷新: page=\(page), delayNs=\(Self.replyRefreshDelayNanoseconds)")
-        Task { [weak self] in
+        scheduledCommentPageRefresh?.cancel()
+        scheduledCommentPageRefresh = Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.replyRefreshDelayNanoseconds)
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.currentDetail != nil else { return }
             guard self.activeCommentPageRequest == nil else {
                 AppLog.debug(.postDetail, "忽略\(reason)后评论刷新: 正在加载 page=\(self.activeCommentPageRequest?.requestedPage ?? -1)")
                 return

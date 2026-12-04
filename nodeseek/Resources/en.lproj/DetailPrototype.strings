@@ -83,3 +83,15 @@
 "details-expanded" = "Expanded";
 "details-collapsed" = "Collapsed";
 "debug-five-floor-image" = "Floor 5 image tap";
+
+"pin" = "Pin reply";
+"unpin" = "Unpin reply";
+"pin-confirm" = "Pinning this reply costs 5 chicken legs.";
+"unpin-confirm" = "Remove this reply from beneath the original post?";
+"pinned" = "Pinned reply";
+"original-floor" = "View original reply";
+"pin-failed" = "Could not update the pin. Refresh and try again.";
+"pin-progress" = "Pinning reply…";
+"unpin-progress" = "Unpinning reply…";
+"pin-success" = "Reply pinned";
+"unpin-success" = "Reply unpinned";

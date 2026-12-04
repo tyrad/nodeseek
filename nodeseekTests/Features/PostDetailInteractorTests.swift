@@ -31,6 +31,65 @@ struct PostDetailInteractorTests {
         #expect(loader.requestedAuthorIDs == [70925])
     }
 
+    @Test func openingOwnersSecondPageReadsPinnedIDsFromFirstPage() async throws {
+        let post = Self.makePost()
+        let html = """
+        <div class="post-title"><h1>标题</h1></div>
+        <script id="nodeseek-captured-config">
+        {"user":{"member_id":7},"postData":{"op":{"uid":7},"comments":[{"commentId":14280362,"pined":true}]}}
+        </script>
+        <ul class="comments"><li class="content-item" id="20" data-comment-id="14280362">
+        <a class="author-name">Reader</a><a class="floor-link">#20</a></li></ul>
+        """
+        let secondURL = NodeSeekSite.postURL(id: post.id, page: 2)
+        let client = URLCapturingHTMLClient(
+            response: .init(statusCode: 200, headers: [:], finalURL: post.url, html: html),
+            overrides: [secondURL: .init(statusCode: 200, headers: [:], finalURL: secondURL,
+                                        html: html.replacingOccurrences(of: "\"pined\":true", with: "\"pined\":false"))]
+        )
+        let service = NodeSeekService(htmlClient: client, currentAccountStore: nil)
+        let interactor = PostDetailInteractor(post: post, service: service, sessionStore: NodeSeekSessionStore())
+        let output = SpyPostDetailInteractorOutput()
+        interactor.presenter = output
+        interactor.loadPostDetail(page: 2)
+        for _ in 0..<100 where output.loadedResponse == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        let detail = try #require(output.loadedResponse?.detail)
+        #expect(detail.page == 2 && detail.comments.first?.isPinnedCopy == false)
+        #expect(detail.ownerPinnedCommentIDs == ["14280362"])
+        #expect(await client.requestedURLs().map(\.lastPathComponent) == ["post-\(post.id)-2", "post-\(post.id)-1"])
+    }
+
+    @Test(arguments: [true, false])
+    func replacingDetailLoadIgnoresTheEarlierRequest(reloadsAfterPin: Bool) async throws {
+        let post = Self.makePost()
+        let client = OverlappingDetailHTMLClient()
+        let service = NodeSeekService(htmlClient: client, currentAccountStore: nil)
+        let interactor = PostDetailInteractor(post: post, service: service, sessionStore: NodeSeekSessionStore())
+        let output = SpyPostDetailInteractorOutput()
+        interactor.presenter = output
+        interactor.loadPostDetail(page: 1)
+        for _ in 0..<200 where await !client.hasPendingFirstRequest {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        #expect(await client.hasPendingFirstRequest)
+
+        if reloadsAfterPin {
+            interactor.loadFirstPageAfterCommentPin()
+        } else {
+            interactor.loadPostDetail(page: 3)
+        }
+        for _ in 0..<200 where output.loadedResponse == nil {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        #expect(output.loadedResponse?.detail.title == "Latest response")
+        await client.releaseFirstRequest()
+        await waitForInteractorCallbacks()
+        #expect(output.errorMessage == nil)
+        #expect(output.loadedResponse?.detail.title == "Latest response")
+        #expect(output.loadedResponse?.detail.page == (reloadsAfterPin ? 1 : 3))
+        #expect(await client.requestCount == 2)
+    }
+
     @Test func ordinaryPostDoesNotQueryRank() async {
         let loader = StubPostAuthorRankLoader(rank: 0)
         let (interactor, presenter) = Self.makeWarningInteractor(category: "daily", loader: loader)
@@ -689,13 +748,16 @@ private actor URLCapturingHTMLClient: HTMLClient {
     private var urls: [URL] = []
     private let response: HTMLResponse
 
-    init(response: HTMLResponse) {
+    private let overrides: [URL: HTMLResponse]
+
+    init(response: HTMLResponse, overrides: [URL: HTMLResponse] = [:]) {
         self.response = response
+        self.overrides = overrides
     }
 
     func get(_ url: URL) async throws -> HTMLResponse {
         urls.append(url)
-        return response
+        return overrides[url] ?? response
     }
 
     func post(_ url: URL, formFields: [String: String]) async throws -> HTMLResponse {
@@ -705,6 +767,37 @@ private actor URLCapturingHTMLClient: HTMLClient {
 
     func requestedURLs() -> [URL] {
         urls
+    }
+}
+
+private actor OverlappingDetailHTMLClient: HTMLClient {
+    private var pendingFirstRequest: (URL, CheckedContinuation<HTMLResponse, Never>)?
+    private(set) var requestCount = 0
+    var hasPendingFirstRequest: Bool { pendingFirstRequest != nil }
+
+    func get(_ url: URL) async throws -> HTMLResponse {
+        requestCount += 1
+        if requestCount == 1 {
+            return await withCheckedContinuation { pendingFirstRequest = (url, $0) }
+        }
+        return response(url, title: "Latest response")
+    }
+
+    func post(_ url: URL, formFields: [String: String]) async throws -> HTMLResponse {
+        response(url, title: "Latest response")
+    }
+
+    func releaseFirstRequest() {
+        guard let (url, continuation) = pendingFirstRequest else { return }
+        pendingFirstRequest = nil
+        continuation.resume(returning: response(url, title: "Earlier response"))
+    }
+
+    private func response(_ url: URL, title: String) -> HTMLResponse {
+        .init(statusCode: 200, headers: [:], finalURL: url, html: """
+        <div class="post-title"><h1>\(title)</h1></div>
+        <article class="post-content">Body</article>
+        """)
     }
 }
 

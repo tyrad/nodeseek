@@ -53,6 +53,7 @@ nonisolated enum XPathRules {
     static let contentCreatedAt = ".//*[contains(@class, 'date-created')]//time"
     static let contentCategory = ".//*[contains(@class, 'content-category')]//a"
     static let contentFloor = ".//*[contains(@class, 'floor-link')]"
+    static let contentPinnedBadge = "./*[contains(@class, 'nsk-content-meta-info')]//*[contains(concat(' ', normalize-space(@class), ' '), ' pined-comment-badge ')]"
     static let contentHotBadge = ".//*[contains(concat(' ', normalize-space(@class), ' '), ' hot-badge ')]"
     static let contentArticle = ".//*[self::article or self::div][contains(concat(' ', normalize-space(@class), ' '), ' post-content ')]"
     static let contentSignature = "./*[contains(concat(' ', normalize-space(@class), ' '), ' signature ')][1]"

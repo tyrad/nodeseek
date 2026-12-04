@@ -203,7 +203,8 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     }
 
     private func replyKey(_ comment: Comment, page: Int, occurrences: inout [String: Int]) -> String {
-        let prefix = "\(page)-\(comment.isHot ? "hot" : "reply")-\(comment.id)"
+        let kind = comment.isHot ? "hot" : "reply"
+        let prefix = "\(page)-\(comment.isPinnedCopy ? "pin" : kind)-\(comment.id)"
         let occurrence = occurrences[prefix, default: 0]
         occurrences[prefix] = occurrence + 1
         return "\(prefix)-\(occurrence)"
@@ -339,7 +340,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             cell.configureThreadEntry(floor: nil, perform: nil)
         }
         cell.configureHeader(title: title, requiredLevel: requiredLevel, name: author, isPoster: isPoster, badges: badges, time: time,
-                             floor: floor, isHot: isHot, showsRiskWarning: showsRiskWarning)
+                             floor: floor, isHot: isHot, isPinnedCopy: comment?.isPinnedCopy == true, showsRiskWarning: showsRiskWarning)
         let sourceFloor = comment.flatMap(CommentReplyRelationParser.floorNumber(for:)) ?? 0
         cell.body.onLink = { [weak page] in page?.handleContentLinkTap($0, floor: sourceFloor) }
         cell.body.onSignatureLinks = { [weak page] in page?.handleSignatureLinkCandidatesTap($0) }
@@ -471,6 +472,16 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             guard let path = data.indexPath(for: key), let cell = view.cellForItem(at: path) as? DetailFloorListCell,
                   cell.request?.id == key else { continue }
             configureFloorActions(page: page, cell: cell, comment: comment)
+        }
+    }
+
+    func refreshReplyActions() {
+        guard let page else { return }
+        for path in view.indexPathsForVisibleItems {
+            guard rows.indices.contains(path.item), case .comment(let index) = rows[path.item],
+                  page.comments.indices.contains(index), let cell = view.cellForItem(at: path) as? DetailFloorListCell,
+                  cell.request?.id == keys[path.item] else { continue }
+            configureFloorActions(page: page, cell: cell, comment: page.comments[index])
         }
     }
 
@@ -684,6 +695,22 @@ private extension PostDetailCollectionList {
         // 菜单：复制、查看相关对话（有明确正整数楼层的评论）、投放鸡腿（非本人）、只看 TA（作者可展示时）、编辑。引用在底栏。
         if let comment {
             if let floor = CommentReplyRelationParser.floorNumber(for: comment), floor > 0 {
+                if comment.isPinnedCopy {
+                    add("original-floor", UIImage(systemName: "arrow.turn.down.right")) {
+                        $0.revealOriginalFloor(floor)
+                    }
+                }
+                if let ids = page.ownerPinnedCommentIDs, comment.pinTargetID != nil {
+                    let pinned = ids.contains(comment.id)
+                    add(pinned ? "unpin" : "pin", UIImage(systemName: pinned ? "pin.slash" : "pin")) { page in
+                        page.actionConfirmationPresenter(page, pinned ? .unpinComment : .pinComment) { [weak page] in
+                            Task { @MainActor in
+                                guard let page, await page.presenter.confirmCommentPin(comment, pinned: !pinned) else { return }
+                                page.reloadAfterCommentPin()
+                            }
+                        }
+                    }
+                }
                 add("thread-replies", UIImage(systemName: "arrow.turn.down.right")) {
                     $0.presenter.didTapThreadedReplies(for: comment)
                 }

@@ -36,7 +36,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     /// 作者标签放不下时折到下一行。
     private let overflowRows = UIStackView()
     private var badgeLabels: [AuthorBadgeLabel] = []
-    private let hotBadge = UIImageView()
+    private let floorBadge = UIImageView()
     private let riskWarning = DetailRiskWarningView()
     private var topInset: NSLayoutConstraint!
     private var headerHeight: NSLayoutConstraint!
@@ -146,18 +146,14 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         posterBadge.adjustsFontForContentSizeCategory = true
         badgeRow.spacing = 5
         badgeRow.alignment = .center
-        hotBadge.accessibilityIdentifier = "detail-hot-badge"
-        hotBadge.isAccessibilityElement = true
-        hotBadge.accessibilityLabel = DetailListStrings.text("hot-comment")
-        hotBadge.contentMode = .scaleAspectFit
-        hotBadge.image = UIImage(systemName: "flame.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
-        hotBadge.tintColor = .systemOrange
+        floorBadge.isAccessibilityElement = true
+        floorBadge.contentMode = .scaleAspectFit
         threadButton.setImage(UIImage(systemName: "arrow.turn.down.right"), for: .normal)
         threadButton.tintColor = .tertiaryLabel
         threadButton.isHidden = true
         threadButton.accessibilityLabel = DetailListStrings.text("thread-replies")
         threadButton.addTarget(self, action: #selector(threadButtonTapped), for: .touchUpInside)
-        for view in [posterBadge, badgeRow, hotBadge, threadButton] as [UIView] {
+        for view in [posterBadge, badgeRow, floorBadge, threadButton] as [UIView] {
             view.setContentHuggingPriority(.required, for: .horizontal)
             view.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
@@ -167,8 +163,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         identity.addArrangedSubview(posterBadge)
         identity.addArrangedSubview(badgeRow)
         identity.addArrangedSubview(UIView())
-        identity.addArrangedSubview(hotBadge)
-        identity.setCustomSpacing(6, after: hotBadge)
+        identity.addArrangedSubview(floorBadge)
+        identity.setCustomSpacing(6, after: floorBadge)
         identity.addArrangedSubview(threadButton)
         identity.setCustomSpacing(2, after: threadButton)
         identity.addArrangedSubview(floorNumber)
@@ -229,7 +225,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     }
 
     func configureHeader(title: String?, requiredLevel: Int?, name: String, isPoster: Bool = false, badges: [String], time: String?,
-                         floor: String?, isHot: Bool = false, showsRiskWarning: Bool = false) {
+                         floor: String?, isHot: Bool = false, isPinnedCopy: Bool = false, showsRiskWarning: Bool = false) {
         let isReply = title == nil
         let hasAuthor = AuthorDisplayPolicy.isDisplayable(name)
         let metrics = UIFontMetrics(forTextStyle: .subheadline)
@@ -265,7 +261,12 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         timestamp.font = small
         timestamp.text = time
         timestamp.isHidden = time?.isEmpty != false || (!isReply && badges.isEmpty)
-        hotBadge.isHidden = !isHot || floorNumber.isHidden
+        floorBadge.isHidden = !(isHot || isPinnedCopy) || floorNumber.isHidden
+        floorBadge.image = UIImage(systemName: isPinnedCopy ? "pin.fill" : "flame.fill",
+                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
+        floorBadge.tintColor = isPinnedCopy ? .systemRed : .systemOrange
+        floorBadge.accessibilityIdentifier = isPinnedCopy ? "detail-pinned-badge" : "detail-hot-badge"
+        floorBadge.accessibilityLabel = DetailListStrings.text(isPinnedCopy ? "pinned" : "hot-comment")
         header.directionalLayoutMargins = .init(top: 0, leading: hasAuthor ? PostDetailContentLayout.avatarSize + PostDetailContentLayout.avatarSpacing : 0, bottom: 0, trailing: 0)
         wrapBadges(Array(badgeLabels.prefix(badges.count)))
         headerHeight.constant = !isReply && hasAuthor ? PostDetailContentLayout.avatarSize : 0
@@ -335,7 +336,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         let width = contentWidth - header.directionalLayoutMargins.leading
         let spacing = identity.spacing
         func size(_ view: UIView) -> CGFloat { view.isHidden ? 0 : ceil(view.intrinsicContentSize.width) + spacing }
-        var used = size(metadata) + size(posterBadge) + size(hotBadge) + size(threadButton) + size(floorNumber)
+        var used = size(metadata) + size(posterBadge) + size(floorBadge) + size(threadButton) + size(floorNumber)
         var lineHasContent = !metadata.isHidden || !posterBadge.isHidden
         var lines: [[AuthorBadgeLabel]] = [[]]
         for label in labels {

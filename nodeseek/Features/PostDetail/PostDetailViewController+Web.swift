@@ -144,6 +144,13 @@ extension PostDetailViewController {
             return false
         }
 
+        if comment.isPinnedCopy,
+           let route = NodeSeekPostRouteResolver.route(for: url, baseURL: baseURL),
+           let floor = Int(anchorID), route.page == CommentComposerContentBuilder.commentPage(forFloor: floor),
+           loadedCommentPageRanges[route.page] == nil {
+            return false
+        }
+
         if isLoadedCommentVisible(anchorID: anchorID, indexPath: indexPath) {
             scrollToCurrentPageAnchor(anchorID)
             return true
@@ -173,6 +180,18 @@ extension PostDetailViewController {
         return route.anchorID
     }
 
+    func revealOriginalFloor(_ floor: Int) {
+        let anchor = String(floor)
+        let page = CommentComposerContentBuilder.commentPage(forFloor: floor)
+        if loadedCommentPageRanges[page] != nil,
+           let (comment, _) = loadedCommentLocation(matching: anchor), !comment.isPinnedCopy, !comment.isHot {
+            collectionList.coverUntilSettled(timeout: initialContentRevealTimeout)
+            scrollToCurrentPageAnchor(anchor)
+        } else {
+            jumpToCommentPage(page, anchorID: anchor)
+        }
+    }
+
     private func loadedCommentLocation(matching anchorID: String) -> (Comment, IndexPath)? {
         let target = normalizedAnchorText(anchorID)
         guard !target.isEmpty else { return nil }
@@ -183,7 +202,7 @@ extension PostDetailViewController {
             guard normalizedAnchorText(comment.anchorID) == target || normalizedAnchorText(comment.floorText) == target else { continue }
             let location = (comment, IndexPath(row: row, section: 0))
             // 首页置顶副本也可能没有热评标记。续页后的同楼普通回复才处在连续的阅读位置。
-            if !comment.isHot {
+            if !comment.isHot && !comment.isPinnedCopy {
                 match = location
             } else if match == nil {
                 match = location

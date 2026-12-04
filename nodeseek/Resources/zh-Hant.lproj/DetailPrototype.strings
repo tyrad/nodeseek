@@ -82,3 +82,15 @@
 "details-expanded" = "已展開";
 "details-collapsed" = "已折疊";
 "debug-five-floor-image" = "5 樓圖片點按";
+
+"pin" = "置頂回覆";
+"unpin" = "取消置頂";
+"pin-confirm" = "置頂這則回覆將消耗 5 個雞腿。";
+"unpin-confirm" = "取消後，這則回覆將從主樓下方移除。";
+"pinned" = "置頂回覆";
+"original-floor" = "查看原樓層";
+"pin-failed" = "置頂狀態更新失敗，請重新整理後再試。";
+"pin-progress" = "正在置頂…";
+"unpin-progress" = "正在取消置頂…";
+"pin-success" = "已置頂回覆";
+"unpin-success" = "已取消置頂";

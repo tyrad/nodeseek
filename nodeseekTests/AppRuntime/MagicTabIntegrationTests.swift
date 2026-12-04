@@ -350,6 +350,7 @@ private final class TerminalTestPresenter: PostDetailPresenterProtocol {
     func didTapCommentLike(_ comment: Comment) {}
     func didTapCommentChickenLeg(_ comment: Comment) {}
     func didTapCommentOppose(_ comment: Comment) {}
+    func confirmCommentPin(_ comment: nodeseek.Comment, pinned: Bool) async -> Bool { false }
     func didTapEditPost() {}
     func didTapEditComment(_ comment: Comment) {}
 }

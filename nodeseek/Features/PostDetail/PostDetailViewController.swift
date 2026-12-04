@@ -27,9 +27,13 @@ enum PostDetailActionConfirmationContext: Equatable {
     case commentChickenLeg
     case postOppose
     case commentOppose
+    case pinComment
+    case unpinComment
 
     var title: String {
         switch self {
+        case .pinComment: return DetailListStrings.text("pin")
+        case .unpinComment: return DetailListStrings.text("unpin")
         case .postLike:
             return "点赞帖子？"
         case .commentLike:
@@ -47,6 +51,8 @@ enum PostDetailActionConfirmationContext: Equatable {
 
     var message: String {
         switch self {
+        case .pinComment: return DetailListStrings.text("pin-confirm")
+        case .unpinComment: return DetailListStrings.text("unpin-confirm")
         case .postLike, .commentLike:
             return "操作成功后会标记为已点赞。"
         case .postChickenLeg, .commentChickenLeg:
@@ -58,6 +64,8 @@ enum PostDetailActionConfirmationContext: Equatable {
 
     var confirmTitle: String {
         switch self {
+        case .pinComment: return DetailListStrings.text("pin")
+        case .unpinComment: return DetailListStrings.text("unpin")
         case .postLike, .commentLike:
             return "确认点赞"
         case .postChickenLeg, .commentChickenLeg:
@@ -213,6 +221,7 @@ class PostDetailViewController: UIViewController {
     var currentHeaderContent: PostDetailHeaderContent?
     var authorRiskWarningPostID: String?
     var pagination: PostDetailPagination?
+    var ownerPinnedCommentIDs: Set<String>?
     var comments: [Comment] = []
     var loadedCommentPageRanges: [Int: Range<Int>] = [:]
     var detailImageSizeCache: [URL: CGSize] = [:]
@@ -245,7 +254,7 @@ class PostDetailViewController: UIViewController {
             message: context.message,
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: DetailListStrings.text("cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: context.confirmTitle, style: .default) { _ in
             Task { @MainActor in
                 onConfirm()

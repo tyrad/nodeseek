@@ -381,9 +381,13 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
 
         let ownCommentIDs = ownCommentIDs(in: document)
         let commentSources = commentSources(in: document)
+        var configuredPins = reactionConfiguration?.pinnedIDs ?? []
         let comments = document.xpath(XPathRules.postDetailComments).compactMap { item -> Comment? in
-            parseComment(
+            // 首页同一 ID 可出现两次，置顶副本排在普通楼层之前。
+            let configuredPin = configuredPins.remove(item["data-comment-id"] ?? "") != nil
+            return parseComment(
                 item,
+                isPinnedCopy: page == 1 && (configuredPin || item.at_xpath(XPathRules.contentPinnedBadge) != nil),
                 reactionConfiguration: reactionConfiguration,
                 ownCommentIDs: ownCommentIDs,
                 commentSources: commentSources,
@@ -733,6 +737,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
 
     private func parseComment(
         _ item: Kanna.XMLElement,
+        isPinnedCopy: Bool,
         reactionConfiguration: PostReactionConfiguration?,
         ownCommentIDs: Set<String> = [],
         commentSources: [String: CommentSource] = [:],
@@ -767,6 +772,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
 
         return Comment(
             id: id,
+            hasServerID: item["data-comment-id"]?.trimmedNonEmpty != nil,
             anchorID: item["id"]?.trimmedNonEmpty,
             authorName: authorName,
             isPoster: item.at_xpath(XPathRules.contentPosterBadge) != nil,
@@ -782,6 +788,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
             ),
             contentHTML: restrictedNotice ?? visibleArticleHTML(in: item) ?? "",
             signatureHTML: contentSignatureHTML(in: item),
+            isPinnedCopy: isPinnedCopy,
             isHot: item.at_xpath(XPathRules.contentHotBadge) != nil,
             likeCount: likeCount,
             isLikeClicked: parseReactionClicked(in: item, kind: .like),
@@ -928,6 +935,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
     }
 
     private struct PostReactionConfiguration {
+        let pinnedIDs: Set<String>
         let collectionCount: Int?
         let collected: Bool?
         let commentsByID: [String: CommentReactionConfiguration]
@@ -989,8 +997,12 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
             return nil
         }
 
-        let comments = (postData["comments"] as? [[String: Any]] ?? [])
-            .map(parseCommentReactionConfiguration(from:))
+        let rawComments = postData["comments"] as? [[String: Any]] ?? []
+        let pinnedIDs = Set(rawComments.compactMap { comment -> String? in
+            guard boolValue(in: comment, keys: ["pined"]) == true else { return nil }
+            return intValue(in: comment, keys: ["commentId"]).map(String.init)
+        })
+        let comments = rawComments.map(parseCommentReactionConfiguration(from:))
         var commentsByID: [String: CommentReactionConfiguration] = [:]
         var commentsByFloor: [Int: CommentReactionConfiguration] = [:]
 
@@ -1012,6 +1024,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         }
 
         return PostReactionConfiguration(
+            pinnedIDs: pinnedIDs,
             collectionCount: collectionCount,
             collected: collected,
             commentsByID: commentsByID,

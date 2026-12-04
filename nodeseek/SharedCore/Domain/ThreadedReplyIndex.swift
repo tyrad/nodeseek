@@ -163,7 +163,7 @@ nonisolated struct ThreadedReplyIndex: Equatable, Sendable {
         for comment in detail.comments {
             guard let floor = CommentReplyRelationParser.floorNumber(for: comment) else { continue }
             let expectedPage = CommentComposerContentBuilder.commentPage(forFloor: floor)
-            let isPrimary = !comment.isHot && expectedPage == page
+            let isPrimary = !comment.isPinnedCopy && !comment.isHot && expectedPage == page
             let targets = targetExtractor(comment.markdown, postID, floor, baseURL)
             entries.append(
                 ParsedFloorEntry(

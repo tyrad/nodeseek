@@ -82,3 +82,15 @@
 "details-expanded" = "已展开";
 "details-collapsed" = "已折叠";
 "debug-five-floor-image" = "5 楼图片点击";
+
+"pin" = "置顶回复";
+"unpin" = "取消置顶";
+"pin-confirm" = "置顶这条回复将消耗 5 个鸡腿。";
+"unpin-confirm" = "取消后，这条回复将从主楼下方移除。";
+"pinned" = "置顶回复";
+"original-floor" = "查看原楼层";
+"pin-failed" = "置顶状态更新失败，请刷新后重试。";
+"pin-progress" = "正在置顶…";
+"unpin-progress" = "正在取消置顶…";
+"pin-success" = "已置顶回复";
+"unpin-success" = "已取消置顶";

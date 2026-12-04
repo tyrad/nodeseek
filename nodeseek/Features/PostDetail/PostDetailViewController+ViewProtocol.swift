@@ -55,6 +55,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
 
     func hideLoading() {
         // 跳页请求结束却没渲染（失败或取消）时清掉待跳标记，否则续页一直被拦住。
+        if pendingPageJumpScroll { pendingInitialAnchorID = nil }
         pendingPageJumpScroll = false
         loadingIndicator.stopAnimating()
         if isPageJumpToastVisible { dismissToast() }
@@ -146,6 +147,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
     }
 
     func render(detail: PostDetail) {
+        ownerPinnedCommentIDs = detail.ownerPinnedCommentIDs
         title = nil
         loginButton.isHidden = true
         showsReplyEntry = detail.isRestricted == false
@@ -158,7 +160,9 @@ extension PostDetailViewController: PostDetailViewProtocol {
             collectionList.headerSource = .init(post: detail)
             configureHeader(.init(detail: detail, fallback: previousHeader))
         }
-        if displayMode == .skeleton { collectionList.coverUntilSettled(timeout: initialContentRevealTimeout) }
+        if displayMode == .skeleton || (pendingPageJumpScroll && pendingInitialAnchorID != nil) {
+            collectionList.coverUntilSettled(timeout: initialContentRevealTimeout)
+        }
         displayMode = .content
         hasRenderedDetailContent = true
         currentPage = max(1, detail.page)
@@ -187,6 +191,8 @@ extension PostDetailViewController: PostDetailViewProtocol {
             return
         }
         let previouslyShowedPagination = showsInlineReplyPagination
+        let pinMenuChanged = ownerPinnedCommentIDs != detail.ownerPinnedCommentIDs
+        ownerPinnedCommentIDs = detail.ownerPinnedCommentIDs
         let oldCommentCount = comments.count
         let oldAuthorFilterBannerText = authorFilterBannerText
         currentPage = max(currentPage, detail.page)
@@ -199,12 +205,15 @@ extension PostDetailViewController: PostDetailViewProtocol {
             collectionList.appendComments(in: oldCommentCount..<comments.count, pageNumber: detail.page,
                                           bannerChanged: oldAuthorFilterBannerText != authorFilterBannerText)
         }
+        if pinMenuChanged { collectionList.refreshReplyActions() }
         updateLoadMoreCommentsFooter()
         updateReplyButtonVisibility()
         if let authorFilter { scheduleAuthorFilterAutoLoadIfNeeded(newMatchCount: detail.comments.filter(authorFilter.matches).count) }
     }
 
     func refreshCurrentCommentPage(detail: PostDetail) {
+        let pinMenuChanged = ownerPinnedCommentIDs != detail.ownerPinnedCommentIDs
+        ownerPinnedCommentIDs = detail.ownerPinnedCommentIDs
         guard hasRenderedDetailContent, !detail.isRestricted,
               let oldRange = loadedCommentPageRanges[detail.page],
               oldRange.lowerBound >= 0,
@@ -223,6 +232,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
         for comment in detail.comments where previous[comment.id].map({ $0 != comment }) == true {
             collectionList.refresh(commentID: comment.id)
         }
+        if pinMenuChanged { collectionList.refreshReplyActions() }
         updateLoadMoreCommentsFooter()
     }
 
@@ -287,6 +297,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
     }
 
     func renderLoginRequired(message: String) {
+        ownerPinnedCommentIDs = nil
         title = nil
         loginButton.isHidden = false
         showsReplyEntry = false

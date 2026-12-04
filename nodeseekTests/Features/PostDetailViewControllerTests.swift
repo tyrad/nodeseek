@@ -4158,6 +4158,7 @@ final class SpyPostDetailPresenter: PostDetailPresenterProtocol {
         opposedCommentIDs.append(comment.id)
     }
 
+    func confirmCommentPin(_ comment: nodeseek.Comment, pinned: Bool) async -> Bool { false }
     func didTapEditPost() {}
     func didTapEditComment(_ comment: nodeseek.Comment) {}
 }

@@ -182,8 +182,8 @@ final class ThreadedReplyCoordinator {
         index.markLastPageStaleForGrowth()
     }
 
-    /// 登录、退出、切换账号或受限状态变化时作废索引与面板扫描，保留主列表等待方不受打断。
-    func invalidateSession(cancellingScanTask: Bool = true) {
+    /// 作废索引与面板扫描。置顶变更后也废弃写入前发出的主列表请求。
+    func invalidateSession(cancellingScanTask: Bool = true, keepsMainDetailLoads: Bool = true) {
         sessionToken = UUID()
         if cancellingScanTask {
             scanTask?.cancel()
@@ -191,12 +191,12 @@ final class ThreadedReplyCoordinator {
         }
 
         for (page, load) in Array(inFlightLoads) {
-            var scanWaiters: [CheckedContinuation<NodeSeekResult<PostDetail>, Error>] = []
-            for (waiterID, waiter) in load.waiters where waiter.kind == .scan {
+            var cancelledWaiters: [CheckedContinuation<NodeSeekResult<PostDetail>, Error>] = []
+            for (waiterID, waiter) in load.waiters where !keepsMainDetailLoads || waiter.kind == .scan {
                 load.waiters.removeValue(forKey: waiterID)
-                scanWaiters.append(waiter.continuation)
+                cancelledWaiters.append(waiter.continuation)
             }
-            for continuation in scanWaiters {
+            for continuation in cancelledWaiters {
                 continuation.resume(throwing: CancellationError())
             }
             if load.waiters.isEmpty {
