@@ -11,7 +11,13 @@
 "%@ is offline." = "%@ 已离线。";
 "Online: %lld." = "%lld 台在线。";
 "Some statuses are unavailable." = "部分状态暂不可用。";
-"Cached data as of %@." = "部分或全部节点仅有缓存，缓存时间为 %@。";
+"The %@ probe panel is temporarily unavailable." = "%@ 探针面板暂时不可用。";
+"The %@ probe panel denied access." = "%@ 探针面板拒绝访问。";
+"The %@ probe panel requires human verification." = "%@ 探针面板要求完成人机验证。";
+"The %@ probe panel returned unreadable data." = "%@ 探针面板返回的数据无法读取。";
+"Could not read node status from the %@ probe panel." = "未能从 %@ 探针面板读取节点状态。";
+"Last successful update: %@." = "上次成功更新于 %@。";
+"No saved status is available." = "暂无节点状态可供参考。";
 "Draft text" = "草稿正文";
 "What would you like to write?" = "想记什么？";
 "Replace your existing post draft?" = "要替换已有的帖子草稿吗？";

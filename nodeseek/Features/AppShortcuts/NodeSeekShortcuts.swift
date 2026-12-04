@@ -45,12 +45,16 @@ struct ProbeStatusIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let store = ProbeInstanceStore.shared
-        guard !store.instances.isEmpty else { return .result(dialog: "Add a probe in NS Connect first.") }
         let data = await ProbeWidgetLoader.load(store: store, service: ProbeService.shared)
-        let entries = data.entries
-        guard !entries.isEmpty else { return .result(dialog: "No node status is available.") }
+        return .result(dialog: "\(Self.statusSummary(data, store: store))")
+    }
 
-        let fresh = entries.filter { !$0.isStale }
+    @MainActor
+    static func statusSummary(_ data: ProbeWidgetData, store: ProbeInstanceStore) -> String {
+        if data.state == .noProbe {
+            return String(localized: "Add a probe in NS Connect first.")
+        }
+        let fresh = data.entries.filter { !$0.isStale }
         var sentences = fresh.filter { $0.server.availability == .offline }.map { entry in
             if let date = entry.server.status?.sampledAt {
                 return String(localized: "\(entry.displayName) is offline. Last report: \(date.formatted()).")
@@ -60,18 +64,39 @@ struct ProbeStatusIntent: AppIntent {
             }
             return String(localized: "\(entry.displayName) is offline.")
         }
-        if sentences.isEmpty, !fresh.isEmpty {
+        if sentences.isEmpty {
             let online = fresh.filter { $0.server.availability == .online }.count
-            sentences.append(String(localized: "Online: \(online)."))
+            if online > 0 {
+                sentences.append(String(localized: "Online: \(online)."))
+            }
         }
-        if fresh.contains(where: { $0.server.availability == .unknown }) ||
-            store.instances.contains(where: { store.snapshot(for: $0.id) == nil }) {
+        if fresh.contains(where: { $0.server.availability == .unknown }) {
             sentences.append(String(localized: "Some statuses are unavailable."))
         }
-        if fresh.count != entries.count, let date = data.updatedAt {
-            sentences.append(String(localized: "Cached data as of \(date.formatted())."))
+        for failure in data.panelFailures {
+            sentences.append(panelFailureSummary(failure))
+            if let date = failure.lastUpdatedAt {
+                sentences.append(String(localized: "Last successful update: \(date.formatted())."))
+            } else {
+                sentences.append(String(localized: "No saved status is available."))
+            }
         }
-        return .result(dialog: "\(sentences.joined(separator: " "))")
+        return sentences.isEmpty ? String(localized: "No node status is available.") : sentences.joined(separator: " ")
+    }
+
+    private static func panelFailureSummary(_ failure: ProbeWidgetData.PanelFailure) -> String {
+        switch failure.reason {
+        case .unreachable:
+            return String(localized: "The \(failure.name) probe panel is temporarily unavailable.")
+        case .unauthorized, .privateSite:
+            return String(localized: "The \(failure.name) probe panel denied access.")
+        case .humanVerification:
+            return String(localized: "The \(failure.name) probe panel requires human verification.")
+        case .decoding:
+            return String(localized: "The \(failure.name) probe panel returned unreadable data.")
+        case .unsupported, .nodeNotFound, nil:
+            return String(localized: "Could not read node status from the \(failure.name) probe panel.")
+        }
     }
 }
 

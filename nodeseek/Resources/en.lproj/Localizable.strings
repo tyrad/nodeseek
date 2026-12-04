@@ -11,7 +11,13 @@
 "%@ is offline." = "%@ is offline.";
 "Online: %lld." = "Online: %lld.";
 "Some statuses are unavailable." = "Some statuses are unavailable.";
-"Cached data as of %@." = "Cached data as of %@.";
+"The %@ probe panel is temporarily unavailable." = "The %@ probe panel is temporarily unavailable.";
+"The %@ probe panel denied access." = "The %@ probe panel denied access.";
+"The %@ probe panel requires human verification." = "The %@ probe panel requires human verification.";
+"The %@ probe panel returned unreadable data." = "The %@ probe panel returned unreadable data.";
+"Could not read node status from the %@ probe panel." = "Could not read node status from the %@ probe panel.";
+"Last successful update: %@." = "Last successful update: %@.";
+"No saved status is available." = "No saved status is available.";
 "Draft text" = "Draft text";
 "What would you like to write?" = "What would you like to write?";
 "Replace your existing post draft?" = "Replace your existing post draft?";
