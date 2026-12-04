@@ -715,7 +715,8 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
         arguments: [String: Any],
         timeoutInterval: TimeInterval,
         actionName: String,
-        reusesLoadedPage: Bool = true
+        reusesLoadedPage: Bool = true,
+        decodeResult: (Any?) -> [String: Any]? = { $0 as? [String: Any] }
     ) async throws -> [String: Any] {
         // 要读页面数据（比如编辑前读原文）时必须重新加载，复用的页面里是旧数据。
         AppLog.info(.webView, "自动化准备页面 action=\(actionName), path=\(pageURL.path)")
@@ -754,12 +755,15 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
                 "ok": false,
                 "statusCode": NSNull(),
                 "reason": "javascript_exception",
+                "errorDomain": nsError.domain,
+                "errorCode": nsError.code,
+                "errorDetail": nsError.userInfo["WKJavaScriptExceptionMessage"] as? String ?? nsError.localizedDescription,
                 "message": "操作结果未确认，请刷新查看。",
                 "response": [:]
             ]
         }
         await cookieSession.captureWebViewSession()
-        return result as? [String: Any] ?? [
+        return decodeResult(result) ?? [
             "ok": false,
             "reason": "invalid_script_result"
         ]

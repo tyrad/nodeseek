@@ -7,6 +7,7 @@
 
 import Foundation
 import Testing
+import WebKit
 @testable import nodeseek
 
 @MainActor
@@ -16,20 +17,75 @@ struct NodeSeekNotificationClientTests {
         // 服务端 200 + success:false 时，把原因带进提示
         #expect(NotificationMarkViewedFailureMessage.make(
             statusCode: 200, reason: "server_error", serverMessage: "Failed to mark as viewed"
-        ) == "标记已读失败：Failed to mark as viewed")
+        ).hasSuffix("HTTP 200 · server_error · Failed to mark as viewed"))
         #expect(NotificationMarkViewedFailureMessage.make(
             statusCode: 200, reason: "server_error", serverMessage: "  "
-        ) == "标记已读失败，请稍后重试")
+        ).hasSuffix("HTTP 200 · server_error"))
     }
 
     @Test func markViewedFailureTreatsUserNotFoundAsExpiredLogin() {
         // 未登录时服务端返回 500 + USER NOT FOUND
         #expect(NotificationMarkViewedFailureMessage.make(
             statusCode: 500, reason: "server_error", serverMessage: "USER NOT FOUND"
-        ) == "登录状态已失效，请重新登录。")
+        ) == NSLocalizedString("登录状态已失效，请重新登录。", comment: "") + "\nHTTP 500 · server_error · USER NOT FOUND")
         #expect(NotificationMarkViewedFailureMessage.make(
             statusCode: 503, reason: "server_error", serverMessage: nil
-        ) == "操作结果未确认，请刷新查看。")
+        ).hasSuffix("HTTP 503 · server_error"))
+    }
+
+    @Test func markViewedBridgeReturnsCompactJSONAndSubmitsOnce() async throws {
+        let web = WKWebView()
+        let script = """
+        let requests = 0;
+        window.fetch = async () => {
+            window.markViewedRequestCount = ++requests;
+            return new Response(fixture, {status: httpStatus});
+        };
+        """ + "\n" + NotificationMarkViewedAutomationScript.source
+        let cases = [
+            (200, #"{"success":true,"unused":""# + String(repeating: "A", count: 8192) + #""}"#, true, "submitted"),
+            (200, #"{"success":false,"message":"denied"}"#, false, "server_error"),
+            (200, "<html>verification</html>", false, "invalid_response"),
+            (503, #"{"error":"unavailable"}"#, false, "server_error")
+        ]
+        for (status, body, ok, reason) in cases {
+            let result = try await web.callAsyncJavaScript(script, arguments: [
+                "fixture": body, "httpStatus": status, "timeoutMs": 1000, "bodyJSON": "", "apiPath": "/fixture"
+            ], in: nil, contentWorld: .page)
+            let text = try #require(result as? String)
+            #expect(text.utf8.count < 512)
+            let object = try #require(NotificationMarkViewedAutomationScript.decodeResult(text))
+            let response = NodeSeekNotificationMarkViewedAutomationResponse(object: object)
+            #expect(response.ok == ok)
+            #expect(response.reason == reason)
+            #expect(response.statusCode == status)
+            #expect(response.bodyLength == body.utf16.count)
+            if status == 503 { #expect(response.message == "unavailable") }
+            let requests = try await web.evaluateJavaScript("window.markViewedRequestCount") as? Int
+            #expect(requests == 1)
+        }
+        #expect(NotificationMarkViewedAutomationScript.decodeResult("invalid JSON") == nil)
+    }
+
+    @Test func unsupportedScriptResultIdentifiesTheBridgeInTheToast() {
+        let response = NodeSeekNotificationMarkViewedAutomationResponse(object: [
+            "reason": "javascript_exception", "errorDomain": WKError.errorDomain,
+            "errorCode": WKError.Code.javaScriptResultTypeIsUnsupported.rawValue,
+            "errorDetail": "JavaScript execution returned a result of an unsupported type"
+        ])
+        let message = NotificationMarkViewedFailureMessage.make(statusCode: response.statusCode, reason: response.reason, serverMessage: response.message)
+        #expect(message.contains("unsupported_script_result · WKErrorDomain 5"))
+        #expect(message.contains("unsupported type"))
+    }
+
+    @Test func scriptExceptionIncludesWebKitCodeAndOriginalReason() {
+        let response = NodeSeekNotificationMarkViewedAutomationResponse(object: [
+            "reason": "javascript_exception", "message": "操作结果未确认，请刷新查看。",
+            "errorDomain": "WKErrorDomain", "errorCode": 4, "errorDetail": "ReferenceError: fetch failed token=private"
+        ])
+        let text = NotificationMarkViewedFailureMessage.make(statusCode: response.statusCode, reason: response.reason, serverMessage: response.message)
+        #expect(text.contains("javascript_exception · WKErrorDomain 4 · ReferenceError: fetch failed"))
+        #expect(!text.contains("token=private"))
     }
 
     @Test func errorLogSummaryExtractsOnlySafeErrorFields() {
@@ -175,8 +231,17 @@ struct NodeSeekNotificationClientTests {
 
     @Test func translatesPageTimeoutToRetryMessage() async throws {
         let client = makeClient(responseBody: "invalid", markViewedSubmitter: TimeoutNotificationSubmitter())
-        await #expect(throws: NodeSeekNotificationClientError.unsuccessfulResponse("请求超时，请重试")) {
+        do {
             try await client.markAllViewed(tab: .atMe)
+            Issue.record("预期收到页面超时错误")
+        } catch {
+            let text = NotificationReadTrace.$id.withValue("12345678-1234") {
+                NotificationMarkViewedFailureMessage.toast(for: error)
+            }
+            #expect(text.hasPrefix(NSLocalizedString("标记已读失败，请稍后重试", comment: "")))
+            #expect(text.contains("page_load"))
+            #expect(text.contains(HiddenWebViewHTMLClientError.timeout.localizedDescription))
+            #expect(text.hasSuffix("[#12345678]"))
         }
     }
 

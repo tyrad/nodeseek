@@ -256,19 +256,41 @@ final class NotificationViewController: UIViewController {
         do {
             let loadedUnreadCount = try await client.loadUnreadCount()
             guard token == unreadCountToken else { return }
-            AppLog.info(.service, "\(NotificationReadTrace.label) 应用未读数 selected=\(selectedTab.title), local={\(unreadCount.debugSummary)}, server={\(loadedUnreadCount.debugSummary)}")
-            unreadCount = loadedUnreadCount
-            updateSegmentTitles()
-            updateMarkAllButton()
-            if publishUpdate {
-                NodeSeekNotificationUnreadCountEvent.post(loadedUnreadCount)
-            }
+            applyServerUnreadCount(loadedUnreadCount, publishUpdate: publishUpdate)
         } catch {
             guard token == unreadCountToken else { return }
             if postReadStateChangeOnFailure {
                 postNotificationReadStateChange()
             }
             AppLog.warning(.service, "\(NotificationReadTrace.label) 未读数刷新失败: \(error.localizedDescription)")
+        }
+    }
+
+    private func applyServerUnreadCount(_ loadedUnreadCount: NodeSeekNotificationUnreadCount, publishUpdate: Bool = true) {
+        AppLog.info(.service, "\(NotificationReadTrace.label) 应用未读数 selected=\(selectedTab.title), local={\(unreadCount.debugSummary)}, server={\(loadedUnreadCount.debugSummary)}")
+        unreadCount = loadedUnreadCount
+        updateSegmentTitles()
+        updateMarkAllButton()
+        if publishUpdate {
+            NodeSeekNotificationUnreadCountEvent.post(loadedUnreadCount)
+        }
+    }
+
+    /// 提交报错不代表服务端没处理（例如 WebKit 拿不到脚本返回值），先查一次未读数再决定是否提示。
+    /// 返回服务端已无未读的分类；查询失败时返回空集，按失败提示原错误。
+    private func tabsClearedOnServer(after failedTabs: [NodeSeekNotificationTab]) async -> (cleared: Set<NodeSeekNotificationTab>, count: NodeSeekNotificationUnreadCount?) {
+        guard !failedTabs.isEmpty else { return ([], nil) }
+        unreadCountToken += 1
+        let token = unreadCountToken
+        do {
+            let serverCount = try await client.loadUnreadCount()
+            let cleared = Set(failedTabs.filter { serverCount.count(for: $0) == 0 })
+            AppLog.info(.service, "\(NotificationReadTrace.label) 失败后核对未读数 failed=\(failedTabs.map(\.title)), cleared=\(cleared.map(\.title)), server={\(serverCount.debugSummary)}")
+            // 期间有更新的未读数请求时，只用来判断是否清零，不覆盖界面计数。
+            return (cleared, token == unreadCountToken ? serverCount : nil)
+        } catch {
+            AppLog.warning(.service, "\(NotificationReadTrace.label) 失败后核对未读数失败: \(error.localizedDescription)")
+            return ([], nil)
         }
     }
 
@@ -481,7 +503,7 @@ final class NotificationViewController: UIViewController {
                 updateMarkAllButton()
             }
             let tabs = await tabsToMarkAllRead()
-            var failures: [String] = []
+            var failedTabs: [(tab: NodeSeekNotificationTab, error: Error)] = []
             // 官网按分类提交；即使一类失败，仍继续处理剩余分类。
             for tab in tabs {
                 do {
@@ -489,19 +511,24 @@ final class NotificationViewController: UIViewController {
                     markAllLocally(tab: tab)
                 } catch {
                     // 单个请求被取消只算这一类失败，其余分类照常提交，最后仍刷新计数。
-                    let reason = UserFacingError.message(for: error, fallback: NSLocalizedString("notification.markAll.retry", comment: ""))
-                    let category = NSLocalizedString(tab.title, comment: "通知分类")
-                    failures.append(String.localizedStringWithFormat(
-                        NSLocalizedString("notification.markAll.failure", comment: ""), category, reason
-                    ))
+                    failedTabs.append((tab, error))
                     AppLog.warning(.service, "\(NotificationReadTrace.label) 分类已读失败 tab=\(tab.title)")
                 }
+            }
+            let cleared = await tabsClearedOnServer(after: failedTabs.map(\.tab)).cleared
+            cleared.forEach { markAllLocally(tab: $0) }
+            let failures = failedTabs.filter { !cleared.contains($0.tab) }.map { failure in
+                String.localizedStringWithFormat(
+                    NSLocalizedString("notification.markAll.failure", comment: ""),
+                    NSLocalizedString(failure.tab.title, comment: "通知分类"),
+                    NotificationMarkViewedFailureMessage.toast(for: failure.error)
+                )
             }
             AppLog.info(.service, "\(NotificationReadTrace.label) 全部已读提交完成 failed=\(failures.count), local={\(unreadCount.debugSummary)}")
             if failures.isEmpty {
                 BottomToast.show(NSLocalizedString("已全部标为已读", comment: ""), in: view)
             } else {
-                BottomToast.show(failures.joined(separator: "\n"), style: .failure, in: view)
+                BottomToast.show(failures.joined(separator: "\n"), style: .failure, in: view, duration: 8)
             }
             refreshUnreadCountAfterReadStateChange()
         }
@@ -597,10 +624,19 @@ final class NotificationViewController: UIViewController {
                     if showFailure { BottomToast.show("已标为已读", in: view) }
                     refreshUnreadCountAfterReadStateChange()
                 } catch {
-                    AppLog.warning(.service, "\(NotificationReadTrace.label) 单条已读失败，刷新未读数")
-                    loadUnreadCount()
+                    AppLog.warning(.service, "\(NotificationReadTrace.label) 单条已读失败，核对未读数")
+                    let check = await tabsClearedOnServer(after: [tab])
+                    if let serverCount = check.count { applyServerUnreadCount(serverCount) }
+                    if check.cleared.contains(tab) {
+                        // 整个分类已无未读，这几条必然已读，按成功处理。
+                        confirmedReadIDs[tab, default: []].formUnion(submitIDs)
+                        submitIDs.forEach { markRecordLocally(id: $0, tab: tab) }
+                        if showFailure { BottomToast.show("已标为已读", in: view) }
+                        markCurrentAccountNotificationStateStale()
+                        return
+                    }
                     if showFailure, !Task.isCancelled, !UserFacingError.isCancellation(error) {
-                        BottomToast.show(UserFacingError.message(for: error, fallback: "通知操作未完成，请刷新查看。"), style: .failure, in: view)
+                        BottomToast.show(NotificationMarkViewedFailureMessage.toast(for: error), style: .failure, in: view, duration: 8)
                     }
                 }
             }

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import WebKit
 
 nonisolated protocol NodeSeekNotificationMarkViewedSubmitting {
     func submit(_ request: NodeSeekNotificationMarkViewedRequest, referer: URL) async throws
@@ -34,14 +35,15 @@ struct WebViewNodeSeekNotificationMarkViewedSubmitter: NodeSeekNotificationMarkV
                     "bodyJSON": request.bodyJSON ?? ""
                 ],
                 timeoutInterval: timeoutInterval,
-                actionName: "通知标记已读"
+                actionName: "通知标记已读",
+                decodeResult: NotificationMarkViewedAutomationScript.decodeResult
             )
         }
 
         let result = NodeSeekNotificationMarkViewedAutomationResponse(object: object)
         AppLog.info(
             .webView,
-            "\(NotificationReadTrace.label) WebView 请求结束: path=\(request.apiPath), ok=\(result.ok), status=\(result.statusCode.map(String.init) ?? "nil"), reason=\(result.reason), message=\(result.message ?? "nil"), bodyLength=\(result.body?.count ?? 0), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))"
+            "\(NotificationReadTrace.label) WebView 请求结束: path=\(request.apiPath), ok=\(result.ok), status=\(result.statusCode.map(String.init) ?? "nil"), reason=\(result.reason), bodyLength=\(result.bodyLength.map(String.init) ?? "nil"), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))"
         )
         guard result.ok else {
             throw NodeSeekNotificationClientError.unsuccessfulResponse(
@@ -57,40 +59,61 @@ struct WebViewNodeSeekNotificationMarkViewedSubmitter: NodeSeekNotificationMarkV
 
 /// 已读失败的提示文案。服务端原因直接写进提示，方便用户截图反馈时带上失败原因。
 nonisolated enum NotificationMarkViewedFailureMessage {
+    static func describe(_ error: Error) -> String {
+        if let failure = error as? NodeSeekNotificationClientError { return failure.localizedDescription }
+        let failure = error as NSError
+        let stage = UserFacingError.isCancellation(error) ? "cancelled" : "page_load"
+        return make(statusCode: nil, reason: "\(stage) · \(failure.domain) \(failure.code)", serverMessage: failure.localizedDescription)
+    }
+
+    static func toast(for error: Error) -> String {
+        let message = describe(error)
+        guard let trace = NotificationReadTrace.id else { return message }
+        return message + " [#\(trace.prefix(8))]"
+    }
+
     static func make(statusCode: Int?, reason: String, serverMessage: String?) -> String {
-        let message = serverMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        // 未登录时服务端返回 500 + USER NOT FOUND，不能当作结果未确认。
+        let message = NotificationErrorLogSummary.redact(serverMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let summary: String
         if message.localizedCaseInsensitiveContains("USER NOT FOUND") {
-            return NSLocalizedString("登录状态已失效，请重新登录。", comment: "")
+            summary = NSLocalizedString("登录状态已失效，请重新登录。", comment: "")
+        } else if reason == "challenge" {
+            summary = NSLocalizedString("需要网页验证，请打开通知网页后重试", comment: "")
+        } else if reason == "submit_timeout" {
+            summary = NSLocalizedString("提交超时，请刷新确认是否成功。", comment: "")
+        } else if let statusCode, let hint = UserFacingError.submissionHTTPStatusMessage(statusCode) {
+            summary = NSLocalizedString(hint, comment: "")
+        } else if reason == "server_error" || reason.hasPrefix("page_load") {
+            // 页面没加载完时脚本还没执行，请求一定没发出，属于明确失败。
+            summary = NSLocalizedString("标记已读失败，请稍后重试", comment: "")
+        } else {
+            summary = NSLocalizedString("操作结果未确认，请刷新查看。", comment: "")
         }
-        if let statusCode,
-           !(200..<300).contains(statusCode),
-           let statusMessage = UserFacingError.submissionHTTPStatusMessage(statusCode) {
-            return statusMessage
-        }
-        switch reason {
-        case "submit_timeout": return NSLocalizedString("提交超时，请刷新确认是否成功。", comment: "")
-        case "invalid_response", "network_error": return NSLocalizedString("操作结果未确认，请刷新查看。", comment: "")
-        case "challenge": return NSLocalizedString("需要网页验证，请打开通知网页后重试", comment: "")
-        default:
-            guard !message.isEmpty else { return NSLocalizedString("标记已读失败，请稍后重试", comment: "") }
-            return String.localizedStringWithFormat(NSLocalizedString("标记已读失败：%@", comment: "服务端返回的失败原因"), message)
-        }
+        let details = [statusCode.map { "HTTP \($0)" }, reason, message.isEmpty ? nil : message]
+        return summary + "\n" + details.compactMap { $0 }.joined(separator: " · ")
     }
 }
 
-private struct NodeSeekNotificationMarkViewedAutomationResponse {
+struct NodeSeekNotificationMarkViewedAutomationResponse {
     let ok: Bool
     let statusCode: Int?
     let reason: String
     let message: String?
-    let body: String?
+    let bodyLength: Int?
 
     init(object: [String: Any]) {
         ok = object["ok"] as? Bool ?? false
         statusCode = (object["statusCode"] as? NSNumber)?.intValue ?? object["statusCode"] as? Int
-        reason = object["reason"] as? String ?? "unknown"
-        body = object["body"] as? String
+        let rawReason = object["reason"] as? String ?? "unknown"
+        bodyLength = object["bodyLength"] as? Int
+        if let domain = object["errorDomain"] as? String, let code = object["errorCode"] as? Int {
+            let unsupportedResult = domain == WKError.errorDomain && code == WKError.Code.javaScriptResultTypeIsUnsupported.rawValue
+            let stage = unsupportedResult ? "unsupported_script_result" : rawReason
+            reason = "\(stage) · \(domain) \(code)"
+            message = object["errorDetail"] as? String
+            return
+        }
+        reason = rawReason
         let responseObject = object["response"] as? [String: Any]
         message = responseObject?["message"] as? String ?? object["message"] as? String
     }

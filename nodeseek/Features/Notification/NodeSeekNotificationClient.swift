@@ -136,17 +136,10 @@ final class NodeSeekNotificationClient: NodeSeekNotificationClientProtocol {
             try await markViewedSubmitter.submit(request, referer: referer)
             AppLog.info(.service, "\(NotificationReadTrace.label) 提交成功")
         } catch {
+            let message = NotificationMarkViewedFailureMessage.describe(error)
+            AppLog.error(.service, "\(NotificationReadTrace.label) 提交失败: \(message)")
             if UserFacingError.isCancellation(error) { throw error }
-            let failure = error as NSError
-            AppLog.error(.service, "\(NotificationReadTrace.label) 提交失败, domain=\(failure.domain), code=\(failure.code), error=\(error.localizedDescription)")
-            if case HiddenWebViewHTMLClientError.timeout = error {
-                throw NodeSeekNotificationClientError.unsuccessfulResponse("请求超时，请重试")
-            }
-            if let failure = error as? URLError, failure.code == .timedOut {
-                throw NodeSeekNotificationClientError.unsuccessfulResponse("请求超时，请重试")
-            }
-            if let failure = error as? NodeSeekNotificationClientError { throw failure }
-            throw NodeSeekNotificationClientError.unsuccessfulResponse(UserFacingError.message(for: error, fallback: "标记已读失败，请稍后重试。"))
+            throw NodeSeekNotificationClientError.unsuccessfulResponse(message)
         }
     }
 
@@ -232,7 +225,7 @@ final class NodeSeekNotificationClient: NodeSeekNotificationClientProtocol {
     }
 }
 
-enum NotificationErrorLogSummary {
+nonisolated enum NotificationErrorLogSummary {
     static func describe(_ data: Data) -> String {
         // 仅提取错误字段，避免把通知正文、嵌套对象或 HTML 写入日志。
         guard data.count <= 65_536,
@@ -254,7 +247,7 @@ enum NotificationErrorLogSummary {
         return "jsonObject=true, " + (fields.isEmpty ? "errorFields=none" : fields.joined(separator: ", "))
     }
 
-    private static func redact(_ text: String) -> String {
+    static func redact(_ text: String) -> String {
         var result = text
         let patterns = [
             #"(?i)(bearer\s+)[^\s,;]+"#,
