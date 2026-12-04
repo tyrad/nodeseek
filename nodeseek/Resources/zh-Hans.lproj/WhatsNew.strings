@@ -10,3 +10,5 @@
 "profile.subtitle" = "点「我的」资料卡，更换头像或修改签名";
 "privateProbe.title" = "私有探针";
 "privateProbe.subtitle" = "Komari 私有面板可用 API Key 连接";
+"pinReply.title" = "置顶回复";
+"pinReply.subtitle" = "楼主长按回复行，可置顶或取消置顶";

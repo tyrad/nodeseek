@@ -29,6 +29,12 @@ enum WhatsNewModule {
                 tint: .systemIndigo,
                 title: localized("privateProbe.title"),
                 subtitle: localized("privateProbe.subtitle")
+            ),
+            feature(
+                systemName: "pin.fill",
+                tint: .systemOrange,
+                title: localized("pinReply.title"),
+                subtitle: localized("pinReply.subtitle")
             )
         ]),
         release("1.5.0", features: [

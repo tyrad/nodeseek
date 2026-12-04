@@ -10,3 +10,5 @@
 "profile.subtitle" = "Tap your profile card in Me to change your avatar or signature.";
 "privateProbe.title" = "Private probes";
 "privateProbe.subtitle" = "Connect private Komari dashboards with an API key.";
+"pinReply.title" = "Pin replies";
+"pinReply.subtitle" = "Long-press a reply in your post to pin or unpin it.";
