@@ -1171,6 +1171,7 @@ final class SettingsDebugViewController: UITableViewController {
         case logFile
         case detailTest
         #if DEBUG
+        case fiveFloorImage
         case debugLinks
         case cloneAccountForTesting
         #endif
@@ -1181,6 +1182,7 @@ final class SettingsDebugViewController: UITableViewController {
             if NodeSeekDebugConfig.enablePostDetailTestEntry {
                 rows.append(.detailTest)
                 rows.append(.debugLinks)
+                rows.append(.fiveFloorImage)
             }
             rows.append(.cloneAccountForTesting)
             #endif
@@ -1240,6 +1242,10 @@ final class SettingsDebugViewController: UITableViewController {
             cell.imageView?.image = UIImage(systemName: "doc.text.magnifyingglass")
             cell.accessibilityIdentifier = "settings-detail-test-cell"
         #if DEBUG
+        case .fiveFloorImage:
+            cell.textLabel?.text = DetailListStrings.text("debug-five-floor-image")
+            cell.imageView?.image = UIImage(systemName: "photo")
+            cell.accessibilityIdentifier = "settings-five-floor-image-cell"
         case .debugLinks:
             cell.textLabel?.text = "调试链接"
             cell.imageView?.image = UIImage(systemName: "link")
@@ -1266,6 +1272,8 @@ final class SettingsDebugViewController: UITableViewController {
             guard let onDetailTest else { return }
             onDetailTest()
         #if DEBUG
+        case .fiveFloorImage:
+            navigationController?.pushViewController(FiveFloorImageDebugInteractor.makeViewController(), animated: true)
         case .debugLinks:
             guard NodeSeekDebugConfig.enablePostDetailTestEntry else { return }
             navigationController?.pushViewController(PostDetailDebugLinksViewController(), animated: true)
