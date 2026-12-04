@@ -349,7 +349,7 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
                 chartSamples = []
                 clearHighlight()
                 chart.values = []
-                chartMessageLabel.text = ProbeFetchError.from(error).message
+                chartMessageLabel.text = ProbeFetchError.from(error).message(forAdapter: viewModel.instance(id: entry.instanceID)?.adapterID)
                 return
             }
             guard !Task.isCancelled else { return }

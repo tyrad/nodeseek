@@ -36,7 +36,13 @@ enum ProbeWidgetLoader {
 
     /// 选了某个探针就只看它；它被删了就退回全部。
     @MainActor
-    static func load(store: ProbeInstanceStore, service: ProbeFetching, instanceID: UUID? = nil, now: Date = Date()) async -> ProbeWidgetData {
+    static func load(
+        store: ProbeInstanceStore,
+        service: ProbeFetching,
+        instanceID: UUID? = nil,
+        now: Date = Date(),
+        refreshKomari: Bool = false
+    ) async -> ProbeWidgetData {
         var instances = store.instances
         if let instanceID, let picked = store.instance(id: instanceID) {
             instances = [picked]
@@ -45,6 +51,8 @@ enum ProbeWidgetLoader {
 
         let cached = Dictionary(uniqueKeysWithValues: instances.map { ($0.id, store.snapshot(for: $0.id)) })
         let needsFetch = instances.filter { instance in
+            // 时间线获准刷新时重新验证 Komari 的凭据，即使 App 刚保存过快照。
+            if refreshKomari, instance.adapterID == "komari" { return true }
             guard let snapshot = cached[instance.id] ?? nil else { return true }
             return now.timeIntervalSince(snapshot.fetchedAt) > reuseInterval
         }

@@ -1,0 +1,7 @@
+"API Key" = "API Key";
+"可选" = "Optional";
+"私有面板需要 API Key。请编辑探针并填写 Key。" = "This private dashboard requires an API key. Edit the probe to enter one.";
+"API Key 无效或权限不足，请更换后重试。" = "The API key is invalid or lacks access. Replace it and try again.";
+"无法读取或更新本机探针凭据，请重试。" = "Couldn’t access or update the probe credentials. Try again.";
+"Komari 支持公开面板或使用 API Key 的私有面板。面板需要使用 HTTPS。" = "Komari supports public dashboards and private dashboards with an API key. Use an HTTPS address.";
+"好" = "OK";

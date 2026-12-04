@@ -6,11 +6,12 @@ enum ProbeWidgetSource {
     static var store: ProbeInstanceStore { ProbeInstanceStore(defaults: ProbeSharedStorage.widgetDefaults()) }
 
     @MainActor
-    static func load(instanceID: UUID? = nil, now: Date = Date()) async -> ProbeWidgetData {
+    static func load(instanceID: UUID? = nil, now: Date = Date(), refreshKomari: Bool = false) async -> ProbeWidgetData {
         guard ProbeSharedStorage.hasMigrated(ProbeSharedStorage.widgetDefaults()) else {
             return ProbeWidgetData(state: .needsAppLaunch)
         }
-        return await ProbeWidgetLoader.load(store: store, service: ProbeService.shared, instanceID: instanceID, now: now)
+        return await ProbeWidgetLoader.load(store: store, service: ProbeService.shared, instanceID: instanceID,
+                                           now: now, refreshKomari: refreshKomari)
     }
 
     @MainActor

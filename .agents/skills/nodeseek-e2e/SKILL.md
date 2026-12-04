@@ -173,6 +173,12 @@ make e2e-case CASE=push-cold
 NODE_OPTIONS='--test-name-pattern=游客进入通知|切换技术分类' make e2e-smoke
 ```
 
+## Komari 桌面小组件
+
+用 `make e2e-case CASE=komari-widget-private` 单跑。需要 iPhone 17e 兼容的 iOS 模拟器运行时、AXe、OpenSSL 和 Python 3。运行器构建签名 Debug 包，为本轮创建临时模拟器及本机 HTTPS 面板，结束后清理测试设备和证书。面板使用临时 Key。
+
+检查 `junit.xml` 中对应编号通过。凭据轮换、公开免密与 CPU 历史请求记录在 `komari-requests.json`，只记录鉴权结果。失败先按 JUnit 指出的阶段查看 `komari-widget-private-failure.png`，再核对请求是否来自小组件。若构建失败，读 `app.log`。
+
 ## 无人值守验收
 
 1. 记录脚本打印的设备和本轮 `.build/midscene/<运行目录>`。用退出码和 `junit.xml` 核对结果。若提前中断，查看对应的 `app.log`、`wda.log` 或安装依赖时的 `npm.log`，报告中写明哪些用例还没执行。

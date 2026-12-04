@@ -25,17 +25,17 @@ struct ProbeDigestProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: ProbeScopeIntent, in context: Context) async -> ProbeDigestEntry {
         if context.isPreview { return ProbeWidgetSample.digestEntry }
-        return await entry(for: configuration)
+        return await entry(for: configuration, refreshKomari: false)
     }
 
     func timeline(for configuration: ProbeScopeIntent, in context: Context) async -> Timeline<ProbeDigestEntry> {
-        let entry = await entry(for: configuration)
+        let entry = await entry(for: configuration, refreshKomari: true)
         return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(ProbeWidgetLoader.refreshInterval)))
     }
 
-    private func entry(for configuration: ProbeScopeIntent) async -> ProbeDigestEntry {
+    private func entry(for configuration: ProbeScopeIntent, refreshKomari: Bool) async -> ProbeDigestEntry {
         let now = Date()
-        let data = await ProbeWidgetSource.load(instanceID: configuration.probe?.id, now: now)
+        let data = await ProbeWidgetSource.load(instanceID: configuration.probe?.id, now: now, refreshKomari: refreshKomari)
         return ProbeDigestEntry(date: now, data: data, digest: ProbeWidgetDigest(entries: data.entries, now: now))
     }
 }
@@ -98,7 +98,7 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
     private func entry(for configuration: ProbeServerIntent, withTrend: Bool) async -> ProbeServerEntry {
         let now = Date()
         let picked = configuration.server
-        let data = await ProbeWidgetSource.load(instanceID: picked?.instanceID, now: now)
+        let data = await ProbeWidgetSource.load(instanceID: picked?.instanceID, now: now, refreshKomari: withTrend)
         guard data.state == .ready, let first = data.entries.first else {
             return ProbeServerEntry(date: now, state: .noData(data.state == .ready ? .noProbe : data.state), updatedAt: nil, trend: [])
         }

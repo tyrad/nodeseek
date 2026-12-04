@@ -6,7 +6,7 @@ final class ProbeInstanceEditorViewControllerTests: XCTestCase {
     private final class StubService: ProbeFetching, @unchecked Sendable {
         let nodes: [ProbeNode]
         init(nodes: [ProbeNode]) { self.nodes = nodes }
-        func testConnection(baseURL: URL, adapterID: String) async throws -> ProbeConnectionInfo {
+        func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo {
             ProbeConnectionInfo(version: "1.6.1", nodes: nodes)
         }
         func snapshot(for instance: ProbeInstance, reloadNodes: Bool) async throws -> ProbeSnapshot {
@@ -95,6 +95,31 @@ final class ProbeInstanceEditorViewControllerTests: XCTestCase {
         XCTAssertTrue(footer?.contains("公开状态页") == true)
     }
 
+    func testEditingThePanelAddressDoesNotSendItsSavedKeyToTheNewHost() async throws {
+        let suite = "probe-editor-key-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let instance = ProbeInstance(name: "Private", baseURL: URL(string: "https://private.example.test")!, adapterID: "komari")
+        let store = ProbeInstanceStore(defaults: defaults, credentials: StoredKey())
+        let service = RecordingService()
+        let editor = ProbeInstanceEditorViewController(
+            instance: instance, store: store, service: service, registry: ProbeAdapterRegistry(engines: [try komariEngine()])
+        )
+        editor.loadViewIfNeeded()
+        try await waitUntil { service.keys == ["fixture-saved-key"] }
+
+        let table = try XCTUnwrap(editor.tableView)
+        let keyCell = try XCTUnwrap(editor.tableView(table, cellForRowAt: IndexPath(row: 3, section: 0)) as? ProbeTextFieldCell)
+        XCTAssertTrue(keyCell.textField.isSecureTextEntry)
+        let addressCell = try XCTUnwrap(editor.tableView(table, cellForRowAt: IndexPath(row: 1, section: 0)) as? ProbeTextFieldCell)
+        addressCell.textField.text = "https://different.example.test"
+        addressCell.textField.sendActions(for: .editingChanged)
+
+        try await waitUntil { service.keys.count == 2 }
+        XCTAssertNil(service.keys.last ?? nil)
+        XCTAssertEqual(try store.apiKey(for: instance), "fixture-saved-key")
+    }
+
     private func makeEditor(service: ProbeFetching, engines: [ProbeAdapterEngine]) throws -> ProbeInstanceEditorViewController {
         let suite = "probe-editor-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -123,11 +148,19 @@ final class ProbeInstanceEditorViewControllerTests: XCTestCase {
         XCTAssertTrue(condition())
     }
 
+    private struct StoredKey: ProbeCredentialStoring {
+        func apiKey(for instance: ProbeInstance) throws -> String? { "fixture-saved-key" }
+        func setAPIKey(_ key: String?, for instance: ProbeInstance) throws { XCTFail("Editing must not persist a draft") }
+        func removeAPIKey(instanceID: UUID) throws { XCTFail("Editing must not remove a saved key") }
+    }
+
     private final class RecordingService: ProbeFetching, @unchecked Sendable {
         private(set) var adapterIDs: [String] = []
+        private(set) var keys: [String?] = []
 
-        func testConnection(baseURL: URL, adapterID: String) async throws -> ProbeConnectionInfo {
+        func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo {
             adapterIDs.append(adapterID)
+            keys.append(apiKey)
             return ProbeConnectionInfo(
                 version: adapterID == "monitor" ? nil : "1.6.1",
                 nodes: [ProbeNode(id: "1", name: "n", region: nil, group: nil, os: nil, cpuCores: nil, memTotal: nil, diskTotal: nil, weight: 0)]

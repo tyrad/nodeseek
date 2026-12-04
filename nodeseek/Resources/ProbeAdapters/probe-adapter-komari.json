@@ -2,8 +2,8 @@
   "id": "komari",
   "name": "Komari",
   "specVersion": 1,
-  "summary": "读取面板的公开数据，不需要账号密码。",
-  "auth": { "type": "none" },
+  "summary": "支持公开面板和使用 API Key 的私有面板。",
+  "auth": { "type": "header", "header": "Authorization", "prefix": "Bearer " },
   "requests": {
     "version": { "method": "GET", "path": "/api/version" },
     "public":  { "method": "GET", "path": "/api/public" },

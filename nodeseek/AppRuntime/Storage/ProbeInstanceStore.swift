@@ -19,10 +19,12 @@ final class ProbeInstanceStore {
     }
 
     private let defaults: UserDefaults
+    private let credentials: ProbeCredentialStoring
     private(set) var instances: [ProbeInstance]
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, credentials: ProbeCredentialStoring = ProbeKeychain.shared) {
         self.defaults = defaults
+        self.credentials = credentials
         if let data = defaults.data(forKey: Key.instances),
            let decoded = try? JSONDecoder().decode([ProbeInstance].self, from: data) {
             instances = decoded
@@ -35,8 +37,26 @@ final class ProbeInstanceStore {
         instances.first { $0.id == id }
     }
 
+    func apiKey(for instance: ProbeInstance) throws -> String? {
+        guard instance.adapterID == "komari" else { return nil }
+        return try credentials.apiKey(for: instance)
+    }
+
+    func save(_ instance: ProbeInstance, apiKey: String?) throws {
+        if instance.adapterID == "komari" {
+            try credentials.setAPIKey(apiKey, for: instance)
+        } else if self.instance(id: instance.id)?.adapterID == "komari" {
+            try credentials.removeAPIKey(instanceID: instance.id)
+        }
+        upsert(instance)
+    }
+
     func upsert(_ instance: ProbeInstance) {
         if let index = instances.firstIndex(where: { $0.id == instance.id }) {
+            let previous = instances[index]
+            if previous.baseURL != instance.baseURL || previous.adapterID != instance.adapterID {
+                defaults.removeObject(forKey: Key.snapshotPrefix + instance.id.uuidString)
+            }
             instances[index] = instance
         } else {
             instances.append(instance)
@@ -44,10 +64,19 @@ final class ProbeInstanceStore {
         persist()
     }
 
-    func remove(id: UUID) {
+    @discardableResult
+    func remove(id: UUID) -> Bool {
+        if instance(id: id)?.adapterID == "komari" {
+            do {
+                try credentials.removeAPIKey(instanceID: id)
+            } catch {
+                return false
+            }
+        }
         instances.removeAll { $0.id == id }
         defaults.removeObject(forKey: Key.snapshotPrefix + id.uuidString)
         persist()
+        return true
     }
 
     func snapshot(for id: UUID) -> ProbeSnapshot? {

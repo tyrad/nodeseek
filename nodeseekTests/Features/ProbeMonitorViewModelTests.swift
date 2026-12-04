@@ -11,7 +11,7 @@ final class ProbeMonitorViewModelTests: XCTestCase {
             self.result = result
         }
 
-        func testConnection(baseURL: URL, adapterID: String) async throws -> ProbeConnectionInfo {
+        func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo {
             ProbeConnectionInfo(version: nil, nodes: [])
         }
 

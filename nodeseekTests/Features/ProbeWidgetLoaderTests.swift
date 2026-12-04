@@ -9,7 +9,7 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         var results: [UUID: Result<ProbeSnapshot, ProbeFetchError>] = [:]
         private(set) var requested: [UUID] = []
 
-        func testConnection(baseURL: URL, adapterID: String) async throws -> ProbeConnectionInfo {
+        func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo {
             ProbeConnectionInfo(version: nil, nodes: [])
         }
 
@@ -144,6 +144,31 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         let data = await ProbeWidgetLoader.load(store: store, service: service, now: now)
         XCTAssertEqual(ProbeStatusIntent.statusSummary(data, store: store),
                        String(localized: "\(node) is offline. Last report: \(lastReport.formatted())."))
+    }
+
+    func testTimelineRevalidatesRecentKomariSnapshotAndKeepsItsTimestampOnDenial() async {
+        let store = makeStore(), service = CountingService()
+        let instance = instance("private")
+        let cachedAt = now.addingTimeInterval(-10)
+        store.upsert(instance)
+        store.saveSnapshot(snapshot("cached node", at: cachedAt), for: instance.id)
+        service.results[instance.id] = .failure(.unauthorized)
+
+        let denied = await ProbeWidgetLoader.load(store: store, service: service, instanceID: instance.id,
+                                                 now: now, refreshKomari: true)
+        XCTAssertEqual(service.requested, [instance.id])
+        XCTAssertEqual(denied.entries.map(\.displayName), ["cached node"])
+        XCTAssertEqual(denied.updatedAt, cachedAt)
+        XCTAssertTrue(denied.isCached)
+        XCTAssertEqual(store.snapshot(for: instance.id)?.fetchedAt, cachedAt)
+
+        let next = now.addingTimeInterval(10)
+        service.results[instance.id] = .success(snapshot("fresh node", at: next))
+        let refreshed = await ProbeWidgetLoader.load(store: store, service: service, instanceID: instance.id,
+                                                    now: next, refreshKomari: true)
+        XCTAssertEqual(refreshed.entries.map(\.displayName), ["fresh node"])
+        XCTAssertEqual(refreshed.updatedAt, next)
+        XCTAssertFalse(refreshed.isCached)
     }
 
     func testPickedProbeAndDeletedProbeFallsBackToAll() async {

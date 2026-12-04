@@ -14,10 +14,14 @@ final class ProbeAdapterEngineTests: XCTestCase {
 
     // MARK: - Komari 内置配置
 
-    func testBuiltinKomariSpecLoads() throws {
+    func testKomariSendsAPIKeyOnlyAsBearerHeader() throws {
         let engine = try komari()
-        XCTAssertEqual(engine.spec.id, "komari")
-        XCTAssertEqual(engine.spec.auth, .none)
+        let key = "fixture-komari-key"
+        let request = try engine.request("history", baseURL: base, nodeID: hk, hours: 1, token: key)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-komari-key")
+        XCTAssertEqual(request.url?.absoluteString, "https://pin.example.com/api/records/load?hours=1&uuid=\(hk)")
+        XCTAssertNil(request.httpBody)
+        XCTAssertFalse(request.httpShouldHandleCookies)
     }
 
     func testDecodesGuestNodeListWithoutSensitiveFields() throws {

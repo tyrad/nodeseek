@@ -26,6 +26,43 @@ case "${1:-}" in
     fi ;;
 esac
 profile=${E2E_PROFILE:-guest}
+run_report() {
+  node --test --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter=junit --test-reporter-destination="$run_dir/junit.xml" "$tool_dir/$1"
+  # 名称过滤器匹配不到用例时，Node 会把整个文件记为通过。
+  actual=$(xmllint --xpath 'string((//testcase[not(skipped) and starts-with(@name, "[")])[1]/@name)' "$run_dir/junit.xml")
+  [[ -n $actual ]] || { echo "没有实际执行任何 $profile 用例，请核对筛选条件与跳过原因" >&2; exit 1; }
+  if [[ -n ${E2E_SELECTED_CASE:-} ]]; then
+    [[ $actual == "[$E2E_SELECTED_CASE] "* ]] || { echo "未执行指定用例 $E2E_SELECTED_CASE" >&2; exit 1; }
+  fi
+}
+
+# 桌面小组件由 SpringBoard 托管，这条用例直接使用 AXe 和签名模拟器构建。
+if [[ $profile == probe-widget ]]; then
+  command -v axe >/dev/null && command -v openssl >/dev/null && command -v python3 >/dev/null || {
+    echo 'Komari 小组件用例需要 AXe、OpenSSL 和 Python 3' >&2
+    exit 2
+  }
+  if [[ ${1:-} == --check ]]; then
+    xcrun simctl list -j devicetypes | jq -e '.devicetypes[] | select(.name == "iPhone 17e")' >/dev/null
+    echo 'Komari 小组件用例将使用临时 iPhone 17e 模拟器'
+    exit 0
+  fi
+  mkdir -p "$cache"
+  if ! shlock -p "$$" -f "$cache/run.pid"; then
+    echo "已有 E2E 测试在运行，详见 $cache/run.pid" >&2
+    exit 1
+  fi
+  trap 'rm -f "$cache/run.pid"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  run_dir=$(mktemp -d "$cache/$(date +%Y%m%d-%H%M%S)-probe-widget-XXXXXX")
+  echo "Komari 小组件报告目录 $run_dir"
+  export MIDSCENE_RUN_DIR="$run_dir"
+  run_report komari-widget.test.mjs
+  exit 0
+fi
+
 device_profile=$profile
 suite=smoke.test.mjs
 case "$profile" in
@@ -146,11 +183,4 @@ done
 lsof -nP -a -p "${wda_pid##*: }" -iTCP:"$port" -sTCP:LISTEN >/dev/null || { echo '目标设备 WDA 未就绪' >&2; exit 1; }
 
 export SIMULATOR_ID="$udid" E2E_WDA_PORT="$port" E2E_PROFILE="$profile" MIDSCENE_RUN_DIR="$run_dir"
-node --test --test-reporter=spec --test-reporter-destination=stdout \
-  --test-reporter=junit --test-reporter-destination="$run_dir/junit.xml" "$tool_dir/$suite"
-# 名称过滤器匹配不到用例时，Node 会把整个文件记为通过。
-actual=$(xmllint --xpath 'string((//testcase[not(skipped) and starts-with(@name, "[")])[1]/@name)' "$run_dir/junit.xml")
-[[ -n $actual ]] || { echo "没有实际执行任何 $profile 用例，请核对筛选条件与跳过原因" >&2; exit 1; }
-if [[ -n ${E2E_SELECTED_CASE:-} ]]; then
-  [[ $actual == "[$E2E_SELECTED_CASE] "* ]] || { echo "未执行指定用例 $E2E_SELECTED_CASE" >&2; exit 1; }
-fi
+run_report "$suite"

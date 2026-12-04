@@ -300,5 +300,12 @@
       "daily"
     ],
     "setup": "已登录的阅读模式设备，退出时保留原有草稿或清除本条测试草稿"
+  },
+  "komari-widget-private": {
+    "title": "关闭 App 后小组件独立刷新私有 Komari，并处理换 Key、失效和免密面板",
+    "profiles": [
+      "probe-widget"
+    ],
+    "setup": "签名构建、AXe、临时 iPhone 17e 模拟器和本机 HTTPS 面板；无需真实账号或 Key"
   }
 }

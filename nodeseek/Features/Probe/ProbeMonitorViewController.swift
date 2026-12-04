@@ -12,6 +12,9 @@ final class ProbeMonitorViewController: UIViewController {
     private let searchBar = ProbeSearchBarView()
     private lazy var emptyView = makeEmptyView()
     private var relativeTimer: Timer?
+    #if DEBUG && targetEnvironment(simulator)
+    private var didOpenE2EEditor = false
+    #endif
 
     init(viewModel: ProbeMonitorViewModel? = nil) {
         self.viewModel = viewModel ?? ProbeMonitorViewModel()
@@ -43,6 +46,21 @@ final class ProbeMonitorViewController: UIViewController {
             MainActor.assumeIsolated { self?.renderHeader() }
         }
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didOpenE2EEditor,
+              let target = ProcessInfo.processInfo.environment["NODESEEK_E2E_PROBE_EDITOR"] else { return }
+        didOpenE2EEditor = true
+        // 跳过会随探针刷新重建的菜单，测试仍走页面的输入、校验和保存。
+        if target == "new" {
+            presentEditor(for: nil)
+        } else if let id = UUID(uuidString: target), viewModel.instance(id: id) != nil {
+            presentEditor(for: id)
+        }
+    }
+    #endif
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
@@ -304,7 +322,12 @@ final class ProbeMonitorViewController: UIViewController {
         let alert = UIAlertController(title: "删除“\(instance.name)”？", message: "只删除本机的配置和缓存，不影响面板。", preferredStyle: .actionSheet)
         alert.addAction(UIAlertAction(title: "删除探针", style: .destructive) { [weak self] _ in
             guard let self else { return }
-            Task { await self.viewModel.deleteInstance(id: id) }
+            Task {
+                if await self.viewModel.deleteInstance(id: id) { return }
+                let alert = UIAlertController(title: ProbeFetchError.credentialUnavailable.message(), message: nil, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("好", tableName: "Probe", comment: ""), style: .cancel))
+                self.present(alert, animated: true)
+            }
         })
         alert.addAction(UIAlertAction(title: "取消", style: .cancel))
         if let popover = alert.popoverPresentationController {

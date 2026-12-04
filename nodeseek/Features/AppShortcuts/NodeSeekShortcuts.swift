@@ -94,7 +94,7 @@ struct ProbeStatusIntent: AppIntent {
             return String(localized: "The \(failure.name) probe panel requires human verification.")
         case .decoding:
             return String(localized: "The \(failure.name) probe panel returned unreadable data.")
-        case .unsupported, .nodeNotFound, nil:
+        case .unsupported, .nodeNotFound, .credentialUnavailable, nil:
             return String(localized: "Could not read node status from the \(failure.name) probe panel.")
         }
     }
