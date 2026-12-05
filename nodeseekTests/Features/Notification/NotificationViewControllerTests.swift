@@ -529,82 +529,376 @@ struct NotificationViewControllerTests {
         }
     }
 
-    @Test func selectingUnreadMessageConversationMarksMessageViewedBeforeOpeningConversation() async throws {
+    @Test(arguments: [false, true], [false, true])
+    func selectingConversationOpensNativeChatWithoutPreemptiveMark(inTabs: Bool, chattingWithSelf: Bool) async throws {
+        let peer = chattingWithSelf ? 31037 : 14496
         let client = StubNotificationViewClient(
             unreadCount: NodeSeekNotificationUnreadCount(message: 1, atMe: 0, reply: 0, all: 1),
             messageRecords: [
                 NodeSeekMessageConversationRecord(
-                    receiverID: 31037,
-                    senderID: 14496,
-                    maxID: 920,
-                    content: "hello",
-                    createdAt: Date(timeIntervalSince1970: 1_000),
-                    viewed: 0,
-                    senderName: "kiya",
-                    receiverName: "mistj"
+                    receiverID: 31037, senderID: peer, maxID: 920, content: "hello",
+                    createdAt: Date(timeIntervalSince1970: 1_000), viewed: 0, senderName: "林舟",
+                    receiverName: chattingWithSelf ? "林舟" : "我"
                 )
             ]
         )
-        let publishedUnreadCounts = PublishedUnreadCounts()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .nodeSeekNotificationUnreadCountDidUpdate,
-            object: nil,
-            queue: .main
-        ) { notification in
-            guard let unreadCount = NodeSeekNotificationUnreadCountEvent.unreadCount(from: notification) else { return }
-            Task { @MainActor in
-                publishedUnreadCounts.append(unreadCount)
-            }
-        }
-        defer {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        let viewController = NotificationViewController(client: client, currentAccountStore: makeCurrentAccountStore())
+        let accountStore = makeCurrentAccountStore()
+        await accountStore.save(AccountResponse(
+            displayName: "我", isLoggedIn: true, profileURL: URL(string: "https://www.nodeseek.com/space/31037")
+        ))
+        let messages = StubDirectMessageLoader()
+        let viewController = NotificationViewController(
+            initialTab: .message, client: client, currentAccountStore: accountStore, directMessages: messages
+        )
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        let navigationController = UINavigationController(rootViewController: viewController)
+        let root: UIViewController
+        if inTabs {
+            let tabs = UITabBarController()
+            tabs.viewControllers = [UIViewController(), viewController]
+            tabs.selectedIndex = 1
+            root = tabs
+        } else {
+            root = viewController
+        }
+        let navigationController = UINavigationController(rootViewController: root)
+        root.navigationItem.title = "用户主页"
+        root.navigationItem.backButtonTitle = "林舟"
         window.rootViewController = navigationController
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
 
-        viewController.loadViewIfNeeded()
-        try await waitUntil {
-            publishedUnreadCounts.values.contains(
-                NodeSeekNotificationUnreadCount(message: 1, atMe: 0, reply: 0, all: 1)
-            )
-        }
         let tableView = try #require(viewController.view.firstSubview(of: UITableView.self))
-        let segmentedControl = try #require(viewController.view.firstSubview(of: UISegmentedControl.self))
-        segmentedControl.selectedSegmentIndex = NodeSeekNotificationTab.message.rawValue
-        segmentedControl.sendActions(for: .valueChanged)
-
-        try await waitUntil {
-            tableView.numberOfRows(inSection: 0) == 1
-                && segmentedControl.titleForSegment(at: NodeSeekNotificationTab.message.rawValue) == "私信 1"
-        }
-
+        try await waitUntil { tableView.numberOfRows(inSection: 0) == 1 }
         viewController.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        try await waitUntil { navigationController.topViewController is DirectMessageViewController }
+        #expect((navigationController.topViewController as? DirectMessageViewController)?.peerID == peer)
+        #expect(root.navigationItem.backButtonDisplayMode == .minimal)
+        #expect(await client.markViewedCalls().isEmpty)
+        messages.canFinish = true
+    }
 
-        try await waitUntilAsync {
-            await client.markViewedCalls() == [
-                StubNotificationViewClient.MarkViewedCall(ids: [920], tab: .message)
-            ]
+    @Test func chatComposerGivesRemainingWidthToInputInEveryDeliveryState() async throws {
+        let drafts = DirectMessageDrafts()
+        let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/31037")))
+        let messages = StubDirectMessageLoader()
+        messages.canFinish = true
+        let controller = DirectMessageViewController(
+            peerID: key.peer, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), drafts: drafts, isForeground: { true }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 420, height: 912))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let input = try #require(controller.view.notificationTestView(identifier: "direct-message-input") as? UITextView)
+        let button = try #require(controller.view.notificationTestView(identifier: "direct-message-submit") as? UIButton)
+        let addImage = try #require(controller.view.notificationTestView(identifier: "direct-message-add-image") as? UIButton)
+        try await waitUntil { input.isEditable }
+
+        for delivery in [DirectMessageDrafts.Delivery.idle, .sending, .awaitingSync, .checking, .failed("发送失败"), .unconfirmed] {
+            drafts[key] = .init(text: delivery == .idle ? "" : "第一行\n第二行", delivery: delivery)
+            controller.additionalSafeAreaInsets.bottom = 310
+            controller.view.setNeedsLayout()
+            controller.view.layoutIfNeeded()
+
+            #expect(input.bounds.width >= 260)
+            #expect(addImage.bounds.width >= 44)
+            #expect(button.bounds.width >= 44)
+            if delivery == .idle || delivery == .sending {
+                #expect(abs(button.bounds.width - 44) <= 1)
+            }
+            let inputBottom = input.convert(input.bounds, to: controller.view).maxY
+            let keyboardTop = controller.view.keyboardLayoutGuide.layoutFrame.minY
+            #expect(inputBottom <= keyboardTop)
         }
-        try await waitUntil {
-            segmentedControl.titleForSegment(at: NodeSeekNotificationTab.message.rawValue) == "私信"
+
+        let url = try #require(URL(string: "https://fixture.invalid/photo.png"))
+        drafts[key] = .init(text: "草稿", attachments: [
+            .init(id: "photo", thumbnail: UIImage(systemName: "photo"), state: .ready(url))
+        ])
+        controller.view.layoutIfNeeded()
+        let strip = try #require(controller.view.notificationTestView(identifier: "direct-message-attachments"))
+        let remove = try #require(controller.view.notificationTestView(identifier: "direct-message-attachment-remove") as? UIButton)
+        #expect(!strip.isHidden)
+        #expect(strip.convert(strip.bounds, to: controller.view).maxY < input.convert(input.bounds, to: controller.view).minY)
+        remove.sendActions(for: .touchUpInside)
+        #expect(strip.isHidden)
+        #expect(input.text == "草稿")
+    }
+
+    @Test(arguments: [false, true])
+    func chatSendWaitsForFreshHistoryAndKeepsTheCorrectDeliveryState(confirmed: Bool) async throws {
+        let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/31037")))
+        let drafts = DirectMessageDrafts()
+        drafts.edit("原文", for: key)
+        let messages = StubDirectMessageLoader()
+        messages.canFinish = true
+        messages.sendError = confirmed ? nil : DirectMessageError.unconfirmed
+        let controller = DirectMessageViewController(peerID: key.peer, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), drafts: drafts, isForeground: { true })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let submit = try #require(controller.view.notificationTestView(identifier: "direct-message-submit") as? UIButton)
+        let table = try #require(controller.view.firstSubview(of: UITableView.self))
+        try await waitUntil { submit.isEnabled }
+
+        messages.canFinish = false
+        table.refreshControl?.sendActions(for: .valueChanged)
+        try await waitUntil { messages.loadCount == 2 }
+        submit.sendActions(for: .touchUpInside)
+        let waiting: DirectMessageDrafts.Delivery = confirmed ? .awaitingSync : .checking
+        try await waitUntil { drafts[key].delivery == waiting }
+        #expect(drafts[key].text == (confirmed ? "" : "原文"))
+        #expect(drafts.beginSending(key) == nil)
+        if !confirmed { #expect(!submit.isEnabled) }
+
+        // 发送之前已在途的旧响应不能结束发送后的回查。
+        messages.pauseLoadNumber = 3
+        messages.canFinish = true
+        try await waitUntil { messages.loadCount == 3 }
+        #expect(drafts[key].delivery == waiting)
+        messages.error = URLError(.notConnectedToInternet)
+        messages.pauseLoadNumber = nil
+        try await waitUntil { table.refreshControl?.isRefreshing == false && messages.completedLoadCount == 3 }
+        if confirmed {
+            #expect(drafts[key].delivery == .awaitingSync)
+            let status = try #require(controller.view.notificationTestView(identifier: "direct-message-delivery-status") as? UILabel)
+            #expect(status.text == DirectMessageL10n.text("已发送，待同步"))
+            messages.error = nil
+            submit.sendActions(for: .touchUpInside)
+            try await waitUntil { drafts[key].delivery == .idle }
+        } else {
+            try await waitUntil { drafts[key].delivery == .unconfirmed }
+            #expect(drafts[key].text == "原文")
+            #expect(submit.isEnabled)
         }
-        try await waitUntil {
-            publishedUnreadCounts.values.last == .zero
+        #expect(messages.sent == ["原文"])
+    }
+
+    @Test(arguments: [false, true])
+    func chatHidesOldDraftOnSessionChangeAndRestoresOnlyForItsOwner(sameOwner: Bool) async throws {
+        let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/31037")))
+        let drafts = DirectMessageDrafts()
+        let url = try #require(URL(string: "https://fixture.invalid/photo.png"))
+        drafts[key] = .init(text: "私有草稿", attachments: [
+            .init(id: "photo", thumbnail: UIImage(systemName: "photo"), state: .ready(url))
+        ])
+        let messages = StubDirectMessageLoader()
+        messages.canFinish = true
+        let controller = DirectMessageViewController(peerID: key.peer, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), drafts: drafts, isForeground: { true })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        defer {
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+            window.isHidden = true
         }
-        #expect(navigationController.topViewController is NodeSeekWebViewController)
+        let input = try #require(controller.view.notificationTestView(identifier: "direct-message-input") as? UITextView)
+        let strip = try #require(controller.view.notificationTestView(identifier: "direct-message-attachments"))
+        let table = try #require(controller.view.firstSubview(of: UITableView.self))
+        let state = try #require(controller.view.notificationTestView(identifier: "direct-message-state-message") as? UILabel)
+        try await waitUntil { input.text == "私有草稿" && table.numberOfRows(inSection: 0) == 3 }
+        let uid = sameOwner ? key.owner : 31038
+        await store.replaceSnapshot(.init(displayName: "已登录", isLoggedIn: true,
+                                          profileURL: URL(string: "https://www.nodeseek.com/space/\(uid)")))
+        NotificationCenter.default.post(name: .nodeSeekAccountSessionDidChange, object: nil)
+        #expect(input.text.isEmpty)
+        #expect(strip.isHidden && table.isHidden)
+
+        if sameOwner {
+            try await waitUntil { input.text == "私有草稿" && !strip.isHidden && !table.isHidden }
+        } else {
+            try await waitUntil { state.text == DirectMessageL10n.text("会话账号已切换") }
+            #expect(input.text.isEmpty)
+            #expect(table.isHidden && table.numberOfRows(inSection: 0) == 0)
+            #expect(messages.loadCount == 1)
+        }
+        #expect(drafts[key].text == "私有草稿")
+        #expect(drafts[key].attachments.map(\.id) == ["photo"])
+    }
+
+    @Test func privateChatMarksOnlyIncomingUnreadOnceHistoryLoads() async throws {
+        let notifications = StubNotificationViewClient(unreadCount: .zero)
+        let store = makeCurrentAccountStore()
+        await store.save(AccountResponse(
+            displayName: "我", isLoggedIn: true, profileURL: URL(string: "https://www.nodeseek.com/space/31037")
+        ))
+        let messages = StubDirectMessageLoader()
+        let controller = DirectMessageViewController(
+            peerID: 14496, name: "林舟", accountStore: store, client: messages,
+            notifications: notifications, isForeground: { true }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        defer {
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+            window.isHidden = true
+        }
+        let skeleton = try #require(controller.view.notificationTestView(identifier: "direct-message-skeleton"))
+        #expect(!skeleton.isHidden)
+        #expect(await notifications.markViewedCalls().isEmpty)
+        messages.canFinish = true
+        try await waitUntilAsync(timeoutNanoseconds: 3_000_000_000) {
+            await notifications.markViewedCalls() == [StubNotificationViewClient.MarkViewedCall(ids: [920], tab: .message)]
+        }
+        #expect(skeleton.isHidden)
+    }
+
+    @Test func privateChatSkeletonReturnsOnRetryAndYieldsToEmptyState() async throws {
+        let store = makeCurrentAccountStore()
+        await store.save(AccountResponse(
+            displayName: "我", isLoggedIn: true, profileURL: URL(string: "https://www.nodeseek.com/space/31037")
+        ))
+        let messages = StubDirectMessageLoader()
+        messages.error = URLError(.notConnectedToInternet)
+        let controller = DirectMessageViewController(
+            peerID: 14496, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), isForeground: { true }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        defer {
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+            window.isHidden = true
+        }
+
+        let skeleton = try #require(controller.view.notificationTestView(identifier: "direct-message-skeleton"))
+        let retry = try #require(controller.view.notificationTestView(identifier: "direct-message-state-action") as? UIButton)
+        let message = try #require(controller.view.notificationTestView(identifier: "direct-message-state-message") as? UILabel)
+        #expect(!skeleton.isHidden)
+        #expect(retry.isHidden)
+
+        messages.canFinish = true
+        try await waitUntil { !retry.isHidden }
+        #expect(skeleton.isHidden)
+
+        messages.canFinish = false
+        messages.error = nil
+        messages.historyOverride = .init(success: true, peer: .init(id: 14496, name: "林舟"), messages: [])
+        retry.sendActions(for: .touchUpInside)
+        #expect(!skeleton.isHidden)
+        #expect(retry.isHidden)
+        messages.canFinish = true
+        try await waitUntil { message.text == DirectMessageL10n.text("还没有私信") }
+        #expect(skeleton.isHidden)
+
+        messages.canFinish = false
+        let table = try #require(controller.view.firstSubview(of: UITableView.self))
+        table.refreshControl?.sendActions(for: .valueChanged)
+        #expect(skeleton.isHidden)
+        #expect(message.text == DirectMessageL10n.text("还没有私信"))
+    }
+
+    @Test func loadingEarlierChatRowsPreservesTheVisibleMessagePosition() async throws {
+        let store = makeCurrentAccountStore()
+        await store.save(AccountResponse(
+            displayName: "我", isLoggedIn: true, profileURL: URL(string: "https://www.nodeseek.com/space/31037")
+        ))
+        let rows = (1...45).map { id in
+            """
+            {"id":\(id),"sender_id":31037,"receiver_id":14496,"content":"历史消息 \(id)","created_at":0,"viewed":1,"is_markdown":0}
+            """
+        }
+        let fixture = """
+        {"success":true,"talkTo":{"member_id":14496,"member_name":"林舟"},"msgArray":[\(rows.joined(separator: ","))]}
+        """
+        let messages = StubDirectMessageLoader()
+        messages.historyOverride = try JSONDecoder().decode(DirectMessageHistory.self, from: Data(fixture.utf8))
+        messages.canFinish = true
+        let controller = DirectMessageViewController(
+            peerID: 14496, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), isForeground: { true }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        defer {
+            controller.beginAppearanceTransition(false, animated: false)
+            controller.endAppearanceTransition()
+            window.isHidden = true
+        }
+        let table = try #require(controller.view.firstSubview(of: UITableView.self))
+        try await waitUntil { table.numberOfRows(inSection: 0) == 31 }
+        controller.additionalSafeAreaInsets.bottom = 310
+        controller.view.layoutIfNeeded()
+        let lastRow = IndexPath(row: 30, section: 0)
+        try await waitUntil { table.indexPathsForVisibleRows?.contains(lastRow) == true }
+        #expect(table.rectForRow(at: lastRow).maxY <= table.bounds.maxY + 1)
+        controller.additionalSafeAreaInsets.bottom = 0
+        controller.view.layoutIfNeeded()
+        await Task.yield()
+        let oldIndex = IndexPath(row: 1, section: 0)
+        table.setContentOffset(CGPoint(x: 0, y: 18), animated: false)
+        table.layoutIfNeeded()
+        let oldPosition = table.rectForRow(at: oldIndex).minY - table.contentOffset.y
+        table.delegate?.tableView?(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+        try await waitUntil { table.numberOfRows(inSection: 0) == 45 }
+        let newIndex = IndexPath(row: 15, section: 0)
+        #expect(table.cellForRow(at: newIndex)?.accessibilityIdentifier == "direct-message-row-16")
+        let newPosition = table.rectForRow(at: newIndex).minY - table.contentOffset.y
+        #expect(abs(newPosition - oldPosition) <= 2)
     }
 }
 
 @MainActor
-private final class PublishedUnreadCounts {
-    private(set) var values: [NodeSeekNotificationUnreadCount] = []
+private final class StubDirectMessageLoader: DirectMessageLoading {
+    var canFinish = false
+    var error: Error?
+    var historyOverride: DirectMessageHistory?
+    var pauseLoadNumber: Int?
+    var sendError: Error?
+    private(set) var loadCount = 0
+    private(set) var completedLoadCount = 0
+    private(set) var sent: [String] = []
 
-    func append(_ unreadCount: NodeSeekNotificationUnreadCount) {
-        values.append(unreadCount)
+    func load(peerID: Int, as identity: DirectMessageIdentity) async throws -> DirectMessageHistory {
+        loadCount += 1
+        let number = loadCount
+        while !canFinish || pauseLoadNumber == number { try await Task.sleep(nanoseconds: 10_000_000) }
+        defer { completedLoadCount += 1 }
+        if let error { throw error }
+        if let historyOverride { return historyOverride }
+        return try JSONDecoder().decode(DirectMessageHistory.self, from: Data("""
+        {
+            "success": true,
+            "talkTo": {"member_id": 14496, "member_name": "林舟"},
+            "msgArray": [
+                {"id": 918, "sender_id": 14496, "receiver_id": 31037, "content": "旧消息", "created_at": 0, "viewed": 1, "is_markdown": 0},
+                {"id": 919, "sender_id": 31037, "receiver_id": 14496, "content": "发出的消息", "created_at": 0, "viewed": 0, "is_markdown": 0},
+                {"id": 920, "sender_id": 14496, "receiver_id": 31037, "content": "新消息", "created_at": 0, "viewed": 0, "is_markdown": 0}
+            ]
+        }
+        """.utf8))
+    }
+
+    func send(_ text: String, to peerID: Int, as identity: DirectMessageIdentity) async throws {
+        sent.append(text)
+        if let sendError { throw sendError }
     }
 }
 

@@ -72,9 +72,10 @@ nonisolated struct DetailTextAppearance: Sendable, Equatable {
     let pointSize: CGFloat
     let scale: CGFloat
     let dark: Bool
+    var compactWidth = false
 
     func hasSameLayout(as other: Self) -> Bool {
-        width == other.width && pointSize == other.pointSize && scale == other.scale
+        width == other.width && pointSize == other.pointSize && scale == other.scale && compactWidth == other.compactWidth
     }
 }
 
@@ -211,8 +212,10 @@ nonisolated enum DetailTextTypesetter {
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
-        let height = max(1, ceil(layout.usedRect(for: container).maxY))
-        let size = CGSize(width: max(1, width), height: height)
+        let used = layout.usedRect(for: container)
+        let height = max(1, ceil(used.maxY))
+        let renderedWidth = appearance.compactWidth ? min(width, ceil(used.maxX)) : width
+        let size = CGSize(width: max(1, renderedWidth), height: height)
         let string = storage.string as NSString
         var characters: [DetailTextSnapshot.CharacterBox] = []
         var stickers: [DetailTextSnapshot.Sticker] = []

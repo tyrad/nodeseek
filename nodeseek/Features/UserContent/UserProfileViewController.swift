@@ -320,14 +320,15 @@ final class UserProfileViewController: UIViewController {
         header.spacing = 14
         header.isLayoutMarginsRelativeArrangement = true
         header.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20)
-        guard !isSelf else { return header }
-
-        followButton.applyFollowStyle(followed: profile.followed, busy: isUpdatingFollow)
         let messageButton = makeSecondaryButton(title: UserContentL10n.text("私信"), symbol: "bubble.left") { [weak self] in
             self?.openMessage()
         }
-        let actionRow = UIStackView(arrangedSubviews: [followButton, messageButton])
-        if accountID != nil {
+        messageButton.accessibilityIdentifier = "user-profile-message-button"
+        let actionRow = UIStackView(arrangedSubviews: isSelf ? [messageButton] : [followButton, messageButton])
+        if !isSelf {
+            followButton.applyFollowStyle(followed: profile.followed, busy: isUpdatingFollow)
+        }
+        if !isSelf && accountID != nil {
             blockButton.accessibilityIdentifier = "user-profile-block-button"
             actionRow.addArrangedSubview(blockButton)
         }
@@ -601,7 +602,7 @@ final class UserProfileViewController: UIViewController {
     }
 
     private func openMessage() {
-        UserAvatarMenu.openMessage(to: uid, from: self)
+        DirectMessageRouter.open(peerID: uid, name: profile?.name, from: self)
     }
 
     private func openWeb(path: String, query: [URLQueryItem]) {

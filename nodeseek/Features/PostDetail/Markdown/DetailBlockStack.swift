@@ -7,7 +7,7 @@ final class DetailBlockStack: UIStackView {
     private var sectionAppearance: DetailTextAppearance? {
         guard let appearance, window != nil else { return appearance }
         return .init(width: appearance.width, pointSize: appearance.pointSize, scale: appearance.scale,
-                     dark: traitCollection.userInterfaceStyle == .dark)
+                     dark: traitCollection.userInterfaceStyle == .dark, compactWidth: appearance.compactWidth)
     }
     var voteService: NodeSeekVoteServing?
     var onLink: ((URL) -> Void)?
@@ -15,6 +15,7 @@ final class DetailBlockStack: UIStackView {
     /// 签名设置：文字里的链接按此放大点击区，重叠时由 onSignatureLinks 让用户选择。
     var linkTargetSize: CGSize?
     var onPhotos: (([URL], Int) -> Void)?
+    var makeImageView: ((URL, String, CGFloat) -> UIView)?
     var onStickerSizeChange: (() -> Void)?
     var onSizeChange: (() -> Void)?
     /// 图片尺寸由页面统一缓存：已知尺寸按最终高度占位，加载后回写。
@@ -80,7 +81,12 @@ final class DetailBlockStack: UIStackView {
                 switch block {
                 case let .details(line, title, blocks):
                     disclosure(line: line, title: title, blocks: blocks, in: stack, width: width)
-                case let .image(alt, url): appendLegacy([.image(.init(url: url, altText: alt))], to: stack, width: width)
+                case let .image(alt, url):
+                    if let makeImageView {
+                        stack.addArrangedSubview(makeImageView(url, alt, width))
+                    } else {
+                        appendLegacy([.image(.init(url: url, altText: alt))], to: stack, width: width)
+                    }
                 case .stardust(let receipt): appendLegacy([.stardust(receipt)], to: stack, width: width)
                 case .vote(let id): appendLegacy([.vote(id)], to: stack, width: width)
                 case .terminal(let ansi): appendLegacy([.terminal(.init(ansi: ansi))], to: stack, width: width)

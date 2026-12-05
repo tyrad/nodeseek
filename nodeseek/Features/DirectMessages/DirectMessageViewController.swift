@@ -1,0 +1,1708 @@
+import SafariServices
+import UIKit
+
+final class DirectMessageViewController: UIViewController {
+    static let conversationDidChange = Notification.Name("nodeSeekDirectMessageConversationDidChange")
+
+    private nonisolated final class MessageLayout: Sendable {
+        let content: String
+        let isMarkdown: Int
+        let appearance: DetailTextAppearance
+        let blocks: [DetailLayoutBlock]
+        let textOffset: CGFloat
+
+        init(_ message: DirectMessage, appearance: DetailTextAppearance) {
+            self.content = message.content
+            self.isMarkdown = message.isMarkdown
+            self.appearance = appearance
+            self.blocks = DetailFloorRenderer().layoutMessage(message.content, markdown: message.isMarkdown != 0, appearance: appearance)
+            self.textOffset = DirectMessageCell.textAlignmentOffset(in: blocks, pointSize: appearance.pointSize)
+        }
+    }
+
+    let peerID: Int
+    private let accountStore: CurrentAccountStore
+    private let client: DirectMessageLoading
+    private let notifications: NodeSeekNotificationClientProtocol
+    private let drafts: DirectMessageDrafts
+    private let isForeground: @MainActor () -> Bool
+    private let tableView = UITableView(frame: .zero, style: .plain)
+    private let composer = UIView()
+    private let composerFadeView = PostDetailReplyBarFadeView()
+    private let glassContainer = UIVisualEffectView()
+    private let inputGlass = UIVisualEffectView()
+    private let input = UITextView()
+    private let placeholder = UILabel()
+    private let addImage = UIButton(type: .system)
+    private let submit = UIButton(type: .system)
+    private let attachments = DirectMessageAttachmentStrip()
+    private let attachmentSeparator = UIView()
+    private let deliveryRow = UIStackView()
+    private let deliveryIcon = UIImageView()
+    private let deliverySpinner = UIActivityIndicatorView(style: .medium)
+    private let deliveryLabel = UILabel()
+    private var imageUploader: NewDiscussionImageUploader?
+    private var imageBrowser: DetailPhotoBrowserPresenter?
+    private let latest = UIButton(type: .system)
+    private let stateView = UIStackView()
+    private let stateIcon = UIImageView()
+    private let stateLabel = UILabel()
+    private let stateAction = UIButton(type: .system)
+    private let backgroundView = UIView()
+    private let skeleton = DirectMessageSkeletonView()
+    private let peerTitleButton = DirectMessagePeerTitleButton()
+    private let contentAreaGuide = UILayoutGuide()
+    private var keyboardDismiss: KeyboardDismissCoordinator?
+    private var inputHeight: NSLayoutConstraint!
+    private lazy var compactSubmitWidth = submit.widthAnchor.constraint(equalToConstant: 44)
+    private var previousBackButton: (item: UINavigationItem, mode: UINavigationItem.BackButtonDisplayMode)?
+    private var timeline = DirectMessageTimeline()
+    private let messageLayouts: NSCache<NSNumber, MessageLayout> = {
+        let cache = NSCache<NSNumber, MessageLayout>()
+        cache.countLimit = 60
+        return cache
+    }()
+    private var identity: DirectMessageIdentity?
+    private var ownerID: Int?
+    private var ownerName: String?
+    private var peerName: String?
+    private var isSessionVerified = false
+    private var protectedAnchor: ScrollAnchor?
+    private var draftKey: DirectMessageDrafts.Key? {
+        guard isSessionVerified, let ownerID else { return nil }
+        return DirectMessageDrafts.Key(owner: ownerID, peer: peerID)
+    }
+    private var loadTask: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
+    private var markTask: Task<Void, Never>?
+    private var seenIDs: Set<Int> = []
+    private var attemptedReadIDs: Set<Int> = []
+    private var generation = 0
+    private var refreshAgain = false
+    private var isVisible = false
+    private var didLoadHistory = false
+    private var loginRequired = false
+    private var hasNewerMessages = false
+    private var followsLatest = true
+    private var pollInterval: UInt64 = 10
+    private var previousListSize: CGSize = .zero
+    private var previousBottomInset: CGFloat = 0
+    private var applyingRows = false
+    private var earlierTask: Task<Void, Never>?
+    private var isLoadingEarlier = false
+    private var layoutTask: Task<Void, Never>?
+    private var pendingLayouts: [Int: DirectMessage] = [:]
+    private var displayedPending: DirectMessageDrafts.PendingMessage?
+    private var displayedSyncFailed = false
+    private var isSyncingInput = false
+
+    init(
+        peerID: Int,
+        name: String?,
+        identity: DirectMessageIdentity? = nil,
+        accountStore: CurrentAccountStore = .shared,
+        client: DirectMessageLoading? = nil,
+        notifications: NodeSeekNotificationClientProtocol? = nil,
+        drafts: DirectMessageDrafts? = nil,
+        isForeground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
+    ) {
+        self.peerID = peerID
+        self.accountStore = accountStore
+        self.client = client ?? DirectMessageClient(accountStore: accountStore)
+        self.notifications = notifications ?? NodeSeekNotificationClient()
+        self.drafts = drafts ?? .shared
+        self.isForeground = isForeground
+        self.identity = identity
+        ownerID = identity?.userID
+        peerName = name?.isEmpty == false ? name : nil
+        super.init(nibName: nil, bundle: nil)
+        title = DirectMessageL10n.text("私信")
+        navigationItem.largeTitleDisplayMode = .never
+        hidesBottomBarWhenPushed = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configureBackButton(from previous: UIViewController) {
+        let item = previous.navigationItem
+        let previousTitle = item.backButtonTitle ?? item.title ?? previous.title
+        guard previousTitle == (peerName ?? title), item.backButtonDisplayMode != .minimal else { return }
+        previousBackButton = (item, item.backButtonDisplayMode)
+        item.backButtonDisplayMode = .minimal
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        configureMenu()
+        configureList()
+        configureComposer()
+        configureState()
+        configureObservers()
+        updateSessionVisibility()
+        updateDraft()
+    }
+
+    private func configureMenu() {
+        peerTitleButton.addTarget(self, action: #selector(openPeerProfile), for: .touchUpInside)
+        let refreshAction = UIAction(title: DirectMessageL10n.text("刷新"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+            self?.refresh(afterCurrent: true)
+        }
+        let webAction = UIAction(title: DirectMessageL10n.text("访问原网页"), image: UIImage(systemName: "globe")) { [weak self] _ in
+            guard let self, isSessionVerified else { return }
+            let url = NodeSeekNotificationURLBuilder.webURL(fragment: "/message?mode=talk&to=\(peerID)")
+            navigationController?.pushViewController(NodeSeekWebViewController(url: url), animated: true)
+        }
+        let moreSymbol: String
+        if #available(iOS 26.0, *) {
+            moreSymbol = "ellipsis"
+        } else {
+            moreSymbol = "ellipsis.circle"
+        }
+        let more = UIBarButtonItem(image: UIImage(systemName: moreSymbol),
+                                   menu: UIMenu(children: [refreshAction, webAction]))
+        more.accessibilityLabel = DirectMessageL10n.text("更多")
+        more.accessibilityIdentifier = "direct-message-more"
+        navigationItem.rightBarButtonItem = more
+    }
+
+    @objc private func openPeerProfile() {
+        guard isSessionVerified else { return }
+        navigationController?.pushViewController(UserProfileViewController(uid: peerID), animated: true)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        isVisible = true
+        refresh()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        isVisible = false
+        stopRefreshing()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isMovingFromParent || navigationController?.viewControllers.contains(self) != true else { return }
+        if let previousBackButton {
+            previousBackButton.item.backButtonDisplayMode = previousBackButton.mode
+            self.previousBackButton = nil
+        }
+        cancelImageUploads()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateInputHeight()
+        updateInputGlassCornerRadius()
+        let bottomInsetChanged = updateListBottomInset()
+        let size = tableView.bounds.size
+        let sizeChanged = previousListSize != size
+        guard sizeChanged || bottomInsetChanged else { return }
+        let widthChanged = abs(previousListSize.width - size.width) >= 1
+        previousListSize = size
+        if widthChanged && didLoadHistory && !applyingRows {
+            let anchor = scrollAnchor()
+            Task { [weak self] in
+                guard let self, tableView.bounds.width == size.width else { return }
+                await prepareLayouts(for: Array(timeline.visibleMessages.suffix(30)))
+                guard isSessionVerified, tableView.bounds.width == size.width else { return }
+                reloadRows(anchor: anchor, stickToBottom: followsLatest)
+            }
+            return
+        }
+        guard followsLatest, !applyingRows else { return }
+        // 等表格完成本次尺寸或底部内边距变化，避免 UIKit 用旧行高重置刚定位的偏移量。
+        let expectedInset = tableView.adjustedContentInset.bottom
+        DispatchQueue.main.async { [weak self] in
+            guard let self, tableView.bounds.size == size,
+                  abs(tableView.adjustedContentInset.bottom - expectedInset) < 1,
+                  followsLatest, !tableView.isTracking, !tableView.isDecelerating else { return }
+            tableView.layoutIfNeeded()
+            scrollToLatest()
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true {
+            skeleton.setNeedsDisplay()
+            updateLegacyGlassChrome()
+        }
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            updateTextStyle()
+        }
+    }
+
+    private func configureList() {
+        view.backgroundColor = .systemBackground
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.accessibilityIdentifier = "direct-message-list"
+        tableView.backgroundColor = .clear
+        tableView.backgroundView = backgroundView
+        tableView.separatorStyle = .none
+        tableView.contentInsetAdjustmentBehavior = .automatic
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 44
+        tableView.keyboardDismissMode = .interactive
+        tableView.alwaysBounceVertical = true
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.register(DirectMessageCell.self, forCellReuseIdentifier: "message")
+        tableView.register(DirectMessageEarlierCell.self, forCellReuseIdentifier: "earlier")
+        let refreshControl = UIRefreshControl()
+        refreshControl.addTarget(self, action: #selector(refreshRequested), for: .valueChanged)
+        tableView.refreshControl = refreshControl
+        view.addSubview(tableView)
+
+        skeleton.translatesAutoresizingMaskIntoConstraints = false
+        backgroundView.addSubview(skeleton)
+
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tableView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            skeleton.leadingAnchor.constraint(equalTo: backgroundView.leadingAnchor),
+            skeleton.trailingAnchor.constraint(equalTo: backgroundView.trailingAnchor),
+            skeleton.topAnchor.constraint(equalTo: safe.topAnchor),
+            skeleton.bottomAnchor.constraint(equalTo: backgroundView.bottomAnchor)
+        ])
+    }
+
+    private func configureComposer() {
+        view.addSubview(composerFadeView)
+        composer.translatesAutoresizingMaskIntoConstraints = false
+        composer.backgroundColor = .clear
+        view.addSubview(composer)
+
+        if #available(iOS 26.0, *) {
+            // 系统滚动边缘效果：气泡滚到输入栏下方时柔和模糊淡出，强化液态玻璃通透感。
+            let interaction = UIScrollEdgeElementContainerInteraction()
+            interaction.scrollView = tableView
+            interaction.edge = .bottom
+            composer.addInteraction(interaction)
+            composerFadeView.isEnabled = false
+            composerFadeView.isHidden = true
+
+            let containerEffect = UIGlassContainerEffect()
+            containerEffect.spacing = 8
+            glassContainer.effect = containerEffect
+        } else {
+            composerFadeView.isEnabled = true
+            composerFadeView.isHidden = false
+        }
+        glassContainer.translatesAutoresizingMaskIntoConstraints = false
+        composer.addSubview(glassContainer)
+
+        if #available(iOS 26.0, *) {
+            inputGlass.effect = UIGlassEffect(style: .regular)
+        } else {
+            inputGlass.effect = UIBlurEffect(style: .systemChromeMaterial)
+            inputGlass.layer.borderWidth = 0.5
+        }
+        inputGlass.layer.cornerRadius = 22
+        inputGlass.layer.cornerCurve = .continuous
+        inputGlass.clipsToBounds = true
+        inputGlass.translatesAutoresizingMaskIntoConstraints = false
+
+        input.backgroundColor = .clear
+        input.textColor = .label
+        input.accessibilityIdentifier = "direct-message-input"
+        input.accessibilityLabel = DirectMessageL10n.text("输入私信")
+        input.returnKeyType = .default
+        input.delegate = self
+        input.textContainerInset = UIEdgeInsets(top: 11, left: 2, bottom: 11, right: 2)
+        input.font = DirectMessageCell.font(.body, traits: traitCollection)
+        inputHeight = input.heightAnchor.constraint(equalToConstant: 44)
+        inputHeight.isActive = true
+
+        placeholder.text = DirectMessageL10n.text("输入私信")
+        placeholder.font = input.font
+        placeholder.textColor = .placeholderText
+        placeholder.isAccessibilityElement = false
+        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        placeholder.isUserInteractionEnabled = false
+        input.addSubview(placeholder)
+        NSLayoutConstraint.activate([
+            placeholder.leadingAnchor.constraint(equalTo: input.frameLayoutGuide.leadingAnchor, constant: 7),
+            placeholder.trailingAnchor.constraint(lessThanOrEqualTo: input.frameLayoutGuide.trailingAnchor, constant: -6),
+            placeholder.topAnchor.constraint(equalTo: input.frameLayoutGuide.topAnchor, constant: 11)
+        ])
+
+        addImage.accessibilityIdentifier = "direct-message-add-image"
+        addImage.accessibilityLabel = DirectMessageL10n.text("添加图片")
+        addImage.translatesAutoresizingMaskIntoConstraints = false
+        addImage.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        addImage.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        addImage.addTarget(self, action: #selector(startImageInsertion), for: .touchUpInside)
+        configureAddImageButton(hasError: false)
+
+        submit.accessibilityIdentifier = "direct-message-submit"
+        submit.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        submit.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        submit.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
+        submit.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        submit.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+
+        attachmentSeparator.backgroundColor = .clear
+        attachmentSeparator.isHidden = true
+        attachmentSeparator.translatesAutoresizingMaskIntoConstraints = false
+        let hairline = UIView()
+        hairline.backgroundColor = UIColor.separator.withAlphaComponent(0.28)
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        attachmentSeparator.addSubview(hairline)
+        NSLayoutConstraint.activate([
+            attachmentSeparator.heightAnchor.constraint(equalToConstant: 1),
+            hairline.leadingAnchor.constraint(equalTo: attachmentSeparator.leadingAnchor, constant: 14),
+            hairline.trailingAnchor.constraint(equalTo: attachmentSeparator.trailingAnchor, constant: -14),
+            hairline.centerYAnchor.constraint(equalTo: attachmentSeparator.centerYAnchor),
+            hairline.heightAnchor.constraint(equalToConstant: 0.5)
+        ])
+
+        deliveryIcon.contentMode = .scaleAspectFit
+        deliveryIcon.setContentHuggingPriority(.required, for: .horizontal)
+        deliveryIcon.translatesAutoresizingMaskIntoConstraints = false
+        deliveryIcon.widthAnchor.constraint(equalToConstant: 14).isActive = true
+        deliveryIcon.heightAnchor.constraint(equalToConstant: 14).isActive = true
+
+        deliverySpinner.transform = CGAffineTransform(scaleX: 0.72, y: 0.72)
+        deliverySpinner.hidesWhenStopped = true
+        deliverySpinner.setContentHuggingPriority(.required, for: .horizontal)
+
+        deliveryLabel.numberOfLines = 0
+        deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium, traits: traitCollection)
+        deliveryLabel.accessibilityIdentifier = "direct-message-delivery-status"
+
+        deliveryRow.axis = .horizontal
+        deliveryRow.alignment = .center
+        deliveryRow.spacing = 6
+        deliveryRow.isLayoutMarginsRelativeArrangement = true
+        deliveryRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 14)
+        deliveryRow.addArrangedSubview(deliveryIcon)
+        deliveryRow.addArrangedSubview(deliverySpinner)
+        deliveryRow.addArrangedSubview(deliveryLabel)
+        deliveryRow.isHidden = true
+
+        let inputRow = UIStackView(arrangedSubviews: [input, submit])
+        inputRow.axis = .horizontal
+        inputRow.alignment = .bottom
+        inputRow.spacing = 2
+        inputRow.isLayoutMarginsRelativeArrangement = true
+        inputRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 0)
+
+        attachments.onPreview = { [weak self] in self?.previewAttachment($0) }
+        attachments.onRemove = { [weak self] in self?.removeAttachment($0) }
+
+        let capsuleStack = UIStackView(arrangedSubviews: [attachments, attachmentSeparator, deliveryRow, inputRow])
+        capsuleStack.axis = .vertical
+        capsuleStack.spacing = 0
+        capsuleStack.translatesAutoresizingMaskIntoConstraints = false
+        inputGlass.contentView.addSubview(capsuleStack)
+
+        let composerRow = UIStackView(arrangedSubviews: [addImage, inputGlass])
+        composerRow.axis = .horizontal
+        composerRow.alignment = .bottom
+        composerRow.spacing = 8
+        composerRow.translatesAutoresizingMaskIntoConstraints = false
+        glassContainer.contentView.addSubview(composerRow)
+
+        latest.translatesAutoresizingMaskIntoConstraints = false
+        latest.accessibilityIdentifier = "direct-message-latest"
+        var latestConfig = PostDetailReplyBarStyle.glassConfiguration()
+        latestConfig.image = UIImage(systemName: "arrow.down")
+        latestConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 12, weight: .bold)
+        latestConfig.imagePadding = 6
+        latestConfig.baseForegroundColor = .label
+        latestConfig.title = DirectMessageL10n.text("最新消息")
+        latestConfig.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
+        latestConfig.titleTextAttributesTransformer = buttonTypography(.footnote, weight: .semibold)
+        latest.configuration = latestConfig
+        latest.addTarget(self, action: #selector(latestTapped), for: .touchUpInside)
+        latest.isHidden = true
+        view.addSubview(latest)
+
+        let safe = view.safeAreaLayoutGuide
+        view.addLayoutGuide(contentAreaGuide)
+        NSLayoutConstraint.activate([
+            contentAreaGuide.topAnchor.constraint(equalTo: safe.topAnchor),
+            contentAreaGuide.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            contentAreaGuide.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            contentAreaGuide.bottomAnchor.constraint(equalTo: composer.topAnchor),
+
+            composerFadeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            composerFadeView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            composerFadeView.topAnchor.constraint(equalTo: composer.topAnchor, constant: -24),
+            composerFadeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            composer.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            composer.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+
+            glassContainer.leadingAnchor.constraint(equalTo: composer.leadingAnchor, constant: 12),
+            glassContainer.trailingAnchor.constraint(equalTo: composer.trailingAnchor, constant: -12),
+            glassContainer.topAnchor.constraint(equalTo: composer.topAnchor, constant: 6),
+            glassContainer.bottomAnchor.constraint(equalTo: composer.bottomAnchor, constant: -8),
+
+            composerRow.leadingAnchor.constraint(equalTo: glassContainer.contentView.leadingAnchor),
+            composerRow.trailingAnchor.constraint(equalTo: glassContainer.contentView.trailingAnchor),
+            composerRow.topAnchor.constraint(equalTo: glassContainer.contentView.topAnchor),
+            composerRow.bottomAnchor.constraint(equalTo: glassContainer.contentView.bottomAnchor),
+
+            capsuleStack.leadingAnchor.constraint(equalTo: inputGlass.contentView.leadingAnchor),
+            capsuleStack.trailingAnchor.constraint(equalTo: inputGlass.contentView.trailingAnchor),
+            capsuleStack.topAnchor.constraint(equalTo: inputGlass.contentView.topAnchor),
+            capsuleStack.bottomAnchor.constraint(equalTo: inputGlass.contentView.bottomAnchor),
+
+            latest.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -14),
+            latest.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -10),
+            latest.heightAnchor.constraint(greaterThanOrEqualToConstant: 40)
+        ])
+        updateLegacyGlassChrome()
+    }
+
+    private func configureAddImageButton(hasError: Bool) {
+        var config = PostDetailReplyBarStyle.glassConfiguration()
+        config.image = UIImage(systemName: hasError ? "exclamationmark.circle.fill" : "photo")
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+        config.baseForegroundColor = hasError ? .systemRed : .label
+        config.contentInsets = .zero
+        addImage.configuration = config
+    }
+
+    private func updateInputGlassCornerRadius() {
+        let height = inputGlass.bounds.height
+        guard height > 0 else { return }
+        let radius = min(height / 2, 22)
+        if abs(inputGlass.layer.cornerRadius - radius) > 0.5 {
+            inputGlass.layer.cornerRadius = radius
+        }
+    }
+
+    private func updateLegacyGlassChrome() {
+        if #unavailable(iOS 26.0) {
+            inputGlass.layer.borderColor = UIColor.separator.withAlphaComponent(0.45).resolvedColor(with: traitCollection).cgColor
+        }
+    }
+
+    @discardableResult
+    private func updateListBottomInset() -> Bool {
+        let occupiedBottom: CGFloat = composer.isHidden ? 0 : max(0, tableView.frame.maxY - composer.frame.minY)
+        let extraBottom = max(0, occupiedBottom - tableView.safeAreaInsets.bottom) + 10
+        guard abs(tableView.contentInset.bottom - extraBottom) > 0.5 else { return false }
+        tableView.contentInset.bottom = extraBottom
+        tableView.verticalScrollIndicatorInsets.bottom = extraBottom
+        let newAdjusted = tableView.adjustedContentInset.bottom
+        let changed = abs(previousBottomInset - newAdjusted) > 0.5
+        previousBottomInset = newAdjusted
+        return changed
+    }
+
+    private func configureState() {
+        stateIcon.contentMode = .scaleAspectFit
+        stateIcon.tintColor = .tertiaryLabel
+        stateIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 38, weight: .light)
+        stateIcon.isHidden = true
+
+        stateLabel.numberOfLines = 0
+        stateLabel.font = DirectMessageCell.font(.body, traits: traitCollection)
+        stateLabel.textAlignment = .center
+        stateLabel.textColor = .secondaryLabel
+        stateLabel.accessibilityIdentifier = "direct-message-state-message"
+
+        var actionConfig = UIButton.Configuration.filled()
+        actionConfig.baseBackgroundColor = .label
+        actionConfig.baseForegroundColor = .systemBackground
+        actionConfig.cornerStyle = .capsule
+        actionConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 22, bottom: 10, trailing: 22)
+        actionConfig.titleTextAttributesTransformer = buttonTypography(.body, weight: .medium)
+        stateAction.configuration = actionConfig
+        stateAction.addTarget(self, action: #selector(stateActionTapped), for: .touchUpInside)
+        stateAction.accessibilityIdentifier = "direct-message-state-action"
+        stateAction.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+
+        for element in [stateIcon, stateLabel, stateAction] { stateView.addArrangedSubview(element) }
+        stateView.setCustomSpacing(16, after: stateLabel)
+        stateView.axis = .vertical
+        stateView.alignment = .center
+        stateView.spacing = 10
+        stateView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stateView)
+        NSLayoutConstraint.activate([
+            stateView.centerXAnchor.constraint(equalTo: contentAreaGuide.centerXAnchor),
+            stateView.centerYAnchor.constraint(equalTo: contentAreaGuide.centerYAnchor),
+            stateView.leadingAnchor.constraint(greaterThanOrEqualTo: contentAreaGuide.leadingAnchor, constant: 28),
+            stateView.trailingAnchor.constraint(lessThanOrEqualTo: contentAreaGuide.trailingAnchor, constant: -28)
+        ])
+        keyboardDismiss = KeyboardDismissCoordinator(rootView: view, backgrounds: [
+            view, composer, tableView, backgroundView, stateView, stateLabel, stateIcon
+        ])
+        showState(nil, action: nil, isLoading: true)
+    }
+
+    private func configureObservers() {
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(refreshRequested), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(willResignActive), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(refreshRequested), name: .nodeSeekRemoteNotificationDidArrive, object: nil)
+        center.addObserver(self, selector: #selector(accountDidChange), name: .nodeSeekAccountSessionDidChange, object: nil)
+        center.addObserver(self, selector: #selector(updateDraft), name: DirectMessageDrafts.didChange, object: drafts)
+        center.addObserver(self, selector: #selector(updateTextStyle), name: AppTextSizeSettings.didChangeNotification, object: nil)
+    }
+
+    @objc private func updateTextStyle() {
+        guard isViewLoaded else { return }
+        skeleton.setNeedsDisplay()
+        let anchor = scrollAnchor()
+        let stickToBottom = followsLatest
+        input.font = DirectMessageCell.font(.body, traits: traitCollection)
+        placeholder.font = input.font
+        stateLabel.font = input.font
+        deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium, traits: traitCollection)
+        stateAction.configuration?.titleTextAttributesTransformer = buttonTypography(.body, weight: .medium)
+        latest.configuration?.titleTextAttributesTransformer = buttonTypography(.footnote, weight: .semibold)
+        peerTitleButton.updateTypography(traits: traitCollection)
+        updateDraft()
+        Task { [weak self] in
+            guard let self else { return }
+            await prepareLayouts(for: visibleRowsToLayout())
+            if isSessionVerified { reloadRows(anchor: anchor, stickToBottom: stickToBottom) }
+        }
+    }
+
+    private func buttonTypography(_ textStyle: UIFont.TextStyle, weight: UIFont.Weight = .regular) -> UIConfigurationTextAttributesTransformer {
+        let font = DirectMessageCell.font(textStyle, weight: weight, traits: traitCollection)
+        return UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = font
+            return attributes
+        }
+    }
+
+    private var canRefresh: Bool {
+        isVisible && view.window != nil && isForeground()
+    }
+
+    @objc private func refreshRequested() {
+        refresh()
+    }
+
+    @objc private func willResignActive() {
+        stopRefreshing()
+    }
+
+    @objc private func accountDidChange() {
+        stopRefreshing()
+        hideUnverifiedConversation()
+        loginRequired = false
+        if presentedViewController != nil { dismiss(animated: false) }
+        if isVisible { refresh() }
+    }
+
+    private func stopRefreshing() {
+        generation += 1
+        loadTask?.cancel()
+        markTask?.cancel()
+        pollTask?.cancel()
+        earlierTask?.cancel()
+        layoutTask?.cancel()
+        earlierTask = nil
+        isLoadingEarlier = false
+        layoutTask = nil
+        pendingLayouts.removeAll()
+        loadTask = nil
+        markTask = nil
+        pollTask = nil
+        refreshAgain = false
+    }
+
+    private func refresh(afterCurrent: Bool = false) {
+        guard canRefresh else { return }
+        if loadTask != nil {
+            refreshAgain = refreshAgain || afterCurrent
+            return
+        }
+        pollTask?.cancel()
+        pollTask = nil
+        if !didLoadHistory && !loginRequired { showState(nil, action: nil, isLoading: true) }
+        let token = generation
+        loadTask = Task { [weak self] in await self?.loadHistory(generation: token) }
+    }
+
+    private func loadHistory(generation token: Int) async {
+        defer {
+            if token == generation {
+                loadTask = nil
+                tableView.refreshControl?.endRefreshing()
+                if refreshAgain {
+                    refreshAgain = false
+                    refresh()
+                } else {
+                    schedulePoll()
+                }
+            }
+        }
+        let current = await accountStore.directMessageIdentity()
+        guard token == generation, canRefresh, !AccountSwitchCoordinator.shared.isTransitioning else { return }
+        guard let current else {
+            requireLogin()
+            return
+        }
+        guard current.userID == (ownerID ?? current.userID) else {
+            closeForAccountChange()
+            return
+        }
+        if current != identity {
+            identity = current
+            ownerID = current.userID
+            seenIDs.removeAll()
+            attemptedReadIDs.removeAll()
+        }
+        guard !loginRequired else { return }
+        let key = DirectMessageDrafts.Key(owner: current.userID, peer: peerID)
+        // 发送完成前已发出的 GET 不能用于确认该次发送。
+        let startingDelivery = drafts[key].delivery
+        do {
+            let history = try await client.load(peerID: peerID, as: current)
+            let account = await accountStore.snapshot()?.account
+            guard await accountStore.directMessageIdentity() == current, generation == token, canRefresh,
+                  !AccountSwitchCoordinator.shared.isTransitioning else { return }
+            var candidate = timeline
+            candidate.merge(history.messages)
+            await prepareLayouts(for: Array(candidate.visibleMessages.suffix(30)))
+            guard await accountStore.directMessageIdentity() == current, generation == token, canRefresh,
+                  !AccountSwitchCoordinator.shared.isTransitioning else { return }
+            if account?.nodeSeekUID == current.userID { ownerName = account?.displayName }
+            pollInterval = 10
+            isSessionVerified = true
+            applyHistory(history)
+            drafts.finishHistoryCheck(key, startingAt: startingDelivery, succeeded: true)
+            markRead(in: history.messages, as: current)
+        } catch {
+            guard await accountStore.directMessageIdentity() == current, generation == token, canRefresh,
+                  !Task.isCancelled, !AccountSwitchCoordinator.shared.isTransitioning else { return }
+            if let failure = error as? DirectMessageError, failure == .loginRequired || failure == .sessionChanged {
+                requireLogin()
+            } else {
+                drafts.finishHistoryCheck(key, startingAt: startingDelivery, succeeded: false)
+                pollInterval = 30
+                if !didLoadHistory || !isSessionVerified {
+                    showState(DirectMessageL10n.text("私信加载失败"), action: DirectMessageL10n.text("重试"), icon: "wifi.exclamationmark")
+                }
+            }
+        }
+    }
+
+    private func schedulePoll() {
+        guard canRefresh, !loginRequired else { return }
+        let delay = pollInterval
+        pollTask = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
+            self?.refresh()
+        }
+    }
+
+    private func applyHistory(_ history: DirectMessageHistory) {
+        if !history.peer.name.isEmpty { peerName = history.peer.name }
+        let wasHidden = tableView.isHidden
+        updateSessionVisibility()
+        let previous = timeline.visibleMessages
+        let hadEarlier = timeline.hasEarlier
+        let atBottom = !didLoadHistory || followsLatest
+        let anchor = scrollAnchor() ?? protectedAnchor
+        protectedAnchor = nil
+        timeline.merge(history.messages)
+        let incoming = timeline.visibleMessages
+        didLoadHistory = true
+        if !atBottom, let old = previous.last?.id, let new = incoming.last?.id, new > old {
+            hasNewerMessages = true
+        }
+        // 已读字段变化不影响气泡布局。
+        let contentChanged = !previous.elementsEqual(incoming) {
+            $0.id == $1.id && $0.content == $1.content && $0.isMarkdown == $1.isMarkdown
+        }
+        if wasHidden || contentChanged || hadEarlier != timeline.hasEarlier {
+            reloadRows(anchor: anchor, stickToBottom: atBottom)
+        }
+        setLatestVisible(hasNewerMessages, animated: true)
+        let isEmpty = incoming.isEmpty && pendingRowMessage == nil
+        showState(isEmpty ? DirectMessageL10n.text("还没有私信") : nil,
+                  action: nil,
+                  icon: isEmpty ? "bubble.left.and.bubble.right" : nil)
+        updateDraft()
+    }
+
+    private func markRead(in messages: [DirectMessage], as identity: DirectMessageIdentity) {
+        let confirmed = Set(messages.lazy.filter { $0.viewed != 0 }.map(\.id)).intersection(attemptedReadIDs)
+        if !confirmed.isEmpty {
+            attemptedReadIDs.subtract(confirmed)
+            seenIDs.formUnion(confirmed)
+            publishConversationChange(read: true)
+        }
+        guard canRefresh, markTask == nil else { return }
+        let ids = Set(messages.filter { $0.id > 0 && $0.receiverID == identity.userID && $0.viewed == 0 }.map(\.id))
+            .subtracting(seenIDs)
+        guard !ids.isEmpty else { return }
+        let token = generation
+        markTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if generation == token { markTask = nil }
+            }
+            guard await accountStore.directMessageIdentity() == identity, canRefresh, generation == token,
+                  !AccountSwitchCoordinator.shared.isTransitioning else { return }
+            attemptedReadIDs.formUnion(ids)
+            do {
+                try await notifications.markViewed(ids: ids.sorted(), tab: .message)
+                guard await accountStore.directMessageIdentity() == identity else { return }
+                if generation == token {
+                    attemptedReadIDs.subtract(ids)
+                    seenIDs.formUnion(ids)
+                }
+                publishConversationChange(read: true)
+            } catch {
+                // 后续刷新用服务端的 viewed 判断是否还需要提交。
+            }
+        }
+    }
+
+    private func publishConversationChange(read: Bool) {
+        if read {
+            NotificationCenter.default.post(name: .nodeSeekNotificationReadStateDidChange, object: nil)
+        }
+        NotificationCenter.default.post(name: Self.conversationDidChange, object: nil)
+    }
+
+    private func requireLogin() {
+        stopRefreshing()
+        tableView.refreshControl?.endRefreshing()
+        loginRequired = true
+        hideUnverifiedConversation()
+        showState(DirectMessageL10n.text("登录状态已失效，请重新登录。"),
+                  action: DirectMessageL10n.text("重新登录"),
+                  icon: "person.crop.circle.badge.exclamationmark")
+    }
+
+    private func hideUnverifiedConversation() {
+        if isSessionVerified { protectedAnchor = scrollAnchor() }
+        isSessionVerified = false
+        displayedPending = nil
+        displayedSyncFailed = false
+        input.resignFirstResponder()
+        isSyncingInput = true
+        input.text = ""
+        isSyncingInput = false
+        cancelImageUploads()
+        imageUploader = nil
+        imageBrowser = nil
+        updateSessionVisibility()
+        tableView.reloadData()
+        updateDraft()
+    }
+
+    private func updateSessionVisibility() {
+        let resolvedName = isSessionVerified ? peerName : nil
+        title = resolvedName ?? DirectMessageL10n.text("私信")
+        if let resolvedName {
+            peerTitleButton.configure(memberID: peerID, name: resolvedName, traits: traitCollection)
+            navigationItem.titleView = peerTitleButton
+        } else {
+            navigationItem.titleView = nil
+        }
+        navigationItem.rightBarButtonItem?.isEnabled = isSessionVerified
+        composer.isHidden = !isSessionVerified
+        if composerFadeView.isEnabled {
+            composerFadeView.isHidden = !isSessionVerified
+        }
+        tableView.isHidden = !isSessionVerified && didLoadHistory
+        setLatestVisible(isSessionVerified && hasNewerMessages, animated: false)
+        _ = updateListBottomInset()
+    }
+
+    private func setLatestVisible(_ visible: Bool, animated: Bool) {
+        guard latest.isHidden == visible else { return }
+        guard animated, view.window != nil, !UIAccessibility.isReduceMotionEnabled else {
+            latest.alpha = visible ? 1 : 0
+            latest.transform = .identity
+            latest.isHidden = !visible
+            return
+        }
+        if visible {
+            latest.alpha = 0
+            latest.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.94, y: 0.94)
+            latest.isHidden = false
+            UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0,
+                           options: [.beginFromCurrentState, .allowUserInteraction]) {
+                self.latest.alpha = 1
+                self.latest.transform = .identity
+            }
+        } else {
+            UIView.animate(withDuration: 0.16, delay: 0, options: [.beginFromCurrentState, .curveEaseIn]) {
+                self.latest.alpha = 0
+                self.latest.transform = CGAffineTransform(translationX: 0, y: 6).scaledBy(x: 0.95, y: 0.95)
+            } completion: { _ in
+                if !self.hasNewerMessages || !self.isSessionVerified {
+                    self.latest.isHidden = true
+                    self.latest.transform = .identity
+                }
+            }
+        }
+    }
+
+    private func closeForAccountChange() {
+        stopRefreshing()
+        hideUnverifiedConversation()
+        if let navigationController, navigationController.topViewController === self,
+           navigationController.viewControllers.first !== self {
+            navigationController.popViewController(animated: false)
+        } else {
+            showState(DirectMessageL10n.text("会话账号已切换"), action: nil, icon: "person.2.slash")
+        }
+    }
+
+    private func showState(_ text: String?, action: String?, icon: String? = nil, isLoading: Bool = false) {
+        stateView.isHidden = text == nil
+        skeleton.isHidden = !isLoading
+        if let icon, text != nil {
+            stateIcon.image = UIImage(systemName: icon)
+            stateIcon.isHidden = false
+        } else {
+            stateIcon.image = nil
+            stateIcon.isHidden = true
+        }
+        stateLabel.text = text
+        stateLabel.isHidden = text == nil
+        if var config = stateAction.configuration {
+            config.title = action
+            stateAction.configuration = config
+        } else {
+            stateAction.setTitle(action, for: .normal)
+        }
+        stateAction.isHidden = action == nil
+    }
+
+    @objc private func stateActionTapped() {
+        guard loginRequired else {
+            refresh()
+            return
+        }
+        hideUnverifiedConversation()
+        LoginWebViewController.open(from: self) { [weak self] in
+            self?.loginRequired = false
+            self?.refresh(afterCurrent: true)
+        }
+    }
+
+    @objc private func updateDraft() {
+        guard isViewLoaded else { return }
+        let draft = draftKey.map { drafts[$0] } ?? DirectMessageDrafts.Draft()
+        let hidesTextWhileSending = draft.delivery == .sending && draft.pendingMessage != nil
+        let desiredInputText = hidesTextWhileSending ? "" : draft.text
+        if input.markedTextRange == nil, input.text != desiredInputText {
+            isSyncingInput = true
+            input.text = desiredInputText
+            isSyncingInput = false
+        }
+        input.isEditable = isSessionVerified && !loginRequired
+        addImage.isEnabled = input.isEditable
+        configureAddImageButton(hasError: hasFailedUploads)
+        let visibleAttachments = hidesTextWhileSending ? [] : draft.attachments
+        attachments.render(visibleAttachments)
+        attachmentSeparator.isHidden = visibleAttachments.isEmpty
+        placeholder.isHidden = !input.text.isEmpty
+
+        let nextPending = isSessionVerified ? draft.pendingMessage : nil
+        let nextSyncFailed = draft.delivery == .awaitingSync && draft.syncFailed
+        if displayedPending != nextPending || displayedSyncFailed != nextSyncFailed {
+            let pendingAppeared = displayedPending == nil && nextPending != nil
+            displayedPending = nextPending
+            displayedSyncFailed = nextSyncFailed
+            if didLoadHistory && isSessionVerified {
+                let isEmpty = timeline.visibleMessages.isEmpty && pendingRowMessage == nil
+                showState(isEmpty ? DirectMessageL10n.text("还没有私信") : nil,
+                          action: nil,
+                          icon: isEmpty ? "bubble.left.and.bubble.right" : nil)
+                reloadRows(anchor: scrollAnchor(), stickToBottom: pendingAppeared || followsLatest)
+            }
+        }
+
+        let canEnableSubmit = !loginRequired && didLoadHistory && (
+            draft.delivery == .awaitingSync ||
+            (draft.canSend && input.markedTextRange == nil && !isUploadingImages && !hasFailedUploads)
+        )
+        submit.isEnabled = canEnableSubmit
+
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .capsule
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)
+        config.titleTextAttributesTransformer = buttonTypography(.footnote, weight: .semibold)
+
+        let label: String
+        var statusIconName: String?
+        var statusSpinning = false
+        deliveryLabel.textColor = .secondaryLabel
+        switch draft.delivery {
+        case .idle:
+            label = DirectMessageL10n.text("发送")
+            config.image = UIImage(systemName: "arrow.up")
+            config.baseBackgroundColor = canEnableSubmit ? .label : .tertiarySystemFill
+            config.baseForegroundColor = canEnableSubmit ? .systemBackground : .tertiaryLabel
+            deliveryLabel.text = nil
+        case .sending:
+            // 发送中 Loading 显示在消息气泡左侧，输入框保持安静不跳动。
+            label = DirectMessageL10n.text("发送中")
+            config.image = UIImage(systemName: "arrow.up")
+            config.baseBackgroundColor = .tertiarySystemFill
+            config.baseForegroundColor = .tertiaryLabel
+            deliveryLabel.text = nil
+        case .awaitingSync:
+            if draft.syncFailed {
+                label = DirectMessageL10n.text("刷新")
+                config.image = UIImage(systemName: "arrow.clockwise")
+                config.baseBackgroundColor = .label
+                config.baseForegroundColor = .systemBackground
+                statusIconName = "arrow.triangle.2.circlepath"
+                deliveryLabel.text = DirectMessageL10n.text("已发送，待同步")
+            } else {
+                // 已发送等待历史刷新时 Loading 显示在气泡左侧，避免输入栏上下跳动。
+                label = DirectMessageL10n.text("发送中")
+                config.image = UIImage(systemName: "arrow.up")
+                config.baseBackgroundColor = .tertiarySystemFill
+                config.baseForegroundColor = .tertiaryLabel
+                deliveryLabel.text = nil
+            }
+        case .checking:
+            label = DirectMessageL10n.text("正在核对发送结果")
+            config.image = UIImage(systemName: "arrow.up")
+            config.baseBackgroundColor = .tertiarySystemFill
+            config.baseForegroundColor = .tertiaryLabel
+            deliveryLabel.text = nil
+        case .failed(let message):
+            label = DirectMessageL10n.text("重试")
+            config.title = label
+            config.baseBackgroundColor = .systemRed
+            config.baseForegroundColor = .white
+            statusIconName = "exclamationmark.circle.fill"
+            deliveryLabel.text = message
+            deliveryLabel.textColor = .systemRed
+        case .unconfirmed:
+            label = DirectMessageL10n.text("重试")
+            config.title = label
+            config.baseBackgroundColor = .systemRed
+            config.baseForegroundColor = .white
+            statusIconName = "exclamationmark.circle.fill"
+            deliveryLabel.text = DirectMessageL10n.text("发送结果未确认，请核对会话。")
+            deliveryLabel.textColor = .systemRed
+        }
+        if hasFailedUploads && !draft.delivery.waitsForHistory {
+            statusIconName = "exclamationmark.circle.fill"
+            statusSpinning = false
+            deliveryLabel.text = DirectMessageL10n.text("图片上传失败")
+            deliveryLabel.textColor = .systemRed
+        } else if isUploadingImages && !draft.delivery.waitsForHistory {
+            statusIconName = nil
+            statusSpinning = true
+            deliveryLabel.text = DirectMessageL10n.text("图片上传中…")
+            deliveryLabel.textColor = .secondaryLabel
+        }
+
+        if config.title == nil {
+            config.contentInsets = .zero
+            config.background.backgroundInsets = NSDirectionalEdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5)
+        } else {
+            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+            config.background.backgroundInsets = NSDirectionalEdgeInsets(top: 5, leading: 4, bottom: 5, trailing: 4)
+        }
+
+        let hasDeliveryText = deliveryLabel.text != nil
+        deliveryRow.isHidden = !hasDeliveryText
+        deliveryLabel.isHidden = !hasDeliveryText
+        if statusSpinning && hasDeliveryText {
+            deliveryIcon.isHidden = true
+            deliverySpinner.isHidden = false
+            deliverySpinner.startAnimating()
+        } else if let statusIconName, hasDeliveryText {
+            deliverySpinner.stopAnimating()
+            deliverySpinner.isHidden = true
+            deliveryIcon.image = UIImage(systemName: statusIconName)
+            deliveryIcon.tintColor = deliveryLabel.textColor
+            deliveryIcon.isHidden = false
+        } else {
+            deliverySpinner.stopAnimating()
+            deliverySpinner.isHidden = true
+            deliveryIcon.isHidden = true
+        }
+
+        submit.configuration = config
+        compactSubmitWidth.isActive = config.title == nil
+        submit.accessibilityLabel = label
+        updateInputHeight()
+    }
+
+    private func updateInputHeight() {
+        guard input.bounds.width > 0, let inputHeight else { return }
+        let measured = ceil(input.sizeThatFits(CGSize(width: input.bounds.width, height: .greatestFiniteMagnitude)).height)
+        let minimum = max(44, ceil((input.font?.lineHeight ?? 20) + input.textContainerInset.top + input.textContainerInset.bottom))
+        let limit = max(minimum, max(96, min(170, view.bounds.height * 0.22)))
+        let height = min(max(measured, minimum), limit)
+        if abs(inputHeight.constant - height) > 0.5 { inputHeight.constant = height }
+        let shouldScroll = measured > limit
+        if input.isScrollEnabled != shouldScroll { input.isScrollEnabled = shouldScroll }
+    }
+
+    @objc private func sendTapped() {
+        guard submit.isEnabled, let key = draftKey, let identity, canRefresh else { return }
+        if drafts[key].delivery == .awaitingSync {
+            refresh(afterCurrent: true)
+        } else if drafts[key].delivery == .unconfirmed {
+            let alert = UIAlertController(title: DirectMessageL10n.text("发送结果未确认，请核对会话。"), message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: AccountsL10n.text("取消"), style: .cancel))
+            alert.addAction(UIAlertAction(title: DirectMessageL10n.text("仍然重试"), style: .default) { [weak self] _ in
+                self?.send(key: key, as: identity)
+            })
+            alert.view.tintColor = .label
+            present(alert, animated: true)
+        } else {
+            send(key: key, as: identity)
+        }
+    }
+
+    private func send(key: DirectMessageDrafts.Key, as identity: DirectMessageIdentity) {
+        guard draftKey == key, self.identity == identity, canRefresh, !isUploadingImages, !hasFailedUploads else { return }
+        guard let submission = drafts.beginSending(key) else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let client = self.client
+        let drafts = self.drafts
+        let accountStore = self.accountStore
+        Task { [weak self] in
+            do {
+                try await client.send(submission.content, to: key.peer, as: identity)
+                drafts.finishSending(key, submission: submission, delivery: .awaitingSync)
+                guard await accountStore.directMessageIdentity() == identity else { return }
+                NotificationCenter.default.post(name: Self.conversationDidChange, object: nil)
+                self?.refresh(afterCurrent: true)
+            } catch {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                let failure = error as? DirectMessageError
+                switch failure {
+                case .unconfirmed:
+                    drafts.finishSending(key, submission: submission, delivery: .checking)
+                    self?.refresh(afterCurrent: true)
+                case .loginRequired, .sessionChanged:
+                    drafts.finishSending(key, submission: submission, delivery: .failed(DirectMessageL10n.text("发送失败")))
+                    if await accountStore.directMessageIdentity() == identity, self?.identity == identity {
+                        self?.requireLogin()
+                    }
+                case .rejected(let message):
+                    drafts.finishSending(key, submission: submission, delivery: .failed(message ?? DirectMessageL10n.text("发送失败")))
+                default:
+                    drafts.finishSending(key, submission: submission, delivery: .failed(DirectMessageL10n.text("发送失败")))
+                }
+            }
+        }
+    }
+}
+
+extension DirectMessageViewController {
+    private var hasFailedUploads: Bool { imageUploader?.failedJobs.isEmpty == false }
+
+    private var isUploadingImages: Bool { (imageUploader?.activeCount ?? 0) > 0 }
+
+    private func updateSubmitAvailability() {
+        let draft = draftKey.map { drafts[$0] }
+        let enabled = !loginRequired && didLoadHistory && (
+            draft?.delivery == .awaitingSync ||
+            (draft?.canSend == true && input.markedTextRange == nil && !isUploadingImages && !hasFailedUploads)
+        )
+        submit.isEnabled = enabled
+        if draft?.delivery == .idle || draft == nil, var config = submit.configuration {
+            config.baseBackgroundColor = enabled ? .label : .tertiarySystemFill
+            config.baseForegroundColor = enabled ? .systemBackground : .tertiaryLabel
+            submit.configuration = config
+        }
+    }
+
+    @discardableResult
+    private func saveInput() -> Bool {
+        guard !isSyncingInput, input.markedTextRange == nil, let key = draftKey,
+              drafts[key].delivery != .sending else { return false }
+        return drafts.edit(input.text, for: key)
+    }
+
+    @objc private func startImageInsertion() {
+        guard input.isEditable, let key = draftKey, presentedViewController == nil else { return }
+        keyboardDismiss?.dismissKeyboard()
+        let uploader: NewDiscussionImageUploader
+        if let imageUploader {
+            uploader = imageUploader
+        } else {
+            uploader = NewDiscussionImageUploader()
+            uploader.presentingViewController = self
+            uploader.sourceView = addImage
+            uploader.onEnqueue = { [weak self] job in
+                guard let self else { return }
+                let thumbnail = ImageRenderer.downsampledImage(data: job.data, maxPixelSize: 512)
+                drafts.addAttachment(.init(id: job.id, thumbnail: thumbnail, state: .uploading), for: key)
+            }
+            uploader.onSuccess = { [weak self] job, url in
+                guard let self else { return }
+                if let thumbnail = drafts[key].attachments.first(where: { $0.id == job.id })?.thumbnail {
+                    DirectMessageImageLoader.seedThumbnail(thumbnail, for: url)
+                }
+                drafts.updateAttachment(job.id, state: .ready(url), for: key)
+            }
+            uploader.onFailure = { [weak self] job, _ in
+                self?.drafts.updateAttachment(job.id, state: .failed, for: key)
+            }
+            uploader.onCountChange = { [weak self] _ in self?.updateDraft() }
+            imageUploader = uploader
+        }
+        if uploader.failedJobs.isEmpty {
+            uploader.start()
+        } else {
+            let alert = UIAlertController(title: DirectMessageL10n.text("图片上传失败"), message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: AccountsL10n.text("取消"), style: .cancel))
+            alert.addAction(UIAlertAction(title: DirectMessageL10n.text("忽略失败图片"), style: .destructive) { [weak self] _ in
+                guard let self else { return }
+                let ids = uploader.failedJobs.map(\.id)
+                uploader.discardFailed()
+                ids.forEach { self.drafts.removeAttachment($0, from: key) }
+            })
+            alert.addAction(UIAlertAction(title: DirectMessageL10n.text("重试"), style: .default) { [weak self] _ in
+                self?.imageUploader?.retryFailed()
+            })
+            alert.view.tintColor = .label
+            present(alert, animated: true)
+        }
+    }
+
+    private func cancelImageUploads() {
+        guard let imageUploader else { return }
+        imageUploader.cancelAll()
+        if let ownerID { drafts.removeUnfinishedAttachments(from: .init(owner: ownerID, peer: peerID)) }
+    }
+
+    private func removeAttachment(_ id: String) {
+        guard let key = draftKey else { return }
+        drafts.removeAttachment(id, from: key)
+        imageUploader?.removeJob(id: id)
+    }
+
+    private func previewAttachment(_ id: String) {
+        guard presentedViewController == nil, let key = draftKey,
+              let attachment = drafts[key].attachments.first(where: { $0.id == id }) else { return }
+        if let url = attachment.url {
+            showImage(url)
+        } else if let thumbnail = attachment.thumbnail {
+            let browser = DetailPhotoBrowserPresenter(localImage: thumbnail)
+            imageBrowser = browser
+            browser.present(from: self, initialIndex: 0)
+        }
+    }
+
+    private func showImage(_ url: URL) {
+        guard isSessionVerified, presentedViewController == nil else { return }
+        let browser = DetailPhotoBrowserPresenter(imageURLs: [url], loadRemotePhoto: DirectMessageImageLoader.photo)
+        imageBrowser = browser
+        browser.present(from: self, initialIndex: 0)
+    }
+}
+
+extension DirectMessageViewController: UITextViewDelegate {
+    func textViewDidEndEditing(_ textView: UITextView) {
+        saveInput()
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        if !saveInput() {
+            placeholder.isHidden = !input.text.isEmpty
+            updateSubmitAvailability()
+            updateInputHeight()
+        }
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        if textView.isFirstResponder { saveInput() }
+        updateSubmitAvailability()
+    }
+}
+
+extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegate {
+    private var earlierRowCount: Int { timeline.hasEarlier ? 1 : 0 }
+
+    private var minScrollOffsetY: CGFloat {
+        -tableView.adjustedContentInset.top
+    }
+
+    private var maxScrollOffsetY: CGFloat {
+        max(minScrollOffsetY, tableView.contentSize.height + tableView.adjustedContentInset.bottom - tableView.bounds.height)
+    }
+
+    private var isAtBottom: Bool {
+        tableView.contentOffset.y >= maxScrollOffsetY - 30
+    }
+
+    private struct ScrollAnchor {
+        let messageID: Int
+        let offset: CGFloat
+    }
+
+    private func scrollAnchor() -> ScrollAnchor? {
+        let messages = timeline.visibleMessages
+        for row in tableView.indexPathsForVisibleRows?.sorted() ?? [] {
+            let offset = row.row - earlierRowCount
+            guard offset >= 0, offset < messages.count else { continue }
+            let message = messages[messages.startIndex + offset]
+            return ScrollAnchor(messageID: message.id, offset: tableView.contentOffset.y - tableView.rectForRow(at: row).minY)
+        }
+        return nil
+    }
+
+    private func reloadRows(anchor: ScrollAnchor?, stickToBottom: Bool) {
+        applyingRows = true
+        defer { applyingRows = false }
+        tableView.reloadData()
+        tableView.layoutIfNeeded()
+        if stickToBottom {
+            scrollToLatest()
+        } else if let anchor {
+            restore(anchor)
+        }
+    }
+
+    private func restore(_ anchor: ScrollAnchor) {
+        let messages = timeline.visibleMessages
+        guard let index = messages.firstIndex(where: { $0.id == anchor.messageID }) else { return }
+        let row = IndexPath(row: index - messages.startIndex + earlierRowCount, section: 0)
+        if tableView.cellForRow(at: row) == nil {
+            tableView.scrollToRow(at: row, at: .top, animated: false)
+        }
+        // 滚动会把附近的预计行高替换成实际行高，按排版后的锚点迭代修正偏移直到收敛。
+        for _ in 0..<12 {
+            tableView.layoutIfNeeded()
+            let y = min(max(minScrollOffsetY, tableView.rectForRow(at: row).minY + anchor.offset), maxScrollOffsetY)
+            if abs(tableView.contentOffset.y - y) < 0.5 { break }
+            tableView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+        }
+        tableView.layoutIfNeeded()
+    }
+
+    private func scrollToLatest(animated: Bool = false) {
+        let count = tableView.numberOfRows(inSection: 0)
+        guard count > 0, tableView.bounds.height > 0 else { return }
+        followsLatest = true
+        tableView.scrollToRow(at: IndexPath(row: count - 1, section: 0), at: .bottom, animated: animated)
+        if !animated {
+            tableView.layoutIfNeeded()
+            let targetY = maxScrollOffsetY
+            if abs(tableView.contentOffset.y - targetY) > 0.5 {
+                tableView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
+            }
+        }
+        hasNewerMessages = false
+        setLatestVisible(false, animated: animated)
+    }
+
+    @objc private func latestTapped() {
+        UISelectionFeedbackGenerator().selectionChanged()
+        scrollToLatest(animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard !applyingRows, scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else { return }
+        followsLatest = isAtBottom
+        guard followsLatest else { return }
+        hasNewerMessages = false
+        setLatestVisible(false, animated: true)
+    }
+
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        followsLatest = false
+        return true
+    }
+
+    private var pendingRowMessage: DirectMessage? {
+        guard isSessionVerified, let ownerID, let displayedPending else { return nil }
+        return DirectMessage(
+            id: -1,
+            senderID: ownerID,
+            receiverID: peerID,
+            content: displayedPending.content,
+            createdAt: displayedPending.createdAt,
+            viewed: 1,
+            isMarkdown: 1
+        )
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        guard isSessionVerified else { return 0 }
+        return timeline.visibleMessages.count + earlierRowCount + (pendingRowMessage == nil ? 0 : 1)
+    }
+
+    private var messageAppearance: DetailTextAppearance {
+        let width = tableView.bounds.width > 0
+            ? tableView.bounds.width
+            : max(0, view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right)
+        return DirectMessageCell.appearance(listWidth: width, traits: traitCollection)
+    }
+
+    private func cachedLayout(for message: DirectMessage, appearance: DetailTextAppearance) -> MessageLayout? {
+        let key = NSNumber(value: message.id)
+        if let cached = messageLayouts.object(forKey: key), cached.appearance == appearance,
+           cached.content == message.content, cached.isMarkdown == message.isMarkdown {
+            return cached
+        }
+        return nil
+    }
+
+    private func visibleRowsToLayout() -> [DirectMessage] {
+        let messages = timeline.visibleMessages
+        return (tableView.indexPathsForVisibleRows ?? []).compactMap { row in
+            let index = messages.startIndex + row.row - earlierRowCount
+            return messages.indices.contains(index) ? messages[index] : nil
+        }
+    }
+
+    private func prepareLayouts(for messages: [DirectMessage]) async {
+        let appearance = messageAppearance
+        let token = generation
+        let missing = messages.filter { cachedLayout(for: $0, appearance: appearance) == nil }
+        guard !missing.isEmpty else { return }
+        let worker = Task.detached(priority: .userInitiated) {
+            var completed: [(Int, MessageLayout)] = []
+            for message in missing {
+                guard !Task.isCancelled else { break }
+                completed.append((message.id, MessageLayout(message, appearance: appearance)))
+            }
+            return completed
+        }
+        let completed = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled, token == generation, appearance == messageAppearance else { return }
+        for (id, layout) in completed { messageLayouts.setObject(layout, forKey: NSNumber(value: id)) }
+    }
+
+    private func requestLayout(for message: DirectMessage) {
+        pendingLayouts[message.id] = message
+        guard isSessionVerified, layoutTask == nil else { return }
+        layoutTask = Task { [weak self] in
+            guard let self else { return }
+            while !pendingLayouts.isEmpty && !Task.isCancelled {
+                let requested = pendingLayouts
+                pendingLayouts.removeAll()
+                await prepareLayouts(for: Array(requested.values))
+                guard !Task.isCancelled, isSessionVerified else { return }
+                let appearance = messageAppearance
+                let needsRefresh = visibleRowsToLayout().contains {
+                    requested[$0.id] != nil && self.cachedLayout(for: $0, appearance: appearance) != nil
+                }
+                if needsRefresh {
+                    reloadRows(anchor: scrollAnchor(), stickToBottom: followsLatest)
+                }
+            }
+            layoutTask = nil
+        }
+    }
+
+    private func isSameGroup(_ first: DirectMessage, _ second: DirectMessage) -> Bool {
+        first.senderID == second.senderID && abs(second.createdAt.timeIntervalSince(first.createdAt)) < 120
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if earlierRowCount > 0 && indexPath.row == 0 {
+            let cell = tableView.dequeueReusableCell(withIdentifier: "earlier", for: indexPath) as? DirectMessageEarlierCell
+                ?? DirectMessageEarlierCell(style: .default, reuseIdentifier: "earlier")
+            cell.configure(loading: isLoadingEarlier, traits: traitCollection)
+            return cell
+        }
+        let messages = timeline.visibleMessages
+        let messageOffset = indexPath.row - earlierRowCount
+        if messageOffset == messages.count, let pending = pendingRowMessage,
+           let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as? DirectMessageCell {
+            let previous = messages.last
+            let showDate = previous == nil
+                || pending.createdAt.timeIntervalSince(previous!.createdAt) > 10 * 60
+            let isContinuation = !showDate && previous.map { isSameGroup($0, pending) } == true
+            let senderName = ownerName ?? DirectMessageL10n.text("我")
+            let appearance = messageAppearance
+            let layout = cachedLayout(for: pending, appearance: appearance) ?? {
+                let built = MessageLayout(pending, appearance: appearance)
+                messageLayouts.setObject(built, forKey: NSNumber(value: pending.id))
+                return built
+            }()
+            cell.configure(
+                pending,
+                fromCurrentUser: true,
+                showDate: showDate,
+                isContinuation: isContinuation,
+                showAvatar: true,
+                continuesBelow: false,
+                sendingStatus: displayedSyncFailed ? .syncFailed : .sending,
+                senderName: senderName,
+                appearance: appearance,
+                blocks: layout.blocks,
+                textOffset: layout.textOffset,
+                openURL: { [weak self] url in
+                    guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
+                    self?.present(SFSafariViewController(url: url), animated: true)
+                },
+                openImage: { [weak self] url in self?.showImage(url) },
+                openSender: { [weak self] in
+                    self?.navigationController?.pushViewController(UserProfileViewController(uid: pending.senderID), animated: true)
+                },
+                onRetrySync: { [weak self] in self?.refresh(afterCurrent: true) }
+            )
+            return cell
+        }
+        let index = messages.startIndex + messageOffset
+        guard messages.indices.contains(index),
+              let cell = tableView.dequeueReusableCell(withIdentifier: "message", for: indexPath) as? DirectMessageCell else {
+            return UITableViewCell()
+        }
+        let message = messages[index]
+        let showDate = index == timeline.messages.startIndex
+            || message.createdAt.timeIntervalSince(timeline.messages[index - 1].createdAt) > 10 * 60
+        let isContinuation = !showDate && index > timeline.messages.startIndex && isSameGroup(timeline.messages[index - 1], message)
+        let nextMessage: DirectMessage? = index + 1 < messages.endIndex ? timeline.messages[index + 1] : pendingRowMessage
+        let continuesBelow = nextMessage.map {
+            isSameGroup(message, $0) && $0.createdAt.timeIntervalSince(message.createdAt) <= 10 * 60
+        } ?? false
+        let showAvatar = !continuesBelow
+        let isOwnMessage = message.senderID == ownerID
+        let senderName = isOwnMessage ? ownerName ?? DirectMessageL10n.text("我") : title ?? DirectMessageL10n.text("私信")
+        let appearance = messageAppearance
+        let layout = cachedLayout(for: message, appearance: appearance)
+        if layout == nil { requestLayout(for: message) }
+        cell.configure(message, fromCurrentUser: isOwnMessage, showDate: showDate, isContinuation: isContinuation,
+                       showAvatar: showAvatar, continuesBelow: continuesBelow, senderName: senderName,
+                       appearance: appearance, blocks: layout?.blocks ?? [],
+                       textOffset: layout?.textOffset ?? 0,
+                       openURL: { [weak self] url in
+                           guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
+                           self?.present(SFSafariViewController(url: url), animated: true)
+                       },
+                       openImage: { [weak self] url in self?.showImage(url) },
+                       openSender: { [weak self] in
+                           self?.navigationController?.pushViewController(UserProfileViewController(uid: message.senderID), animated: true)
+                       })
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        if cell is DirectMessageCell { keyboardDismiss?.register(cell.contentView) }
+    }
+
+    func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell, forRowAt indexPath: IndexPath) {
+        if cell is DirectMessageCell { keyboardDismiss?.unregister(cell.contentView) }
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: false)
+        guard earlierRowCount > 0, indexPath.row == 0, earlierTask == nil else { return }
+        let oldFirst = timeline.visibleMessages.first?.id
+        var candidate = timeline
+        candidate.showEarlier()
+        let inserted = candidate.visibleMessages.count - timeline.visibleMessages.count
+        guard inserted > 0 else { return }
+        isLoadingEarlier = true
+        (tableView.cellForRow(at: indexPath) as? DirectMessageEarlierCell)?.configure(loading: true, traits: traitCollection)
+        earlierTask = Task { [weak self] in
+            guard let self else { return }
+            await prepareLayouts(for: Array(candidate.visibleMessages.prefix(inserted)))
+            guard !Task.isCancelled, isSessionVerified else { return }
+            earlierTask = nil
+            isLoadingEarlier = false
+            guard timeline.visibleMessages.first?.id == oldFirst else { return }
+            showEarlierRows()
+        }
+    }
+
+    private func showEarlierRows() {
+        let anchor = scrollAnchor()
+        followsLatest = false
+        let oldCount = timeline.visibleMessages.count
+        timeline.showEarlier()
+        let inserted = timeline.visibleMessages.count - oldCount
+        guard inserted > 0 else { return }
+        let rows = (earlierRowCount..<(earlierRowCount + inserted)).map { IndexPath(row: $0, section: 0) }
+        applyingRows = true
+        defer { applyingRows = false }
+        UIView.performWithoutAnimation {
+            tableView.beginUpdates()
+            if earlierRowCount == 0 {
+                tableView.deleteRows(at: [IndexPath(row: 0, section: 0)], with: .none)
+            } else if let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? DirectMessageEarlierCell {
+                cell.configure(loading: false, traits: traitCollection)
+            }
+            tableView.insertRows(at: rows, with: .none)
+            tableView.endUpdates()
+            if let anchor { restore(anchor) }
+        }
+    }
+}
+
+/// 导航栏对方头像与昵称按钮，点击直达对方主页。
+private final class DirectMessagePeerTitleButton: UIButton {
+    private let avatarView = UIImageView()
+    private let nameLabel = UILabel()
+    private var loadedMemberID: Int?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        accessibilityIdentifier = "direct-message-peer-title"
+        avatarView.translatesAutoresizingMaskIntoConstraints = false
+        avatarView.contentMode = .scaleAspectFill
+        avatarView.clipsToBounds = true
+        avatarView.layer.cornerRadius = 13
+        avatarView.layer.borderWidth = 0.5
+        avatarView.backgroundColor = .tertiarySystemFill
+        avatarView.isUserInteractionEnabled = false
+
+        nameLabel.translatesAutoresizingMaskIntoConstraints = false
+        nameLabel.textColor = .label
+        nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.numberOfLines = 1
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        nameLabel.isUserInteractionEnabled = false
+
+        addSubview(avatarView)
+        addSubview(nameLabel)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 36),
+            widthAnchor.constraint(lessThanOrEqualToConstant: 210),
+            avatarView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            avatarView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            avatarView.widthAnchor.constraint(equalToConstant: 26),
+            avatarView.heightAnchor.constraint(equalToConstant: 26),
+            nameLabel.leadingAnchor.constraint(equalTo: avatarView.trailingAnchor, constant: 8),
+            nameLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+        updateBorderColor()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isHighlighted: Bool {
+        didSet { alpha = isHighlighted ? 0.55 : 1 }
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let nameWidth = nameLabel.intrinsicContentSize.width
+        return CGSize(width: min(210, 26 + 8 + nameWidth), height: 36)
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true {
+            updateBorderColor()
+        }
+    }
+
+    func configure(memberID: Int, name: String, traits: UITraitCollection) {
+        nameLabel.text = name
+        updateTypography(traits: traits)
+        accessibilityLabel = String(format: DetailListStrings.text("view-profile"), name)
+        invalidateIntrinsicContentSize()
+        guard loadedMemberID != memberID else { return }
+        loadedMemberID = memberID
+        avatarView.image = nil
+        AvatarImageLoader.shared.loadAvatar(
+            into: avatarView,
+            postID: "dm-title-\(memberID)",
+            avatarURL: NodeSeekNotificationURLBuilder.avatarURL(memberID: memberID)
+        )
+    }
+
+    func updateTypography(traits: UITraitCollection) {
+        nameLabel.font = UIFontMetrics(forTextStyle: .headline).scaledFont(
+            for: .systemFont(ofSize: 16, weight: .semibold),
+            compatibleWith: traits
+        )
+        invalidateIntrinsicContentSize()
+    }
+
+    private func updateBorderColor() {
+        avatarView.layer.borderColor = UIColor.separator.withAlphaComponent(0.25).resolvedColor(with: traitCollection).cgColor
+    }
+}
+
+/// 顶部「加载更早消息」轻胶囊行。
+private final class DirectMessageEarlierCell: UITableViewCell {
+    private let pill = UIView()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private let titleLabel = UILabel()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        selectionStyle = .none
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+        accessibilityIdentifier = "direct-message-earlier"
+        accessibilityTraits.insert(.button)
+
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.backgroundColor = .secondarySystemBackground
+        pill.layer.cornerCurve = .continuous
+        pill.layer.borderWidth = 0.5
+        contentView.addSubview(pill)
+
+        spinner.transform = CGAffineTransform(scaleX: 0.78, y: 0.78)
+        spinner.hidesWhenStopped = true
+
+        titleLabel.text = DirectMessageL10n.text("加载更早消息")
+        titleLabel.textColor = .secondaryLabel
+        titleLabel.numberOfLines = 1
+
+        let stack = UIStackView(arrangedSubviews: [spinner, titleLabel])
+        stack.axis = .horizontal
+        stack.alignment = .center
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        pill.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            pill.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+            pill.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+            pill.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+            pill.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            pill.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: 16),
+            pill.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -16),
+            stack.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 14),
+            stack.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -14),
+            stack.topAnchor.constraint(equalTo: pill.topAnchor, constant: 6),
+            stack.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -6)
+        ])
+        updateBorderColor()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        pill.layer.cornerRadius = pill.bounds.height / 2
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true {
+            updateBorderColor()
+        }
+    }
+
+    func configure(loading: Bool, traits: UITraitCollection) {
+        titleLabel.font = DirectMessageCell.font(.footnote, weight: .medium, traits: traits)
+        titleLabel.text = DirectMessageL10n.text("加载更早消息")
+        accessibilityLabel = titleLabel.text
+        if loading {
+            spinner.startAnimating()
+        } else {
+            spinner.stopAnimating()
+        }
+    }
+
+    private func updateBorderColor() {
+        pill.layer.borderColor = UIColor.separator.withAlphaComponent(0.25).resolvedColor(with: traitCollection).cgColor
+    }
+}

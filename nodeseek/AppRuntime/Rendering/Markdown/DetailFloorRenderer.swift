@@ -96,6 +96,13 @@ nonisolated struct DetailFloorRenderer: Sendable {
         }
     }
 
+    /// 聊天气泡与帖子共用解析和排版。旧私信保留原文字面及换行。
+    func layoutMessage(_ text: String, markdown: Bool, appearance: DetailTextAppearance) -> [DetailLayoutBlock] {
+        let plain: [DetailDocument.Block] = [.paragraph([.text(text, [], nil)])]
+        let parsed = markdown ? CommentReplyRelationParser.pureMarkdownDocument(from: text, mediaURLs: mediaURLs).blocks : plain
+        return (try? layout(parsed.isEmpty ? plain : parsed, appearance: appearance, width: appearance.width)) ?? []
+    }
+
     private func layout(_ blocks: [DetailDocument.Block], appearance: DetailTextAppearance, width: CGFloat,
                         inQuote: Bool = false, signature: Bool = false, listLevel: Int = 0) throws -> [DetailLayoutBlock] {
         var result: [DetailLayoutBlock] = []
