@@ -1400,6 +1400,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !applyingRows, scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else { return }
+        loadEarlierIfNearTop()
         followsLatest = isAtBottom
         guard followsLatest else { return }
         hasNewerMessages = false
@@ -1409,6 +1410,19 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         followsLatest = false
         return true
+    }
+
+    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+        loadEarlier()
+    }
+
+    /// 用户往上翻到接近顶部时自动展开更早的消息，不用再点按钮。
+    private func loadEarlierIfNearTop() {
+        guard earlierRowCount > 0, earlierTask == nil else { return }
+        let top = -tableView.adjustedContentInset.top
+        // 提前约一屏的三分之一开始准备，滑到顶时更早的消息已经接上
+        guard tableView.contentOffset.y <= top + max(tableView.bounds.height / 3, 200) else { return }
+        loadEarlier()
     }
 
     private var pendingRowMessage: DirectMessage? {
@@ -1587,7 +1601,14 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: false)
-        guard earlierRowCount > 0, indexPath.row == 0, earlierTask == nil else { return }
+        // 保留点按，方便旁白用户和内容不满一屏、无法滚动时加载
+        guard indexPath.row == 0 else { return }
+        loadEarlier()
+    }
+
+    private func loadEarlier() {
+        guard earlierRowCount > 0, earlierTask == nil, isSessionVerified else { return }
+        let indexPath = IndexPath(row: 0, section: 0)
         let oldFirst = timeline.visibleMessages.first?.id
         var candidate = timeline
         candidate.showEarlier()
