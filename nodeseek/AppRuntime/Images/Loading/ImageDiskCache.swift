@@ -48,8 +48,7 @@ final class ImageDiskCache {
     }
 
     func clear() throws {
-        guard FileManager.default.fileExists(atPath: directory.path) else { return }
-        try FileManager.default.removeItem(at: directory)
+        try CacheDirectoryDiscarder.discard(directory)
     }
 
     func cacheURL(for url: URL) -> URL {

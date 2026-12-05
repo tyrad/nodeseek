@@ -16,8 +16,7 @@ nonisolated struct DetailImageCacheFiles {
     }
 
     func clearThumbnails() throws {
-        guard FileManager.default.fileExists(atPath: thumbnailCacheDirectory.path) else { return }
-        try FileManager.default.removeItem(at: thumbnailCacheDirectory)
+        try CacheDirectoryDiscarder.discard(thumbnailCacheDirectory)
     }
 
     func thumbnailByteSize() -> Int {
