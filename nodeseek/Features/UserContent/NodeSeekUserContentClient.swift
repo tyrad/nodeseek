@@ -166,7 +166,14 @@ final class NodeSeekUserContentClient {
         let url = baseURL.appendingPathComponent("api/account/credit/page-\(min(100, max(1, page)))")
         var request = URLRequest(url: url)
         WebRequestFingerprint.applyJSONHeaders(to: &request, referer: baseURL.appendingPathComponent("credit"))
-        let response = try await decode(CreditResponse.self, from: request)
+        let (data, urlResponse) = try await session.data(for: request)
+        if let http = urlResponse as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            if http.statusCode == 429 {
+                throw CreditRateLimit(header: http.value(forHTTPHeaderField: "Retry-After"))
+            }
+            throw UserContentClientError.httpStatus(http.statusCode)
+        }
+        let response = try decoder.decode(CreditResponse.self, from: data)
         guard response.success, let records = response.data, let total = response.total, total >= 0 else {
             throw UserContentClientError.unsuccessfulResponse
         }
@@ -261,7 +268,7 @@ final class NodeSeekUserContentClient {
         )
     }
 
-    private static func parseDate(_ text: String) -> Date? {
+    static func parseDate(_ text: String) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = formatter.date(from: text) { return date }

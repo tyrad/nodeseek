@@ -26,6 +26,38 @@ final class UserInfoWebViewController: BaseWebViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
+                self.configureNavigationItems()
+            }
+        }
+    }
+
+    override func configureNavigationItems() {
+        super.configureNavigationItems()
+        let url = webView.url ?? initialURL
+        guard NodeSeekSite.isNodeSeekHost(url), url.path == "/board",
+              let more = navigationItem.rightBarButtonItem else { return }
+        let icon: UIImage?
+        if #available(iOS 27.1, *), traitCollection.verticalBarEdge != .unspecified {
+            icon = UIImage(systemName: "chart.xyaxis.line")
+        } else {
+            icon = nil
+        }
+        let stats = UIBarButtonItem(title: UserContentL10n.text("签到统计入口"), image: icon, primaryAction: UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(CheckInStatisticsViewController(), animated: true)
+        })
+        stats.accessibilityIdentifier = "checkin-statistics-button"
+        navigationItem.rightBarButtonItems = [more, stats]
+    }
+
+    override func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        super.webView(webView, didFinish: navigation)
+        configureNavigationItems()
+    }
+
     private static func makeUserScripts() -> [WKUserScript] {
         WebViewStyleInjectionScriptFactory.makeStyleInjectionScripts(
             css: """

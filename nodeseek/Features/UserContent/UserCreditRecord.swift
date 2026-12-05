@@ -36,6 +36,25 @@ nonisolated struct UserCreditPage: Sendable {
     var pageCount: Int { min(100, max(0, total / 20 + (total % 20 > 0 ? 1 : 0))) }
 }
 
+struct CreditRateLimit: LocalizedError {
+    let until: Date
+
+    init(header: String?, now: Date = Date()) {
+        let raw = header?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let seconds = Int(raw), seconds >= 0 {
+            until = now.addingTimeInterval(TimeInterval(seconds))
+        } else {
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.timeZone = TimeZone(secondsFromGMT: 0)
+            format.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss z"
+            until = format.date(from: raw) ?? now.addingTimeInterval(60)
+        }
+    }
+
+    var errorDescription: String? { UserContentL10n.text("请求频繁，请稍后继续") }
+}
+
 protocol UserCreditLoading {
     func loadCredits(page: Int) async throws -> UserCreditPage
     func loadProfile(uid: Int) async throws -> UserProfileRecord

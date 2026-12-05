@@ -45,6 +45,20 @@ struct UserInfoWebViewControllerTests {
         _ = try #require(moreButton.menu?.children.first { $0.title == "刷新" } as? UIAction)
     }
 
+    @Test func boardAloneAddsStatsBesideMoreMenu() throws {
+        for (url, expectedCount) in [(NodeSeekSite.boardURL, 2), (NodeSeekSite.baseURL, 1)] {
+            let controller = UserInfoWebViewController(profileURL: url, automaticallyLoadsPage: false)
+            controller.loadViewIfNeeded()
+            controller.configureNavigationItems()
+            let items = try #require(controller.navigationItem.rightBarButtonItems)
+            #expect(items.count == expectedCount)
+            #expect(items.first?.menu != nil)
+            if expectedCount == 2 {
+                #expect(items.last?.accessibilityIdentifier == "checkin-statistics-button")
+            }
+        }
+    }
+
     @Test func classifiesPostLinkAsNativeRoute() throws {
         let baseURL = try #require(URL(string: "https://www.nodeseek.com/space/1541"))
         let url = try #require(URL(string: "/post-704174-2#8", relativeTo: baseURL))
