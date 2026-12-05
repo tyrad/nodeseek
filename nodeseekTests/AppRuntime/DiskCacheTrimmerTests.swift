@@ -1,0 +1,147 @@
+import Foundation
+@testable import nodeseek
+import Testing
+
+struct DiskCacheTrimmerTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let day: TimeInterval = 24 * 60 * 60
+
+    @Test func underTheLimitNothingIsDeleted() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for index in 0 ..< 3 {
+            try Self.write(directory, "f\(index)", bytes: 10_000, modified: now.addingTimeInterval(-day))
+        }
+
+        let result = Self.trimmer(directory, limit: 1_000_000).trim(now: now)
+
+        #expect(result.deletedCount == 0)
+        #expect(Self.names(in: directory) == ["f0", "f1", "f2"])
+    }
+
+    @Test func overTheLimitDeletesLeastRecentlyUsedUntilTarget() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // 10 个文件，越大的序号越新。
+        for index in 0 ..< 10 {
+            try Self.write(directory, "f\(index)", bytes: 100_000, modified: now.addingTimeInterval(-Double(10 - index) * 60))
+        }
+        let total = Self.allocatedBytes(in: directory)
+        let limit = total / 2
+
+        let result = Self.trimmer(directory, limit: limit).trim(now: now)
+
+        #expect(result.isComplete)
+        #expect(result.remainingBytes <= Int(Double(limit) * 0.8))
+        let kept = Self.names(in: directory)
+        #expect(kept.contains("f9"))
+        #expect(!kept.contains("f0"))
+        // 留下的一定比删掉的新。
+        let keptIndexes = kept.compactMap { Int($0.dropFirst()) }
+        #expect(keptIndexes == Array((10 - keptIndexes.count) ..< 10))
+    }
+
+    @Test func expiredFilesAreDeletedEvenUnderTheLimit() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Self.write(directory, "old", bytes: 1_000, modified: now.addingTimeInterval(-15 * day))
+        try Self.write(directory, "recent", bytes: 1_000, modified: now.addingTimeInterval(-13 * day))
+
+        let result = Self.trimmer(directory, limit: 10_000_000).trim(now: now)
+
+        #expect(result.deletedCount == 1)
+        #expect(Self.names(in: directory) == ["recent"])
+    }
+
+    @Test func largeDirectoryIsTrimmedOverSeveralPasses() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for index in 0 ..< 25 {
+            try Self.write(directory, "f\(index)", bytes: 1_000, modified: now.addingTimeInterval(-30 * day))
+        }
+        var policy = DiskCacheTrimmer.Policy(byteLimit: 10_000_000, maxAge: 14 * day)
+        policy.maxDeletionsPerPass = 10
+        let trimmer = DiskCacheTrimmer(directory: directory, policy: policy)
+
+        let first = trimmer.trim(now: now)
+        #expect(first.deletedCount == 10)
+        #expect(!first.isComplete)
+        _ = trimmer.trim(now: now)
+        let third = trimmer.trim(now: now)
+        #expect(third.deletedCount == 5)
+        #expect(third.isComplete)
+        #expect(Self.names(in: directory).isEmpty)
+    }
+
+    @Test func readHitMovesFileToTheBackOfTheQueue() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = ImageDiskCache(directory: directory)
+        let oldURL = try #require(URL(string: "https://example.com/old.jpg"))
+        let newURL = try #require(URL(string: "https://example.com/new.jpg"))
+        try cache.store(Data(count: 100_000), for: oldURL)
+        try cache.store(Data(count: 100_000), for: newURL)
+        // 读命中按真实时间刷新，这里也用真实时间。
+        let realNow = Date()
+        try Self.setModified(cache.cacheURL(for: oldURL), realNow.addingTimeInterval(-3 * day))
+        try Self.setModified(cache.cacheURL(for: newURL), realNow.addingTimeInterval(-2 * day))
+
+        // 旧文件刚被读过，淘汰时应保留它、删另一张。
+        #expect(cache.data(for: oldURL) != nil)
+        let limit = Self.allocatedBytes(in: directory) - 1
+        _ = Self.trimmer(directory, limit: limit).trim(now: realNow)
+
+        #expect(cache.data(for: oldURL) != nil)
+        #expect(cache.data(for: newURL) == nil)
+    }
+
+    @Test func recentlyUsedFileIsNotRewrittenOnEveryRead() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = try Self.write(directory, "f", bytes: 10, modified: now.addingTimeInterval(-60))
+
+        DiskCacheTrimmer.markUsed(fileURL, now: now)
+
+        #expect(Self.modified(fileURL) == now.addingTimeInterval(-60))
+    }
+
+    // MARK: - Helpers
+
+    private static func trimmer(_ directory: URL, limit: Int) -> DiskCacheTrimmer {
+        DiskCacheTrimmer(directory: directory, policy: .init(byteLimit: limit, maxAge: 14 * 24 * 60 * 60))
+    }
+
+    private static func makeDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    @discardableResult
+    private static func write(_ directory: URL, _ name: String, bytes: Int, modified: Date) throws -> URL {
+        let url = directory.appendingPathComponent(name)
+        try Data(count: bytes).write(to: url)
+        try setModified(url, modified)
+        return url
+    }
+
+    private static func setModified(_ url: URL, _ date: Date) throws {
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+    }
+
+    private static func modified(_ url: URL) -> Date? {
+        try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
+    private static func names(in directory: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
+    }
+
+    private static func allocatedBytes(in directory: URL) -> Int {
+        names(in: directory).reduce(0) { total, name in
+            let values = try? directory.appendingPathComponent(name)
+                .resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+            return total + (values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
+        }
+    }
+}

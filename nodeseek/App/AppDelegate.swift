@@ -28,6 +28,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         UNUserNotificationCenter.current().delegate = self
         CrashReportService.configure()
         ProbeSharedStorage.prepareAtLaunch()
+        ImageDiskCacheMaintenance.shared.start()
         return true
     }
 

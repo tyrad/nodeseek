@@ -45,6 +45,7 @@ struct DetailImageCacheFiles {
             withIntermediateDirectories: true
         )
         try data.write(to: url, options: [.atomic])
+        ImageDiskCacheMaintenance.shared.noteWrite(bytes: data.count)
     }
 
     private func cacheKey(for imageURL: URL) -> String {

@@ -16,7 +16,10 @@ final class ImageDiskCache {
     }
 
     func data(for url: URL) -> Data? {
-        try? Data(contentsOf: cacheURL(for: url))
+        let fileURL = cacheURL(for: url)
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        DiskCacheTrimmer.markUsed(fileURL)
+        return data
     }
 
     func store(_ data: Data, for url: URL) throws {
@@ -26,6 +29,7 @@ final class ImageDiskCache {
             withIntermediateDirectories: true
         )
         try data.write(to: fileURL, options: [.atomic])
+        ImageDiskCacheMaintenance.shared.noteWrite(bytes: data.count)
     }
 
     func byteSize() -> Int {

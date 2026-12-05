@@ -150,6 +150,7 @@ final class DetailThumbnailLoader {
         else {
             return nil
         }
+        DiskCacheTrimmer.markUsed(cacheFiles.thumbnailCacheURL(for: resolvedURL))
 
         let result = DetailInlineImageResult(image: diskImage, resolvedKind: nil)
         stateQueue.sync {
