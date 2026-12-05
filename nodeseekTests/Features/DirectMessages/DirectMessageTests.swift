@@ -24,6 +24,19 @@ struct DirectMessageTests {
         #expect(!timeline.hasEarlier)
     }
 
+    @Test func refreshIntervalDefaultsToWebsiteAndNeverGoesBelowMinimum() throws {
+        let suite = "DirectMessageRefreshIntervalTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(DirectMessageRefreshInterval.seconds(in: defaults) == 10)
+        DirectMessageRefreshInterval.set(20, in: defaults)
+        #expect(DirectMessageRefreshInterval.seconds(in: defaults) == 20)
+        DirectMessageRefreshInterval.set(1, in: defaults)
+        #expect(DirectMessageRefreshInterval.seconds(in: defaults) == 4)
+        #expect(DirectMessageRefreshInterval.options.allSatisfy { $0 >= DirectMessageRefreshInterval.minimum })
+    }
+
     @Test func draftKeepsFailedTextAndGuardsAgainstDuplicateSends() throws {
         let drafts = DirectMessageDrafts()
         let key = DirectMessageDrafts.Key(owner: 1, peer: 2)

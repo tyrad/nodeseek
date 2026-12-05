@@ -59,7 +59,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             return
         }
         // 推送不带未读数，收到原始推送时让各处重新查询；本地回显不重复触发。
-        NotificationCenter.default.post(name: .nodeSeekRemoteNotificationDidArrive, object: nil)
+        // 带上推送内容，私信会话页据此判断是不是当前对话的消息。
+        NotificationCenter.default.post(name: .nodeSeekRemoteNotificationDidArrive, object: nil, userInfo: userInfo)
         if UIApplication.shared.applicationState == .active {
             PushNotificationForegroundEcho.schedule(from: notification)
             completionHandler([])

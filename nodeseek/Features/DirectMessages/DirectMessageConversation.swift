@@ -253,6 +253,23 @@ final class DirectMessageDrafts {
     }
 }
 
+/// 会话页自动刷新间隔。网页端打开会话时约每 10 秒重新读取一次，默认与网页端一致。
+enum DirectMessageRefreshInterval {
+    static let webDefault = 10
+    static let minimum = 4
+    static let options = [4, 6, 10, 20, 30]
+    static let defaultsKey = "directMessageRefreshIntervalSeconds"
+
+    static func seconds(in defaults: UserDefaults = .standard) -> Int {
+        let stored = defaults.integer(forKey: defaultsKey)
+        return stored > 0 ? max(stored, minimum) : webDefault
+    }
+
+    static func set(_ seconds: Int, in defaults: UserDefaults = .standard) {
+        defaults.set(max(seconds, minimum), forKey: defaultsKey)
+    }
+}
+
 enum DirectMessageL10n {
     static func text(_ key: String) -> String {
         NSLocalizedString(key, comment: "Private conversation")

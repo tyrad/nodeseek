@@ -72,6 +72,32 @@ enum PushNotificationRoute: Equatable, Sendable {
         }
     }
 
+    nonisolated enum DirectMessageTarget: Equatable, Sendable {
+        /// 对话链接里的 `to` 是对方 UID，也就是发来私信的人。
+        case peer(Int)
+        /// 私信类推送但没有对话链接，认不出发送人。
+        case unknownPeer
+    }
+
+    /// 识别私信推送。新版 ns-apns 标 `message`/`dm`，旧版标 `other` 但带对话链接；不是私信时返回 nil。
+    nonisolated static func directMessageTarget(from userInfo: [AnyHashable: Any]) -> DirectMessageTarget? {
+        let type = stringValue(userInfo["type"])?.lowercased() ?? ""
+        let url = stringValue(userInfo["url"]).flatMap(URL.init(string:))
+        if let url, NodeSeekSite.isNodeSeekHost(url), isTalkURL(url) {
+            if let peer = talkPeerID(url) { return .peer(peer) }
+            return .unknownPeer
+        }
+        return ["message", "dm"].contains(type) ? .unknownPeer : nil
+    }
+
+    private nonisolated static func talkPeerID(_ url: URL) -> Int? {
+        // 对话参数在 fragment 里：#/message?mode=talk&to=<uid>
+        guard let query = (url.fragment ?? "").split(separator: "?", maxSplits: 1).last,
+              let to = URLComponents(string: "?" + query)?.queryItems?.first(where: { $0.name == "to" })?.value,
+              let id = Int(to), id > 0 else { return nil }
+        return id
+    }
+
     /// 预留解析推送载荷中的接收账号 UID，供后续 ns-apns 支持多账号推送时路由使用。
     nonisolated static func targetAccountUID(from userInfo: [AnyHashable: Any]) -> Int? {
         for key in ["account_uid", "uid", "member_id"] {

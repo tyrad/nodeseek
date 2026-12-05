@@ -84,7 +84,6 @@ final class DirectMessageViewController: UIViewController {
     private var loginRequired = false
     private var hasNewerMessages = false
     private var followsLatest = true
-    private var pollInterval: UInt64 = 10
     private var previousListSize: CGSize = .zero
     private var previousBottomInset: CGFloat = 0
     private var applyingRows = false
@@ -158,11 +157,47 @@ final class DirectMessageViewController: UIViewController {
         } else {
             moreSymbol = "ellipsis.circle"
         }
-        let more = UIBarButtonItem(image: UIImage(systemName: moreSymbol),
-                                   menu: UIMenu(children: [refreshAction, webAction]))
+        menuActions = [refreshAction, webAction]
+        let more = UIBarButtonItem(image: UIImage(systemName: moreSymbol), menu: makeMoreMenu())
         more.accessibilityLabel = DirectMessageL10n.text("更多")
         more.accessibilityIdentifier = "direct-message-more"
         navigationItem.rightBarButtonItem = more
+    }
+
+    private var menuActions: [UIAction] = []
+
+    private func makeMoreMenu() -> UIMenu {
+        let current = DirectMessageRefreshInterval.seconds()
+        let options = DirectMessageRefreshInterval.options.map { seconds in
+            let action = UIAction(title: String.localizedStringWithFormat(DirectMessageL10n.text("每 %lld 秒"), seconds),
+                                  state: seconds == current ? .on : .off) { [weak self] _ in
+                self?.changeRefreshInterval(to: seconds)
+            }
+            if seconds == DirectMessageRefreshInterval.webDefault, #available(iOS 16.0, *) {
+                action.subtitle = DirectMessageL10n.text("默认，与网页端一致")
+            }
+            return action
+        }
+        let rules = UIMenu(title: DirectMessageL10n.text("网页端每 10 秒自动刷新一次，默认与网页端一致；收到这位用户的私信推送时会立即刷新。"),
+                           options: .displayInline, children: options)
+        let interval = UIMenu(title: DirectMessageL10n.text("自动刷新"),
+                              image: UIImage(systemName: "timer"), children: [rules])
+        if #available(iOS 16.0, *) {
+            interval.subtitle = String.localizedStringWithFormat(DirectMessageL10n.text("每 %lld 秒"), current)
+        }
+        var children: [UIMenuElement] = menuActions
+        children.insert(interval, at: min(1, children.count))
+        return UIMenu(children: children)
+    }
+
+    private func changeRefreshInterval(to seconds: Int) {
+        DirectMessageRefreshInterval.set(seconds)
+        navigationItem.rightBarButtonItem?.menu = makeMoreMenu()
+        // 正在等待下一轮时按新间隔重新计时。
+        guard pollTask != nil else { return }
+        pollTask?.cancel()
+        pollTask = nil
+        schedulePoll()
     }
 
     @objc private func openPeerProfile() {
@@ -546,7 +581,7 @@ final class DirectMessageViewController: UIViewController {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(refreshRequested), name: UIApplication.didBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(willResignActive), name: UIApplication.willResignActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(refreshRequested), name: .nodeSeekRemoteNotificationDidArrive, object: nil)
+        center.addObserver(self, selector: #selector(remoteNotificationArrived(_:)), name: .nodeSeekRemoteNotificationDidArrive, object: nil)
         center.addObserver(self, selector: #selector(accountDidChange), name: .nodeSeekAccountSessionDidChange, object: nil)
         center.addObserver(self, selector: #selector(updateDraft), name: DirectMessageDrafts.didChange, object: drafts)
         center.addObserver(self, selector: #selector(updateTextStyle), name: AppTextSizeSettings.didChangeNotification, object: nil)
@@ -587,6 +622,18 @@ final class DirectMessageViewController: UIViewController {
 
     @objc private func refreshRequested() {
         refresh()
+    }
+
+    /// 只有发给当前会话的私信推送才立即刷新；认不出发送人的私信推送也刷新一次，其他推送交给定时刷新。
+    @objc private func remoteNotificationArrived(_ notification: Notification) {
+        guard let userInfo = notification.userInfo,
+              let target = PushNotificationRoute.directMessageTarget(from: userInfo) else { return }
+        switch target {
+        case let .peer(id) where id != peerID:
+            return
+        default:
+            refresh(afterCurrent: true)
+        }
     }
 
     @objc private func willResignActive() {
@@ -675,7 +722,6 @@ final class DirectMessageViewController: UIViewController {
             guard await accountStore.directMessageIdentity() == current, generation == token, canRefresh,
                   !AccountSwitchCoordinator.shared.isTransitioning else { return }
             if account?.nodeSeekUID == current.userID { ownerName = account?.displayName }
-            pollInterval = 10
             isSessionVerified = true
             applyHistory(history)
             drafts.finishHistoryCheck(key, startingAt: startingDelivery, succeeded: true)
@@ -687,7 +733,6 @@ final class DirectMessageViewController: UIViewController {
                 requireLogin()
             } else {
                 drafts.finishHistoryCheck(key, startingAt: startingDelivery, succeeded: false)
-                pollInterval = 30
                 if !didLoadHistory || !isSessionVerified {
                     showState(DirectMessageL10n.text("私信加载失败"), action: DirectMessageL10n.text("重试"), icon: "wifi.exclamationmark")
                 }
@@ -697,7 +742,8 @@ final class DirectMessageViewController: UIViewController {
 
     private func schedulePoll() {
         guard canRefresh, !loginRequired else { return }
-        let delay = pollInterval
+        // 失败后也按同样间隔重试，和网页端一致。
+        let delay = UInt64(DirectMessageRefreshInterval.seconds())
         pollTask = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
             self?.refresh()
