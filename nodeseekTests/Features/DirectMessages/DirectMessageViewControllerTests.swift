@@ -295,6 +295,52 @@ struct DirectMessageViewControllerTests {
         #expect(message.text == DirectMessageL10n.text("还没有私信"))
     }
 
+    @Test func leavingWhileEarlierRowsLoadStillFinishesThemWithContent() async throws {
+        let store = makeCurrentAccountStore()
+        await store.save(AccountResponse(
+            displayName: "我", isLoggedIn: true, profileURL: URL(string: "https://www.nodeseek.com/space/31037")
+        ))
+        let rows = (1...45).map { id in
+            """
+            {"id":\(id),"sender_id":31037,"receiver_id":14496,"content":"历史消息 \(id)","created_at":0,"viewed":1,"is_markdown":0}
+            """
+        }
+        let fixture = """
+        {"success":true,"talkTo":{"member_id":14496,"member_name":"林舟"},"msgArray":[\(rows.joined(separator: ","))]}
+        """
+        let messages = StubDirectMessageLoader()
+        messages.historyOverride = try JSONDecoder().decode(DirectMessageHistory.self, from: Data(fixture.utf8))
+        messages.canFinish = true
+        let controller = DirectMessageViewController(
+            peerID: 14496, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), isForeground: { true }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let table = try #require(controller.view.firstSubview(of: UITableView.self))
+        try await waitUntil { table.numberOfRows(inSection: 0) == 31 }
+
+        // 点「加载更早消息」后马上离开再回来（比如点进对方主页又返回）。
+        table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
+        table.layoutIfNeeded()
+        table.delegate?.tableView?(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+
+        try await waitUntil { table.numberOfRows(inSection: 0) == 45 }
+        table.layoutIfNeeded()
+        let visible = table.visibleCells.compactMap { $0 as? DirectMessageCell }
+        #expect(!visible.isEmpty)
+        for cell in visible {
+            let body = try #require(cell.firstSubview(of: DetailBlockStack.self))
+            #expect(!body.arrangedSubviews.isEmpty, "\(cell.accessibilityIdentifier ?? "") 气泡为空")
+        }
+    }
+
     @Test func loadingEarlierChatRowsPreservesTheVisibleMessagePosition() async throws {
         let store = makeCurrentAccountStore()
         await store.save(AccountResponse(

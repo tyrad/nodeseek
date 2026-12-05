@@ -84,6 +84,8 @@ final class DirectMessageViewController: UIViewController {
     private var seenIDs: Set<Int> = []
     private var attemptedReadIDs: Set<Int> = []
     private var generation = 0
+    /// 排版结果只在切号、登录失效时作废；离开页面只停网络刷新，排版和展开更早消息继续完成。
+    private var layoutGeneration = 0
     private var refreshAgain = false
     /// 本次和排队中的刷新触发原因，调试版用来显示状态。
     private var currentTrigger: RefreshTrigger = .appear
@@ -664,7 +666,7 @@ final class DirectMessageViewController: UIViewController {
     }
 
     @objc private func accountDidChange() {
-        stopRefreshing()
+        cancelSessionWork()
         hideUnverifiedConversation()
         loginRequired = false
         if presentedViewController != nil { dismiss(animated: false) }
@@ -676,17 +678,23 @@ final class DirectMessageViewController: UIViewController {
         loadTask?.cancel()
         markTask?.cancel()
         pollTask?.cancel()
+        loadTask = nil
+        markTask = nil
+        pollTask = nil
+        refreshAgain = false
+        queuedTrigger = nil
+    }
+
+    /// 会话归属变了：除了停刷新，还要丢掉旧会话的排版和展开任务。
+    private func cancelSessionWork() {
+        stopRefreshing()
+        layoutGeneration += 1
         earlierTask?.cancel()
         layoutTask?.cancel()
         earlierTask = nil
         isLoadingEarlier = false
         layoutTask = nil
         pendingLayouts.removeAll()
-        loadTask = nil
-        markTask = nil
-        pollTask = nil
-        refreshAgain = false
-        queuedTrigger = nil
     }
 
     private func refresh(_ trigger: RefreshTrigger, afterCurrent: Bool = false) {
@@ -872,7 +880,7 @@ final class DirectMessageViewController: UIViewController {
     }
 
     private func requireLogin() {
-        stopRefreshing()
+        cancelSessionWork()
         tableView.refreshControl?.endRefreshing()
         loginRequired = true
         hideUnverifiedConversation()
@@ -948,7 +956,7 @@ final class DirectMessageViewController: UIViewController {
     }
 
     private func closeForAccountChange() {
-        stopRefreshing()
+        cancelSessionWork()
         hideUnverifiedConversation()
         if let navigationController, navigationController.topViewController === self,
            navigationController.viewControllers.first !== self {
@@ -1483,7 +1491,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
 
     private func prepareLayouts(for messages: [DirectMessage]) async {
         let appearance = messageAppearance
-        let token = generation
+        let token = layoutGeneration
         let missing = messages.filter { cachedLayout(for: $0, appearance: appearance) == nil }
         guard !missing.isEmpty else { return }
         let worker = Task.detached(priority: .userInitiated) {
@@ -1495,7 +1503,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
             return completed
         }
         let completed = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
-        guard !Task.isCancelled, token == generation, appearance == messageAppearance else { return }
+        guard !Task.isCancelled, token == layoutGeneration, appearance == messageAppearance else { return }
         for (id, layout) in completed { messageLayouts.setObject(layout, forKey: NSNumber(value: id)) }
     }
 
