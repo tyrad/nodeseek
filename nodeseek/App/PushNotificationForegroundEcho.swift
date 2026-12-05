@@ -17,6 +17,18 @@ enum PushNotificationForegroundEcho {
         }
     }
 
+    /// 正在看的会话对方发来的私信已经直接刷新出来，不再弹横幅；推送指明发给别的账号时照常提醒。
+    nonisolated static func shouldEcho(_ userInfo: [AnyHashable: Any], visibleConversation: (peer: Int, owner: Int?)?) -> Bool {
+        guard let visibleConversation,
+              case let .peer(sender)? = PushNotificationRoute.directMessageTarget(from: userInfo),
+              sender == visibleConversation.peer else { return true }
+        if let target = PushNotificationRoute.targetAccountUID(from: userInfo),
+           let owner = visibleConversation.owner, target != owner {
+            return true
+        }
+        return false
+    }
+
     static func schedule(from notification: UNNotification) {
         let source = notification.request.content
         let content = UNMutableNotificationContent()

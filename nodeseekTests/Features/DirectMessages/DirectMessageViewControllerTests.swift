@@ -12,6 +12,26 @@ import UIKit
 @Suite(.serialized)
 @MainActor
 struct DirectMessageViewControllerTests {
+    @Test func visibleConversationIsKnownOnlyWhileThePageIsOnScreen() async throws {
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/31037")))
+        let messages = StubDirectMessageLoader()
+        messages.canFinish = true
+        let controller = DirectMessageViewController(peerID: 14496, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), drafts: DirectMessageDrafts(), isForeground: { true })
+        #expect(DirectMessageViewController.visibleConversation == nil)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await waitUntil { DirectMessageViewController.visibleConversation?.peer == 14496 }
+        try await waitUntil { DirectMessageViewController.visibleConversation?.owner == 31037 }
+
+        window.rootViewController = UIViewController()
+        try await waitUntil { DirectMessageViewController.visibleConversation == nil }
+    }
+
     @Test func chatComposerGivesRemainingWidthToInputInEveryDeliveryState() async throws {
         let drafts = DirectMessageDrafts()
         let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)

@@ -62,7 +62,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         // 带上推送内容，私信会话页据此判断是不是当前对话的消息。
         NotificationCenter.default.post(name: .nodeSeekRemoteNotificationDidArrive, object: nil, userInfo: userInfo)
         if UIApplication.shared.applicationState == .active {
-            PushNotificationForegroundEcho.schedule(from: notification)
+            if PushNotificationForegroundEcho.shouldEcho(userInfo, visibleConversation: DirectMessageViewController.visibleConversation) {
+                PushNotificationForegroundEcho.schedule(from: notification)
+            }
             completionHandler([])
             return
         }

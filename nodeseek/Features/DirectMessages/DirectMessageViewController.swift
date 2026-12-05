@@ -4,6 +4,12 @@ import UIKit
 final class DirectMessageViewController: UIViewController {
     static let conversationDidChange = Notification.Name("nodeSeekDirectMessageConversationDidChange")
 
+    /// 正在屏幕上的会话，前台推送据此跳过当前对话的横幅。
+    private static weak var visibleController: DirectMessageViewController?
+    static var visibleConversation: (peer: Int, owner: Int?)? {
+        visibleController.map { ($0.peerID, $0.ownerID) }
+    }
+
     private nonisolated final class MessageLayout: Sendable {
         let content: String
         let isMarkdown: Int
@@ -217,11 +223,13 @@ final class DirectMessageViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         isVisible = true
+        Self.visibleController = self
         refresh(.appear)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        if Self.visibleController === self { Self.visibleController = nil }
         isVisible = false
         stopRefreshing()
     }
