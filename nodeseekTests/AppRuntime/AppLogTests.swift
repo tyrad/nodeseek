@@ -46,6 +46,22 @@ struct AppLogTests {
         }
     }
 
+    @Test func oversizedLogKeepsOnlyNewestWholeLines() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("nodeseek.log")
+        let lines = (0 ..< 200).map { "第\($0)行 日志内容\n" }.joined()
+        try Data(lines.utf8).write(to: url)
+
+        try AppLogFileWriter.keepNewestBytes(500, of: url)
+
+        let content = try String(contentsOf: url, encoding: .utf8)
+        #expect(content.utf8.count <= 500)
+        #expect(content.hasPrefix("第"))
+        #expect(content.hasSuffix("第199行 日志内容\n"))
+    }
+
     @Test func fileLoggingSwitchPersistsPreferenceToUserDefaults() async throws {
         await FileLoggingTestGate.shared.withExclusiveAccess {
             let defaults = UserDefaults.standard
