@@ -228,8 +228,8 @@ final class NewDiscussionViewController: UIViewController {
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
 
             contentStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 8),
@@ -551,7 +551,7 @@ final class NewDiscussionViewController: UIViewController {
         case .preview:
             showPreview()
         case .dismissKeyboard:
-            view.endEditing(true)
+            hideComposerInput()
         }
     }
 
@@ -836,7 +836,7 @@ final class NewDiscussionViewController: UIViewController {
     }
 
     private func hideComposerInput() {
-        // 使尚未完成的表情加载失效，避免确认框出现后又抢回输入焦点。
+        // 使尚未完成的表情加载失效，避免收起后又抢回输入焦点。
         inputSession += 1
         // 系统弹出确认框时会把最后一套键盘面板重新显示出来（真机日志：此时没有任何第一响应者）。
         // 所以要在失焦前把面板和工具条从输入框上拆掉并刷新，再用空输入框把系统记住的那套清空。
