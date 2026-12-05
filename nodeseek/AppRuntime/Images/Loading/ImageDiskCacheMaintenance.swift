@@ -26,6 +26,8 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
     static let launchDelay: TimeInterval = 30
     static let nextPassDelay: TimeInterval = 5
     static let maxBackgroundPasses = 5
+    /// 立即整理最多连续删的轮数，每轮最多 1000 个文件，足够覆盖老用户的历史缓存。
+    static let maxImmediatePasses = 20
     /// 本次运行累计写入超过该值时整理一次，覆盖长时间不退后台的连续浏览。
     static let writtenBytesThreshold = 100 * 1024 * 1024
 
@@ -64,6 +66,22 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
         ) { [weak self] _ in
             // 通知注册在主队列，这里一定在主线程。
             MainActor.assumeIsolated { self?.runInBackgroundTask() }
+        }
+    }
+
+    /// 立即整理到上限以内再返回。缓存管理页统计占用前调用：刚升级的用户历史缓存可能远超上限，
+    /// 不等定时整理，避免页面显示的占用和写着的上限对不上。
+    func trimNow() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async {
+                var passes = 0
+                var results: [DiskCacheTrimmer.Result]
+                repeat {
+                    results = self.performPass(now: Date())
+                    passes += 1
+                } while results.contains(where: { !$0.isComplete }) && passes < Self.maxImmediatePasses
+                continuation.resume()
+            }
         }
     }
 

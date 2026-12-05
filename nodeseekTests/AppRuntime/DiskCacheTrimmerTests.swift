@@ -155,6 +155,25 @@ struct DiskCacheTrimmerTests {
         #expect(Self.names(in: current) == ["thumb"])
     }
 
+    @Test func trimNowFinishesSeveralPassesBeforeReturning() async throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // 模拟刚升级的历史缓存：全部超过上限，单轮删不完。
+        let realNow = Date()
+        for index in 0 ..< 25 {
+            try Self.write(directory, "f\(index)", bytes: 100_000, modified: realNow.addingTimeInterval(-Double(25 - index) * 60))
+        }
+        let limit = Self.allocatedBytes(in: directory) / 5
+        var policy = DiskCacheTrimmer.Policy(byteLimit: limit, maxAge: 14 * day)
+        policy.maxDeletionsPerPass = 5
+        let maintenance = ImageDiskCacheMaintenance(trimmers: [DiskCacheTrimmer(directory: directory, policy: policy)])
+
+        await maintenance.trimNow()
+
+        #expect(Self.allocatedBytes(in: directory) <= Int(Double(limit) * 0.8))
+        #expect(Self.names(in: directory).contains("f24"))
+    }
+
     // MARK: - Helpers
 
     private static func trimmer(_ directory: URL, limit: Int) -> DiskCacheTrimmer {

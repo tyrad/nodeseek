@@ -65,6 +65,10 @@ protocol SettingsSessionManaging: AnyObject {
 
 final class DefaultSettingsCacheManager: SettingsCacheManaging {
     func storageUsage() async -> StorageUsage {
+        // 先按规则清掉超限和过期的部分，显示的占用才不会超过页面上写的上限。
+        await ImageDiskCacheMaintenance.shared.trimNow()
+        await AvatarImageLoadingOptions.cache.cleanExpiredDiskCache()
+        await ImageCache.default.cleanExpiredDiskCache()
         // 遍历缓存目录可能有上千个文件，放到后台算，避免卡住设置页。
         let files = await Task.detached(priority: .userInitiated) { () -> (posts: Int, thumbnails: Int, webKit: UInt64, log: UInt64) in
             (
