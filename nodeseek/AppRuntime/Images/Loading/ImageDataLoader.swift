@@ -42,6 +42,18 @@ final class ImageDataLoader {
             .appendingPathComponent("originals", isDirectory: true)
     }
 
+    /// 默认原图目录占用，可在后台线程调用。
+    nonisolated static func defaultCacheDirectoryByteSize() -> Int {
+        guard let enumerator = FileManager.default.enumerator(
+            at: defaultCacheDirectory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total = 0
+        for case let url as URL in enumerator {
+            total += (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        }
+        return total
+    }
+
     convenience init() {
         self.init(
             session: URLSession(configuration: ImageRequestFactory.makeSessionConfiguration()),

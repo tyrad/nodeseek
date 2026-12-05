@@ -111,7 +111,7 @@ struct SettingsViewControllerTests {
                 cellForRowAt: IndexPath(row: 1, section: 6)
             ))
 
-            #expect(cacheCell.textLabel?.text == "清除缓存")
+            #expect(cacheCell.textLabel?.text == "缓存管理")
             #expect(cacheCell.detailTextLabel?.text == "4 KB")
             #expect(nodeImageCell.textLabel?.text == "NodeImage 授权")
             #expect(nodeImageCell.accessoryType == .disclosureIndicator)
@@ -766,15 +766,15 @@ struct SettingsViewControllerTests {
         #expect(viewController.tableView.numberOfRows(inSection: 0) == 0)
     }
 
-    @Test func selectingClearCacheClearsCacheWithoutLoggingOut() async throws {
+    @Test func selectingCacheRowOpensStorageAnalysisWithoutClearing() async throws {
         let cacheManager = FakeSettingsCacheManager(cacheByteSize: 4_096)
-        let sessionManager = FakeSettingsSessionManager()
         let viewController = SettingsViewController(
             cacheManager: cacheManager,
-            sessionManager: sessionManager,
+            sessionManager: FakeSettingsSessionManager(),
             nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
             confirmsActionsImmediately: true
         )
+        let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
         viewController.tableView.delegate?.tableView?(
@@ -783,8 +783,47 @@ struct SettingsViewControllerTests {
         )
         try await Task.sleep(nanoseconds: 100_000_000)
 
-        #expect(cacheManager.clearCount == 1)
+        #expect(navigationController.topViewController is StorageAnalysisViewController)
+        #expect(cacheManager.clearCount == 0)
+    }
+
+    @Test func storageAnalysisListsUsageAndClearsWithoutLoggingOut() async throws {
+        let cacheManager = FakeSettingsCacheManager(usage: StorageUsage(
+            items: [
+                StorageUsageItem(kind: .postImages, bytes: 3_000_000),
+                StorageUsageItem(kind: .postThumbnails, bytes: 1_000_000),
+                StorageUsageItem(kind: .avatars, bytes: 0),
+                StorageUsageItem(kind: .otherImages, bytes: 0),
+                StorageUsageItem(kind: .webPages, bytes: 2_000_000)
+            ],
+            logBytes: 5_000
+        ))
+        var clearedCallbackCount = 0
+        let sessionManager = FakeSettingsSessionManager()
+        let viewController = StorageAnalysisViewController(
+            cacheManager: cacheManager,
+            confirmsActionsImmediately: true,
+            onCacheCleared: { clearedCallbackCount += 1 }
+        )
+        viewController.loadViewIfNeeded()
+        try await waitUntil { viewController.tableView.numberOfRows(inSection: 1) == 1 }
+        let tableView = viewController.tableView!
+
+        #expect(tableView.numberOfRows(inSection: 0) == StorageUsageItem.Kind.allCases.count)
+        let firstRow = try #require(tableView.dataSource?.tableView(tableView, cellForRowAt: IndexPath(row: 0, section: 0)))
+        #expect(firstRow.accessibilityLabel?.contains("帖子原图") == true)
+        #expect((firstRow.accessoryView as? UILabel)?.text == ByteCountFormatter.string(fromByteCount: 3_000_000, countStyle: .file))
+        let footer = viewController.tableView(tableView, titleForFooterInSection: 0)
+        #expect(footer?.contains(ByteCountFormatter.string(fromByteCount: 6_000_000, countStyle: .file)) == true)
+
+        tableView.delegate?.tableView?(tableView, didSelectRowAt: IndexPath(row: 0, section: 2))
+        try await waitUntil { cacheManager.clearCount == 1 && clearedCallbackCount == 1 }
+
         #expect(sessionManager.logoutCount == 0)
+        // 清除后日志仍保留，缓存合计归零。
+        #expect(tableView.numberOfRows(inSection: 1) == 1)
+        let zero = ByteCountFormatter.string(fromByteCount: 0, countStyle: .file)
+        #expect(viewController.tableView(tableView, titleForFooterInSection: 0)?.contains(zero) == true)
     }
 
     @Test func selectingLogoutLogsOutAndRunsCallback() async throws {
@@ -1145,19 +1184,23 @@ private final class AutoCheckInSummaryBox {
 @MainActor
 private final class FakeSettingsCacheManager: SettingsCacheManaging {
     private(set) var clearCount = 0
-    private var byteSize: UInt64
+    private var usage: StorageUsage
 
     init(cacheByteSize: UInt64) {
-        self.byteSize = cacheByteSize
+        usage = StorageUsage(items: [StorageUsageItem(kind: .postImages, bytes: cacheByteSize)], logBytes: 0)
     }
 
-    func cacheByteSize() async -> UInt64 {
-        byteSize
+    init(usage: StorageUsage) {
+        self.usage = usage
+    }
+
+    func storageUsage() async -> StorageUsage {
+        usage
     }
 
     func clearPreservingCookies() async throws {
         clearCount += 1
-        byteSize = 0
+        usage.items = usage.items.map { StorageUsageItem(kind: $0.kind, bytes: 0) }
     }
 }
 
