@@ -13,6 +13,7 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
     let webView: WKWebView
     let loadingIndicator = UIActivityIndicatorView(style: .medium)
 
+    private let pageHint: String?
     private let pageTitle: String
     var loadTask: Task<Void, Never>?
 
@@ -27,12 +28,14 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
     init(
         initialURL: URL,
         pageTitle: String,
+        pageHint: String? = nil,
         automaticallyLoadsPage: Bool = true,
         additionalUserScripts: [WKUserScript] = [],
         cookieSession: NodeSeekCookieSessionManaging? = nil
     ) {
         self.initialURL = initialURL
         self.pageTitle = pageTitle
+        self.pageHint = pageHint
         self.automaticallyLoadsPage = automaticallyLoadsPage
 
         let webViewContext = NodeSeekWebViewContext(
@@ -83,7 +86,26 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
     func configureWebView() {
         configureWebViewProperties()
-        installWebViewLayout(topAnchor: view.topAnchor)
+        guard let pageHint else {
+            installWebViewLayout(topAnchor: view.topAnchor)
+            return
+        }
+
+        let hint = UILabel()
+        hint.text = pageHint
+        hint.font = .preferredFont(forTextStyle: .subheadline)
+        hint.adjustsFontForContentSizeCategory = true
+        hint.textColor = .secondaryLabel
+        hint.numberOfLines = 0
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(hint)
+        let safeArea = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            hint.topAnchor.constraint(equalTo: safeArea.topAnchor, constant: 8),
+            hint.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor, constant: 16),
+            hint.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -16)
+        ])
+        installWebViewLayout(topAnchor: hint.bottomAnchor, topInset: 8, horizontalGuide: safeArea)
     }
 
     func configureWebViewProperties() {
@@ -99,14 +121,14 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
         loadingIndicator.translatesAutoresizingMaskIntoConstraints = false
     }
 
-    func installWebViewLayout(topAnchor: NSLayoutYAxisAnchor) {
+    private func installWebViewLayout(topAnchor: NSLayoutYAxisAnchor, topInset: CGFloat = 0, horizontalGuide: UILayoutGuide? = nil) {
         view.addSubview(webView)
         view.addSubview(loadingIndicator)
 
         NSLayoutConstraint.activate([
-            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.topAnchor.constraint(equalTo: topAnchor),
+            webView.leadingAnchor.constraint(equalTo: horizontalGuide?.leadingAnchor ?? view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: horizontalGuide?.trailingAnchor ?? view.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: topAnchor, constant: topInset),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             loadingIndicator.centerXAnchor.constraint(equalTo: view.centerXAnchor),

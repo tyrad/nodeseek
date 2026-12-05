@@ -171,7 +171,7 @@ extension PostListHostPresenter: PostListHostInteractorOutput {
         view?.hideLoadingMore()
     }
 
-    func didFailLoadPosts(error: String, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int) {
+    func didFailLoadPosts(error: String, recoveryURL: URL?, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int) {
         guard generation == requestGeneration else { return }
         guard category == self.category else { return }
         guard sortMode == self.sortMode else { return }
@@ -183,7 +183,7 @@ extension PostListHostPresenter: PostListHostInteractorOutput {
         view?.hideLoadingMore()
         finishTabReselectRefresh(failureMessage: error)
         if items.isEmpty {
-            view?.showFirstPageError(message: error)
+            view?.showFirstPageError(message: error, recoveryURL: recoveryURL)
         }
     }
 

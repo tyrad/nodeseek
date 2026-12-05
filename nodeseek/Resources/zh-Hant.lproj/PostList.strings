@@ -2,3 +2,6 @@
 "sort.show" = "在首頁顯示排序按鈕";
 "sort.postTime" = "發文時間優先";
 "sort.replyTime" = "回覆時間優先";
+"challenge.action" = "從網頁處理";
+"challenge.message" = "網站需要 Cloudflare 驗證。";
+"challenge.returnHint" = "處理完成後，請返回並點選「重試」。";

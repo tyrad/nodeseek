@@ -83,19 +83,26 @@ final class PostListView: UIView {
     }()
 
     private lazy var retryButton: UIButton = {
-        var configuration = UIButton.Configuration.filled()
-        configuration.title = NSLocalizedString("重试", tableName: "Search", comment: "")
-        configuration.cornerStyle = .capsule
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)
         let button = UIButton(type: .system)
-        button.configuration = configuration
         button.accessibilityIdentifier = "post-list-first-page-retry-button"
         button.addTarget(self, action: #selector(retryFirstPageTapped), for: .touchUpInside)
         return button
     }()
 
+    private lazy var webButton: UIButton = {
+        var config = UIButton.Configuration.filled()
+        config.title = NSLocalizedString("challenge.action", tableName: "PostList", comment: "")
+        config.cornerStyle = .capsule
+        config.buttonSize = .large
+        let button = UIButton(configuration: config)
+        button.addAction(UIAction { [weak self] _ in self?.webAction?() }, for: .touchUpInside)
+        button.accessibilityIdentifier = "post-list-first-page-web-button"
+        return button
+    }()
+
+    private var webAction: (() -> Void)?
     private lazy var errorStackView: UIStackView = {
-        let stack = UIStackView(arrangedSubviews: [errorTitleLabel, errorMessageLabel, retryButton])
+        let stack = UIStackView(arrangedSubviews: [errorTitleLabel, errorMessageLabel, webButton, retryButton])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 10
@@ -195,8 +202,8 @@ final class PostListView: UIView {
         reloadTable()
     }
 
-    func showFirstPageError(message: String) {
-        showFirstPageMessage(message, isError: true)
+    func showFirstPageError(message: String, webAction: (() -> Void)? = nil) {
+        showFirstPageMessage(message, isError: true, webAction: webAction)
     }
 
     /// 没有内容时的说明文字（如搜索词太短），不是加载失败，不显示标题和重试按钮。
@@ -204,13 +211,20 @@ final class PostListView: UIView {
         showFirstPageMessage(message, isError: false)
     }
 
-    private func showFirstPageMessage(_ message: String, isError: Bool) {
+    private func showFirstPageMessage(_ message: String, isError: Bool, webAction: (() -> Void)? = nil) {
         displayMode = .firstPageError
         items = []
         lastBatchFetchRequestedItemCount = nil
         hideLoadingMore()
         hideRefreshing()
         errorTitleLabel.isHidden = !isError
+        self.webAction = webAction
+        webButton.isHidden = webAction == nil
+        var retryConfiguration: UIButton.Configuration = webAction == nil ? .filled() : .plain()
+        retryConfiguration.title = NSLocalizedString("重试", tableName: "Search", comment: "")
+        retryConfiguration.cornerStyle = .capsule
+        retryConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)
+        retryButton.configuration = retryConfiguration
         retryButton.isHidden = !isError
         errorMessageLabel.text = message
         errorStackView.isHidden = false

@@ -39,7 +39,7 @@ struct PostListInteractorTests {
         #expect(requestedURLs.count == 1)
         #expect(presenter.loadedPosts == nil)
         #expect(presenter.lastGeneration == 42)
-        #expect(presenter.errorMessage == "站点当前需要 Cloudflare 验证，请稍后重试。")
+        #expect(presenter.recoveryURL == requestedURLs.first)
         guard case .challengeRequired(.cloudflare, _) = state else {
             Issue.record("列表命中 challenge 后应写入统一 session 状态")
             return
@@ -199,7 +199,7 @@ struct PostListInteractorTests {
         _ = presenter.toggleSortMode()
         let currentGeneration = interactor.loadedGenerations.last!
         let hiddenSkeletons = view.hiddenSkeletonCount
-        presenter.didFailLoadPosts(error: "old failure", category: .all, sortMode: .replyTime, generation: oldGeneration)
+        presenter.didFailLoadPosts(error: "old failure", recoveryURL: nil, category: .all, sortMode: .replyTime, generation: oldGeneration)
         #expect(view.firstPageErrors.isEmpty)
         #expect(view.hiddenSkeletonCount == hiddenSkeletons)
         presenter.didRequestTabReselectRefresh()
@@ -263,6 +263,7 @@ private func makePost(id: String) -> PostSummary {
 @MainActor
 private final class SpyPostListHostInteractorOutput: PostListHostInteractorOutput {
     var loadedPosts: [PostSummary]?
+    var recoveryURL: URL?
     var errorMessage: String?
     var lastGeneration: Int?
 
@@ -274,8 +275,9 @@ private final class SpyPostListHostInteractorOutput: PostListHostInteractorOutpu
     func didLoadMorePosts(_ posts: [PostSummary], page: Int, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int) {
     }
 
-    func didFailLoadPosts(error: String, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int) {
+    func didFailLoadPosts(error: String, recoveryURL: URL?, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int) {
         lastGeneration = generation
+        self.recoveryURL = recoveryURL
         errorMessage = error
     }
 
@@ -286,7 +288,7 @@ private final class SpyPostListHostInteractorOutput: PostListHostInteractorOutpu
 }
 
 @MainActor
-private final class SpyPostListHostInteractor: PostListHostInteractorInput {
+final class SpyPostListHostInteractor: PostListHostInteractorInput {
     weak var presenter: PostListHostInteractorOutput?
     private(set) var loadedSortModes: [PostListSortMode] = []
     private(set) var loadedGenerations: [Int] = []
@@ -329,7 +331,7 @@ private final class SpyPostListHostView: PostListHostViewProtocol {
     }
     func showLoadingSkeleton() {}
     func hideLoadingSkeleton() { hiddenSkeletonCount += 1 }
-    func showFirstPageError(message: String) { firstPageErrors.append(message) }
+    func showFirstPageError(message: String, recoveryURL: URL?) { firstPageErrors.append(message) }
     func hideFirstPageError() {}
     func showTabRefreshLoading() {}
     func hideTabRefreshLoading(failureMessage: String?) {}

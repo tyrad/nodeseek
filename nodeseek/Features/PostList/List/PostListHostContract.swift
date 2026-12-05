@@ -10,7 +10,7 @@ protocol PostListHostViewProtocol: AnyObject {
     func setItems(_ items: [PostListItem])
     func showLoadingSkeleton()
     func hideLoadingSkeleton()
-    func showFirstPageError(message: String)
+    func showFirstPageError(message: String, recoveryURL: URL?)
     func hideFirstPageError()
     func showTabRefreshLoading()
     func hideTabRefreshLoading(failureMessage: String?)
@@ -57,7 +57,7 @@ protocol PostListHostInteractorInput: AnyObject {
 protocol PostListHostInteractorOutput: AnyObject {
     func didLoadPosts(_ posts: [PostSummary], category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int)
     func didLoadMorePosts(_ posts: [PostSummary], page: Int, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int)
-    func didFailLoadPosts(error: String, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int)
+    func didFailLoadPosts(error: String, recoveryURL: URL?, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int)
     func didFailLoadMorePosts(error: String, page: Int, category: PostListCategoryItem, sortMode: PostListSortMode, generation: Int)
 }
 

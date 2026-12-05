@@ -2,3 +2,6 @@
 "sort.show" = "Show sort button on Home";
 "sort.postTime" = "Newest posts";
 "sort.replyTime" = "Latest replies";
+"challenge.action" = "Open web page";
+"challenge.message" = "The site requires Cloudflare verification.";
+"challenge.returnHint" = "When finished, go back and tap Retry.";

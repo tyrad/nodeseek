@@ -130,6 +130,56 @@ struct PostListViewTests {
         #expect(delegate.approachBottomCount == 1)
     }
 
+    @Test(.serialized, arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+    func webRecoveryReturnsToErrorUntilUserRetries(textSize: UIContentSizeCategory) async throws {
+        let interactor = SpyPostListHostInteractor()
+        let presenter = PostListHostPresenter(category: .all, interactor: interactor, visitedStore: EmptyVisitedPostStore())
+        let host = PostListHostViewController(category: .all, presenter: presenter)
+        presenter.setView(host)
+        let navigation = UINavigationController(rootViewController: host)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = textSize }
+        window.rootViewController = navigation
+        window.isHidden = false
+        defer { window.isHidden = true }
+        navigation.loadViewIfNeeded()
+        host.loadViewIfNeeded()
+
+        let url = NodeSeekSite.baseURL
+        presenter.didFailLoadPosts(error: "Cloudflare", recoveryURL: url, category: .all,
+                                   sortMode: presenter.currentSortMode, generation: 0)
+        let web = try #require(host.view.firstButton(accessibilityIdentifier: "post-list-first-page-web-button"))
+        window.layoutIfNeeded()
+        #expect(!web.isHidden)
+        #expect(host.view.safeAreaLayoutGuide.layoutFrame.contains(web.convert(web.bounds, to: host.view)))
+        web.sendActions(for: .touchUpInside)
+        let page = try #require(navigation.topViewController as? BaseWebViewController)
+        #expect(page.initialURL == url)
+        let hint = try #require(page.view.subviews.compactMap { $0 as? UILabel }.first)
+        page.view.layoutIfNeeded()
+        #expect(page.view.safeAreaLayoutGuide.layoutFrame.contains(hint.frame))
+        #expect(page.webView.frame.minY >= hint.frame.maxY)
+        #expect(hint.text == NSLocalizedString("challenge.returnHint", tableName: "PostList", comment: ""))
+
+        // 等网页推入完成，UIKit 在转场过程中会忽略返回。
+        for _ in 0..<100 where navigation.transitionCoordinator != nil {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        navigation.popViewController(animated: false)
+        #expect(navigation.topViewController === host)
+        #expect(!web.isHidden)
+        #expect(interactor.loadedGenerations == [0])
+        let retry = try #require(host.view.firstButton(accessibilityIdentifier: "post-list-first-page-retry-button"))
+        retry.sendActions(for: .touchUpInside)
+        #expect(interactor.loadedGenerations == [0, 1])
+
+        presenter.didFailLoadPosts(error: "网络超时", recoveryURL: nil, category: .all,
+                                   sortMode: presenter.currentSortMode, generation: 1)
+        #expect(web.isHidden)
+        #expect(!retry.isHidden)
+    }
+
     @Test func retryButtonNotifiesDelegateAfterFirstPageError() throws {
         let view = PostListView()
         let delegate = SpyPostListViewDelegate()

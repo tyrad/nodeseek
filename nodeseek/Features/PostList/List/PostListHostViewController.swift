@@ -41,8 +41,8 @@ final class PostListHostViewController: UIViewController {
         listView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(listView)
         NSLayoutConstraint.activate([
-            listView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            listView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            listView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            listView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             listView.topAnchor.constraint(equalTo: view.topAnchor),
             listView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
@@ -117,8 +117,17 @@ extension PostListHostViewController: PostListHostViewProtocol {
         listView.hideLoadingSkeleton()
     }
 
-    func showFirstPageError(message: String) {
-        listView.showFirstPageError(message: message)
+    func showFirstPageError(message: String, recoveryURL: URL?) {
+        listView.showFirstPageError(message: message, webAction: recoveryURL.map { url in
+            { [weak self] in
+                let page = BaseWebViewController(
+                    initialURL: url,
+                    pageTitle: NSLocalizedString("challenge.action", tableName: "PostList", comment: ""),
+                    pageHint: NSLocalizedString("challenge.returnHint", tableName: "PostList", comment: "")
+                )
+                self?.navigationController?.pushViewController(page, animated: true)
+            }
+        })
     }
 
     func hideFirstPageError() {

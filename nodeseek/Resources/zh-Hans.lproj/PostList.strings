@@ -2,3 +2,6 @@
 "sort.show" = "在首页显示排序按钮";
 "sort.postTime" = "发帖时间优先";
 "sort.replyTime" = "回复时间优先";
+"challenge.action" = "从网页处理";
+"challenge.message" = "站点需要 Cloudflare 验证。";
+"challenge.returnHint" = "处理完成后，请返回并点按“重试”。";

@@ -154,7 +154,7 @@ struct NodeSeekService: Sendable {
         }
     }
 
-    private func postListURL(page: Int, category: PostListCategoryItem, sortMode: PostListSortMode) -> URL {
+    func postListURL(page: Int, category: PostListCategoryItem, sortMode: PostListSortMode) -> URL {
         let url = category.pathComponents(page: page).reduce(baseURL) { partialURL, pathComponent in
             partialURL.appendingPathComponent(pathComponent)
         }

@@ -52,7 +52,11 @@ final class PostListInteractor: PostListHostInteractorInput {
                     if isLoadMore {
                         presenter?.didFailLoadMorePosts(error: error.localizedDescription, page: page, category: category, sortMode: sortMode, generation: generation)
                     } else {
-                        presenter?.didFailLoadPosts(error: error.localizedDescription, category: category, sortMode: sortMode, generation: generation)
+                        presenter?.didFailLoadPosts(
+                            error: error.localizedDescription,
+                            recoveryURL: (error as? PostListLoadError)?.recoveryURL,
+                            category: category, sortMode: sortMode, generation: generation
+                        )
                     }
                 }
             }
@@ -70,18 +74,20 @@ final class PostListInteractor: PostListHostInteractorInput {
         case .challenge(let challenge):
             AppLog.warning(.postList, "列表请求命中验证，category=\(category.rawValue), sort=\(sortMode.rawValue), page=\(page): \(challenge.logDescription)")
             let message = await sessionStore.recordChallenge(challenge)
-            throw PostListLoadError.challengeRequired(message)
+            if case .cloudflare = challenge {
+                throw PostListLoadError(
+                    message: NSLocalizedString("challenge.message", tableName: "PostList", comment: ""),
+                    recoveryURL: service.postListURL(page: page, category: category, sortMode: sortMode)
+                )
+            }
+            throw PostListLoadError(message: message, recoveryURL: nil)
         }
     }
 }
 
-private enum PostListLoadError: LocalizedError {
-    case challengeRequired(String)
+private struct PostListLoadError: LocalizedError {
+    let message: String
+    let recoveryURL: URL?
 
-    var errorDescription: String? {
-        switch self {
-        case .challengeRequired(let message):
-            return message
-        }
-    }
+    var errorDescription: String? { message }
 }
