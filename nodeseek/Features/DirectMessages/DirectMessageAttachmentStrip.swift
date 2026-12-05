@@ -6,6 +6,8 @@ final class DirectMessageAttachmentStrip: UIScrollView {
 
     private let row = UIStackView()
     private var displayed: [DirectMessageDrafts.Attachment] = []
+    /// 图层边框色不会自动跟随深浅色，切换外观时按记录重新解析。
+    private var borderedPreviews: [(view: UIView, failed: Bool)] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -36,8 +38,20 @@ final class DirectMessageAttachmentStrip: UIScrollView {
         guard !displayed.elementsEqual(attachments, by: { $0.id == $1.id && $0.state == $1.state }) else { return }
         displayed = attachments
         row.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        borderedPreviews.removeAll()
         attachments.forEach { row.addArrangedSubview(makeTile($0)) }
         isHidden = attachments.isEmpty
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) else { return }
+        borderedPreviews.forEach { applyBorderColor(to: $0.view, failed: $0.failed) }
+    }
+
+    private func applyBorderColor(to preview: UIView, failed: Bool) {
+        let color = failed ? UIColor.systemRed : UIColor.separator.withAlphaComponent(0.32)
+        preview.layer.borderColor = color.resolvedColor(with: traitCollection).cgColor
     }
 
     private func makeTile(_ attachment: DirectMessageDrafts.Attachment) -> UIView {
@@ -67,7 +81,8 @@ final class DirectMessageAttachmentStrip: UIScrollView {
         preview.layer.cornerCurve = .continuous
         preview.layer.cornerRadius = 12
         preview.layer.borderWidth = attachment.state == .failed ? 1.5 : 0.5
-        preview.layer.borderColor = (attachment.state == .failed ? UIColor.systemRed : UIColor.separator.withAlphaComponent(0.32)).cgColor
+        borderedPreviews.append((preview, attachment.state == .failed))
+        applyBorderColor(to: preview, failed: attachment.state == .failed)
         preview.clipsToBounds = true
         preview.addAction(UIAction { [weak self] _ in self?.onPreview?(attachment.id) }, for: .touchUpInside)
 

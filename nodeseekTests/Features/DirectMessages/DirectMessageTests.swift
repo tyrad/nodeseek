@@ -6,6 +6,28 @@ import UIKit
 @MainActor
 @Suite(.serialized)
 struct DirectMessageTests {
+    @Test func attachmentBorderFollowsLightAndDarkAppearance() async throws {
+        let strip = DirectMessageAttachmentStrip()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 200))
+        window.overrideUserInterfaceStyle = .light
+        window.addSubview(strip)
+        strip.frame = CGRect(x: 0, y: 0, width: 390, height: 80)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        strip.render([.init(id: "photo", thumbnail: UIImage(systemName: "photo"), state: .uploading)])
+        let preview = try #require(strip.firstView(identifier: "direct-message-attachment-preview"))
+        func expected(_ style: UIUserInterfaceStyle) -> CGColor {
+            UIColor.separator.withAlphaComponent(0.32)
+                .resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).cgColor
+        }
+        #expect(preview.layer.borderColor == expected(.light))
+
+        window.overrideUserInterfaceStyle = .dark
+        window.layoutIfNeeded()
+        strip.layoutIfNeeded()
+        #expect(preview.layer.borderColor == expected(.dark))
+    }
+
     @Test func historyMergesByIDAndKeepsEarlierWindowAfterRefresh() throws {
         func message(_ id: Int, body: String = "示例") throws -> DirectMessage {
             try JSONDecoder().decode(DirectMessage.self, from: Data("""
@@ -309,4 +331,14 @@ private nonisolated final class DirectMessageURLProtocol: URLProtocol, @unchecke
     }
 
     override func stopLoading() {}
+}
+
+private extension UIView {
+    func firstView(identifier: String) -> UIView? {
+        if accessibilityIdentifier == identifier { return self }
+        for subview in subviews {
+            if let match = subview.firstView(identifier: identifier) { return match }
+        }
+        return nil
+    }
 }
