@@ -10,7 +10,15 @@ import Photos
 import UIKit
 
 final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
+    struct RemotePhoto {
+        let image: UIImage
+        let original: DetailOriginalFilePayload
+    }
+
     private let imageURLs: [URL]
+    private let localImage: UIImage?
+    private let loadRemotePhoto: ((URL) async -> RemotePhoto?)?
+    private var remotePhoto: (url: URL, value: RemotePhoto)?
     private weak var sourceRoot: UIView?
     private weak var anchorView: UIImageView?
     private var anchorURL: URL?
@@ -20,20 +28,31 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
         imageURLs: [URL],
         sourceRoot: UIView? = nil,
         anchorView: UIImageView? = nil,
-        anchorURL: URL? = nil
+        anchorURL: URL? = nil,
+        loadRemotePhoto: ((URL) async -> RemotePhoto?)? = nil
     ) {
         self.imageURLs = imageURLs
+        self.localImage = nil
         self.sourceRoot = sourceRoot
         self.anchorView = anchorView
         self.anchorURL = anchorURL
+        self.loadRemotePhoto = loadRemotePhoto
+        super.init()
+    }
+
+    init(localImage: UIImage) {
+        self.imageURLs = []
+        self.localImage = localImage
+        self.loadRemotePhoto = nil
         super.init()
     }
 
     func present(from viewController: UIViewController, initialIndex: Int) {
-        guard imageURLs.isEmpty == false else { return }
+        let count = localImage == nil ? imageURLs.count : 1
+        guard count > 0 else { return }
 
         sourceRoot = viewController.view
-        if let anchor = DetailPhotoTransitionAnchor.take() {
+        if localImage == nil, let anchor = DetailPhotoTransitionAnchor.take() {
             anchorView = anchor.imageView
             anchorURL = anchor.url
         }
@@ -41,7 +60,7 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
         let browser = DetailPhotoBrowserController()
         browser.register(DetailPhotoCell.self, forReuseIdentifier: DetailPhotoCell.identifier)
         browser.delegate = self
-        browser.initialIndex = min(max(initialIndex, 0), imageURLs.count - 1)
+        browser.initialIndex = min(max(initialIndex, 0), count - 1)
         // 源图还在屏幕上就从它缩放进出；不在屏幕上或开启减少动态效果时直接淡入淡出。
         browser.transitionType = canZoom(at: browser.initialIndex) ? .zoom : .fade
         browser.isLoopingEnabled = false
@@ -52,19 +71,20 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
         browser.onDidLeave = { [weak self] in
             self?.restoreHiddenThumbnail()
         }
-        browser.addOverlay(JXPageIndicatorOverlay())
-
-        let actionOverlay = DetailPhotoActionOverlay()
-        actionOverlay.onTap = { [weak self] browser, sourceView in
-            self?.presentActionMenu(from: browser, sourceView: sourceView)
+        if localImage == nil {
+            browser.addOverlay(JXPageIndicatorOverlay())
+            let actionOverlay = DetailPhotoActionOverlay()
+            actionOverlay.onTap = { [weak self] browser, sourceView in
+                self?.presentActionMenu(from: browser, sourceView: sourceView)
+            }
+            browser.addOverlay(actionOverlay)
         }
-        browser.addOverlay(actionOverlay)
 
         browser.present(from: viewController)
     }
 
     func numberOfItems(in browser: JXPhotoBrowserViewController) -> Int {
-        imageURLs.count
+        localImage == nil ? imageURLs.count : 1
     }
 
     func photoBrowser(
@@ -77,9 +97,9 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
             for: indexPath
         ) as! DetailPhotoCell
         cell.onLongPress = { [weak self, weak browser] sourceView, point in
-            guard let browser else { return }
+            guard let self, let browser, localImage == nil else { return }
             let anchor = CGRect(origin: point, size: CGSize(width: 1, height: 1))
-            self?.presentActionMenu(from: browser, sourceView: sourceView, sourceRect: anchor)
+            presentActionMenu(from: browser, sourceView: sourceView, sourceRect: anchor)
         }
         return cell
     }
@@ -87,12 +107,33 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
     func photoBrowser(_ browser: JXPhotoBrowserViewController, willDisplay cell: JXPhotoBrowserAnyCell, at index: Int) {
         guard let photoCell = cell as? JXZoomImageCell else { return }
         DetailImageDimmingView.install(on: photoCell.imageView)
+        if let localImage {
+            photoCell.imageView.image = localImage
+            photoCell.setNeedsLayout()
+            return
+        }
         let imageURL = imageURLs[index]
         let requestKey = imageURL.absoluteString
         // 先放详情里已经显示的图，缩放结束时目标位置才有内容，清晰图随后替换。
         photoCell.imageView.image = thumbnail(at: index)?.image
         photoCell.imageView.accessibilityIdentifier = requestKey
         photoCell.setNeedsLayout()
+        if let loadRemotePhoto, let cell = photoCell as? DetailPhotoCell {
+            if let remotePhoto, remotePhoto.url == imageURL {
+                cell.imageView.image = remotePhoto.value.image
+                cell.setNeedsLayout()
+                return
+            }
+            cell.loadTask = Task { [weak self, weak cell] in
+                let photo = await loadRemotePhoto(imageURL)
+                guard !Task.isCancelled, let self, let cell,
+                      cell.imageView.accessibilityIdentifier == requestKey else { return }
+                remotePhoto = photo.map { (imageURL, $0) }
+                cell.imageView.image = photo?.image ?? DetailImageFallback.image
+                cell.setNeedsLayout()
+            }
+            return
+        }
         ImageLoad.url(imageURL).toDetailPreview().load { [weak photoCell] image in
             DispatchQueue.main.async {
                 guard let photoCell else { return }
@@ -105,6 +146,7 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
 
     func photoBrowser(_ browser: JXPhotoBrowserViewController, didEndDisplaying cell: JXPhotoBrowserAnyCell, at index: Int) {
         guard let photoCell = cell as? JXZoomImageCell else { return }
+        (cell as? DetailPhotoCell)?.loadTask?.cancel()
         photoCell.imageView.accessibilityIdentifier = nil
         photoCell.imageView.image = nil
     }
@@ -171,15 +213,15 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
 
         let anchor = sourceRect ?? sourceView.bounds
         let alert = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "分享图片", style: .default) { [weak self, weak browser, weak sourceView] _ in
+        alert.addAction(UIAlertAction(title: NSLocalizedString("分享图片", comment: "Photo browser action"), style: .default) { [weak self, weak browser, weak sourceView] _ in
             guard let self, let browser, let sourceView else { return }
             self.shareCurrentImage(from: browser, sourceView: sourceView, sourceRect: anchor)
         })
-        alert.addAction(UIAlertAction(title: "保存到相册", style: .default) { [weak self, weak browser] _ in
+        alert.addAction(UIAlertAction(title: NSLocalizedString("保存到相册", comment: "Photo browser action"), style: .default) { [weak self, weak browser] _ in
             guard let self, let browser else { return }
             self.saveCurrentImage(from: browser)
         })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: AccountsL10n.text("取消"), style: .cancel))
         alert.popoverPresentationController?.sourceView = sourceView
         alert.popoverPresentationController?.sourceRect = anchor
         browser.present(alert, animated: true)
@@ -192,22 +234,27 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
         }
 
         let imageURL = imageURLs[browser.pageIndex]
-        ImageLoad.url(imageURL).toOriginalPayload().load { [weak self, weak browser, weak sourceView] result in
-            DispatchQueue.main.async {
-                guard let self, let browser, let sourceView else { return }
-                switch result {
-                case .success(let payload):
-                    do {
-                        let fileURL = try Self.writeTemporaryShareFile(payload: payload, index: browser.pageIndex)
-                        let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
-                        activity.popoverPresentationController?.sourceView = sourceView
-                        activity.popoverPresentationController?.sourceRect = sourceRect
-                        browser.present(activity, animated: true)
-                    } catch {
+        loadOriginal(imageURL) { [weak self, weak browser, weak sourceView] payload in
+            guard let self, let browser, let sourceView else { return }
+            guard let payload else {
+                showMessage("图片加载失败，暂时无法操作", in: browser)
+                return
+            }
+            let index = browser.pageIndex
+            // 原图可能有几十 MB，写临时文件放到后台，写完再回主线程弹出分享面板。
+            DispatchQueue.global(qos: .userInitiated).async {
+                let fileURL = try? Self.writeTemporaryShareFile(payload: payload, index: index)
+                DispatchQueue.main.async {
+                    // 写文件期间大图浏览器可能已关闭，此时不再弹出。
+                    guard browser.viewIfLoaded?.window != nil else { return }
+                    guard let fileURL else {
                         self.showMessage("分享失败", in: browser)
+                        return
                     }
-                case .failure:
-                    self.showMessage("图片加载失败，暂时无法操作", in: browser)
+                    let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+                    activity.popoverPresentationController?.sourceView = sourceView
+                    activity.popoverPresentationController?.sourceRect = sourceRect
+                    browser.present(activity, animated: true)
                 }
             }
         }
@@ -220,20 +267,38 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
         }
 
         let imageURL = imageURLs[browser.pageIndex]
-        ImageLoad.url(imageURL).toOriginalPayload().load { [weak self, weak browser] result in
-            DispatchQueue.main.async {
-                guard let self, let browser else { return }
-                switch result {
-                case .success(let payload):
-                    self.saveToPhotoLibrary(payload: payload, browser: browser)
-                case .failure:
-                    self.showMessage("图片加载失败，暂时无法操作", in: browser)
-                }
+        loadOriginal(imageURL) { [weak self, weak browser] payload in
+            guard let self, let browser else { return }
+            if let payload {
+                saveToPhotoLibrary(payload: payload, browser: browser)
+            } else {
+                showMessage("图片加载失败，暂时无法操作", in: browser)
             }
         }
     }
 
-    private static func writeTemporaryShareFile(payload: DetailOriginalFilePayload, index: Int) throws -> URL {
+    private func loadOriginal(_ url: URL, completion: @escaping (DetailOriginalFilePayload?) -> Void) {
+        if let loadRemotePhoto {
+            if let remotePhoto, remotePhoto.url == url {
+                completion(remotePhoto.value.original)
+            } else {
+                Task { [weak self] in
+                    guard let self else { return }
+                    let photo = await loadRemotePhoto(url)
+                    remotePhoto = photo.map { (url, $0) }
+                    completion(photo?.original)
+                }
+            }
+            return
+        }
+        ImageLoad.url(url).toOriginalPayload().load { result in
+            DispatchQueue.main.async {
+                completion(try? result.get())
+            }
+        }
+    }
+
+    private nonisolated static func writeTemporaryShareFile(payload: DetailOriginalFilePayload, index: Int) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("NodeSeekSharedImages", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -265,7 +330,7 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
     }
 
     private func showMessage(_ message: String, in browser: JXPhotoBrowserViewController) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: nil, message: NSLocalizedString(message, comment: "Photo browser status"), preferredStyle: .alert)
         browser.present(alert, animated: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak alert] in
             alert?.dismiss(animated: true)
@@ -276,6 +341,7 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
 private final class DetailPhotoCell: JXZoomImageCell {
     static let identifier = "DetailPhotoCell"
     var onLongPress: ((UIView, CGPoint) -> Void)?
+    var loadTask: Task<Void, Never>?
 
     override init(frame: CGRect) {
         super.init(frame: frame)

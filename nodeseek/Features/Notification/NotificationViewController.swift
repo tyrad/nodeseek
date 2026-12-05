@@ -46,17 +46,20 @@ final class NotificationViewController: UIViewController {
     private var unreadCountToken = 0
     private var loadToken = 0
     private var hasAppeared = false
+    private let directMessages: DirectMessageLoading?
 
     init(
         initialTab: NodeSeekNotificationTab = .atMe,
         client: NodeSeekNotificationClientProtocol? = nil,
         currentAccountStore: CurrentAccountStore = .shared,
-        isLoggedIn: (@MainActor () async -> Bool)? = nil
+        isLoggedIn: (@MainActor () async -> Bool)? = nil,
+        directMessages: DirectMessageLoading? = nil
     ) {
         self.isLoggedIn = isLoggedIn ?? { await TabLayoutAccountGate.isLoggedIn() }
         self.selectedTab = initialTab
         self.client = client ?? NodeSeekNotificationClient()
         self.currentAccountStore = currentAccountStore
+        self.directMessages = directMessages
         super.init(nibName: nil, bundle: nil)
         title = "通知"
     }
@@ -77,6 +80,12 @@ final class NotificationViewController: UIViewController {
             self,
             selector: #selector(remoteNotificationDidArrive),
             name: .nodeSeekRemoteNotificationDidArrive,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(messageConversationDidChange),
+            name: DirectMessageViewController.conversationDidChange,
             object: nil
         )
         setupUI()
@@ -739,12 +748,29 @@ final class NotificationViewController: UIViewController {
     }
 
     private func openMessageConversation(_ record: NodeSeekMessageConversationRecord) {
-        if record.isViewed == false {
-            markRead(ids: [record.maxID], tab: .message, showFailure: false)
-        } else {
-            AppLog.info(.service, "[通知已读] 打开已读记录，跳过提交 tab=\(NodeSeekNotificationTab.message.title), record=\(record.maxID), local={\(unreadCount.debugSummary)}")
+        Task { [weak self] in
+            guard let self, DirectMessageRouter.activeNavigation(from: self) != nil else { return }
+            guard let identity = await currentAccountStore.directMessageIdentity() else {
+                showLogin()
+                return
+            }
+            guard record.senderID == identity.userID || record.receiverID == identity.userID else { return }
+            DirectMessageRouter.open(
+                peerID: record.participantID(currentUserID: identity.userID),
+                name: record.participantName(currentUserID: identity.userID),
+                from: self,
+                identity: identity,
+                accountStore: currentAccountStore,
+                notifications: client,
+                client: directMessages
+            )
         }
-        openWebURL(record.conversationWebURL(currentUserID: currentUserID))
+    }
+
+    @objc private func messageConversationDidChange() {
+        guard DirectMessageRouter.activeNavigation(from: self) != nil, isViewLoaded, view.window != nil else { return }
+        loadUnreadCount()
+        if selectedTab == .message { loadSelectedTab(showLoading: false) }
     }
 
     private func openWebURL(_ url: URL) {

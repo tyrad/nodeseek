@@ -650,7 +650,7 @@ extension PostDetailCollectionList {
         view.layoutIfNeeded()
         // 正文和签名异步撑高前面的楼层；首屏揭开前按实际高度校准深链的目标位置。
         if let key = pendingAnchorKey, let path = data.indexPath(for: key) {
-            scroll(to: path.item, position: .centeredVertically)
+            scroll(to: path.item, position: .top)
             view.layoutIfNeeded()
         }
         let floors = view.visibleCells.compactMap { $0 as? DetailFloorListCell }
@@ -746,7 +746,7 @@ extension PostDetailCollectionList {
         guard keys.indices.contains(row) else { return }
         highlightedFloor?.clearAnchorHighlight()
         pendingAnchorKey = keys[row]
-        scroll(to: row, position: .centeredVertically)
+        scroll(to: row, position: .top)
         view.layoutIfNeeded()
         showPendingHighlight(on: view.cellForItem(at: IndexPath(item: row, section: 0)))
     }

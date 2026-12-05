@@ -164,7 +164,6 @@ class SettingsViewController: UITableViewController {
     private var cacheByteSize: UInt64?
     private var pushAuthorizationStatus: UNAuthorizationStatus = .notDetermined
     private var isLoggedIn = false
-    private var isClearingCache = false
     private var isLoggingOut = false
 
     init(
@@ -352,7 +351,7 @@ class SettingsViewController: UITableViewController {
         case .notifications:
             handleNotificationSelection(at: indexPath)
         case .storage:
-            confirmClearCache()
+            showStorageAnalysis()
         case .debug:
             showDebugSettings()
         case .about:
@@ -386,11 +385,9 @@ class SettingsViewController: UITableViewController {
     private func cacheCell(for indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         cell.textLabel?.textColor = ReadingColors.text
-        cell.textLabel?.text = isClearingCache ? "正在清除缓存..." : "清除缓存"
+        cell.textLabel?.text = "缓存管理"
         cell.detailTextLabel?.text = cacheDetailText
         cell.accessoryType = .disclosureIndicator
-        cell.selectionStyle = isClearingCache ? .none : .default
-        cell.isUserInteractionEnabled = !isClearingCache
         cell.accessibilityIdentifier = "settings-clear-cache-cell"
 
         return cell
@@ -802,23 +799,13 @@ class SettingsViewController: UITableViewController {
         }
     }
 
-    private func confirmClearCache() {
-        guard !isClearingCache else { return }
-        guard !confirmsActionsImmediately else {
-            performClearCache()
-            return
-        }
-
-        let alert = UIAlertController(
-            title: "清除缓存",
-            message: "将清除图片、网页和网络缓存，但会保留登录状态。",
-            preferredStyle: .alert
+    private func showStorageAnalysis() {
+        let viewController = StorageAnalysisViewController(
+            cacheManager: cacheManager,
+            confirmsActionsImmediately: confirmsActionsImmediately,
+            onCacheCleared: { [weak self] in self?.refreshCacheSize() }
         )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "清除", style: .destructive) { [weak self] _ in
-            self?.performClearCache()
-        })
-        present(alert, animated: true)
+        navigationController?.pushViewController(viewController, animated: true)
     }
 
     private func handleNodeImageAuthorizationSelection() {
@@ -935,25 +922,6 @@ class SettingsViewController: UITableViewController {
     @objc private func postCategoryPreferencesDidChange(_ notification: Notification) {
         let indexPath = IndexPath(row: ReadingRow.categoryPreferences.rawValue, section: Section.reading.rawValue)
         tableView.reloadRows(at: [indexPath], with: .none)
-    }
-
-    private func performClearCache() {
-        isClearingCache = true
-        tableView.reloadRows(at: [IndexPath(row: 0, section: Section.storage.rawValue)], with: .none)
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await cacheManager.clearPreservingCookies()
-                cacheByteSize = await cacheManager.cacheByteSize()
-                isClearingCache = false
-                tableView.reloadSections(IndexSet(integer: Section.storage.rawValue), with: .none)
-                showAlert(title: "已清除缓存", message: "登录状态已保留。")
-            } catch {
-                isClearingCache = false
-                tableView.reloadSections(IndexSet(integer: Section.storage.rawValue), with: .none)
-                showAlert(title: "清除失败", message: error.localizedDescription)
-            }
-        }
     }
 
     private func performLogout() {

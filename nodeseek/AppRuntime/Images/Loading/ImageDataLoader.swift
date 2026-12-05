@@ -35,17 +35,22 @@ final class ImageDataLoader {
     private let stateQueue = DispatchQueue(label: "com.nodeseek.app.imageData.state")
     private var callbacksByURL: [URL: [Completion]] = [:]
 
-    convenience init() {
-        let cacheDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
-            .first?
+    /// 原图磁盘缓存目录，磁盘清理也按这个目录工作。
+    nonisolated static var defaultCacheDirectory: URL {
+        (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
             .appendingPathComponent("Images", isDirectory: true)
             .appendingPathComponent("originals", isDirectory: true)
-            ?? FileManager.default.temporaryDirectory
-                .appendingPathComponent("Images", isDirectory: true)
-                .appendingPathComponent("originals", isDirectory: true)
+    }
+
+    /// 默认原图目录占用，可在后台线程调用。
+    nonisolated static func defaultCacheDirectoryByteSize() -> Int {
+        DiskCacheTrimmer.byteSize(of: defaultCacheDirectory)
+    }
+
+    convenience init() {
         self.init(
             session: URLSession(configuration: ImageRequestFactory.makeSessionConfiguration()),
-            diskCache: ImageDiskCache(directory: cacheDirectory)
+            diskCache: ImageDiskCache(directory: Self.defaultCacheDirectory)
         )
     }
 
@@ -131,10 +136,6 @@ final class ImageDataLoader {
     func cachedData(for imageURL: URL) -> Data? {
         guard let resolvedURL = ImageURLResolver.resolve(imageURL) else { return nil }
         return diskCache.data(for: resolvedURL)
-    }
-
-    func cacheByteSize() -> Int {
-        diskCache.byteSize()
     }
 
     func clearCache() throws {

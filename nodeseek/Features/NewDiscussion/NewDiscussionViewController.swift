@@ -400,8 +400,9 @@ final class NewDiscussionViewController: UIViewController {
                 MarkdownSnippetInserter.apply(.uploadingImage(id: job.id), to: text, selection: selection)
             }
         }
-        uploader.onSuccess = { [weak self] job, markdown in
+        uploader.onSuccess = { [weak self] job, url in
             self?.applyBodyEditWhenNotComposing { text, selection in
+                let markdown = "![图片](\(url.absoluteString))"
                 guard let updated = MarkdownImagePlaceholder.replacing(id: job.id, with: markdown, in: text) else { return nil }
                 return Self.edit(from: text, to: updated, keeping: selection)
             }

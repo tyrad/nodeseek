@@ -117,7 +117,7 @@ enum AppLog {
     }
 }
 
-private final class AppLogFileWriter: @unchecked Sendable {
+final class AppLogFileWriter: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.nodeseek.app.log.file")
     nonisolated(unsafe) private var directoryOverride: URL?
 
@@ -132,9 +132,12 @@ private final class AppLogFileWriter: @unchecked Sendable {
                 let data = Data(line.utf8)
                 if FileManager.default.fileExists(atPath: logURL.path) {
                     let handle = try FileHandle(forWritingTo: logURL)
-                    defer { try? handle.close() }
-                    try handle.seekToEnd()
+                    let size = try handle.seekToEnd()
                     try handle.write(contentsOf: data)
+                    try? handle.close()
+                    if size + UInt64(data.count) > Self.maximumFileBytes {
+                        try Self.keepNewestBytes(Self.retainedBytesAfterTrim, of: logURL)
+                    }
                 } else {
                     try data.write(to: logURL, options: .atomic)
                 }
@@ -197,6 +200,22 @@ private final class AppLogFileWriter: @unchecked Sendable {
         queue.sync {}
     }
     #endif
+
+    /// 文件日志上限 10 MB；超过后只保留最新的一半，避免长期开启后无限变大。
+    nonisolated static let maximumFileBytes: UInt64 = 10 * 1024 * 1024
+    nonisolated static let retainedBytesAfterTrim: UInt64 = 5 * 1024 * 1024
+
+    /// 只保留文件末尾最新的若干字节，并从下一行开头截起，避免留下半行或半个中文字符。
+    nonisolated static func keepNewestBytes(_ keepBytes: UInt64, of url: URL) throws {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let length = try handle.seekToEnd()
+        guard length > keepBytes else { return }
+        try handle.seek(toOffset: length - keepBytes)
+        let tail = try handle.read(upToCount: Int(keepBytes)) ?? Data()
+        let trimmed = tail.firstIndex(of: UInt8(ascii: "\n")).map { tail[tail.index(after: $0)...] } ?? tail[...]
+        try Data(trimmed).write(to: url, options: .atomic)
+    }
 
     nonisolated private static func defaultDirectory() -> URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

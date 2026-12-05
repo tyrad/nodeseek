@@ -224,12 +224,6 @@ nonisolated struct NodeSeekMessageConversationRecord: Decodable, Equatable, Send
         NodeSeekNotificationURLBuilder.profileURL(memberID: participantID(currentUserID: currentUserID))
     }
 
-    func conversationWebURL(currentUserID: Int?) -> URL {
-        NodeSeekNotificationURLBuilder.webURL(
-            fragment: "/message?mode=talk&to=\(participantID(currentUserID: currentUserID))"
-        )
-    }
-
     mutating func markViewed() {
         viewed = 1
     }

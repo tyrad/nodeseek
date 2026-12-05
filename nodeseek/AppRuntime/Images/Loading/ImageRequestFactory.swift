@@ -14,7 +14,8 @@ enum ImageRequestFactory {
         let configuration = URLSessionConfiguration.default
         configuration.httpCookieStorage = .shared
         configuration.httpShouldSetCookies = true
-        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        // 原图已由 ImageDiskCache 落盘，不再让系统 URLCache 重复存一份。
+        configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout
         return configuration
@@ -24,7 +25,6 @@ enum ImageRequestFactory {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = timeout
-        request.cachePolicy = .returnCacheDataElseLoad
         WebRequestFingerprint.applyImageHeaders(to: &request)
         return request
     }

@@ -7,10 +7,55 @@ import Foundation
 import Kingfisher
 import WebKit
 
+/// 缓存分析页的一项占用。
+struct StorageUsageItem: Equatable {
+    enum Kind: CaseIterable {
+        case postImages, postThumbnails, avatars, otherImages, webPages
+
+        var title: String {
+            switch self {
+            case .postImages: "帖子原图"
+            case .postThumbnails: "帖子缩略图"
+            case .avatars: "头像"
+            case .otherImages: "私信等其他图片"
+            case .webPages: "网页缓存"
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .postImages: "超过 100 MB 或 14 天未查看时自动清理"
+            case .postThumbnails: "超过 50 MB 或 14 天未查看时自动清理"
+            case .avatars: "超过 50 MB 或 7 天未查看时自动清理"
+            case .otherImages: "7 天未查看时自动清理"
+            case .webPages: "由系统管理容量"
+            }
+        }
+    }
+
+    let kind: Kind
+    let bytes: UInt64
+}
+
+struct StorageUsage: Equatable {
+    /// 清除缓存会删除的各项。
+    var items: [StorageUsageItem]
+    /// 调试用文件日志，不随清除缓存删除。
+    var logBytes: UInt64
+
+    var cacheBytes: UInt64 { items.reduce(0) { $0 + $1.bytes } }
+}
+
 @MainActor
 protocol SettingsCacheManaging: AnyObject {
-    func cacheByteSize() async -> UInt64
+    func storageUsage() async -> StorageUsage
     func clearPreservingCookies() async throws
+}
+
+extension SettingsCacheManaging {
+    func cacheByteSize() async -> UInt64 {
+        await storageUsage().cacheBytes
+    }
 }
 
 @MainActor
@@ -19,12 +64,43 @@ protocol SettingsSessionManaging: AnyObject {
 }
 
 final class DefaultSettingsCacheManager: SettingsCacheManaging {
-    func cacheByteSize() async -> UInt64 {
-        let detailSize = UInt64(max(DetailImageLoader.shared.detailImageCacheByteSize(), 0))
-        let rawImageSize = UInt64(max(ImageDataLoader.shared.cacheByteSize(), 0))
+    func storageUsage() async -> StorageUsage {
+        // 先按规则清掉超限和过期的部分，显示的占用才不会超过页面上写的上限。
+        await ImageDiskCacheMaintenance.shared.trimNow()
+        await AvatarImageLoadingOptions.cache.cleanExpiredDiskCache()
+        await ImageCache.default.cleanExpiredDiskCache()
+        // 遍历缓存目录可能有上千个文件，放到后台算，避免卡住设置页。
+        let files = await Task.detached(priority: .userInitiated) { () -> (posts: Int, thumbnails: Int, webKit: UInt64, log: UInt64) in
+            (
+                ImageDataLoader.defaultCacheDirectoryByteSize(),
+                DetailImageCacheFiles(cacheDirectory: DetailImageLoader.defaultCacheDirectory).thumbnailByteSize(),
+                UInt64(DiskCacheTrimmer.byteSize(of: Self.webKitCacheDirectory)),
+                Self.fileByteSize(AppLog.fileLogURL)
+            )
+        }.value
         let kingfisherSize = (try? await ImageCache.default.diskStorageSize) ?? 0
         let avatarSize = (try? await AvatarImageLoadingOptions.cache.diskStorageSize) ?? 0
-        return detailSize + rawImageSize + UInt64(kingfisherSize) + UInt64(avatarSize)
+        let urlCacheSize = UInt64(max(URLCache.shared.currentDiskUsage, 0))
+        return StorageUsage(
+            items: [
+                StorageUsageItem(kind: .postImages, bytes: UInt64(max(files.posts, 0))),
+                StorageUsageItem(kind: .postThumbnails, bytes: UInt64(max(files.thumbnails, 0))),
+                StorageUsageItem(kind: .avatars, bytes: UInt64(avatarSize)),
+                StorageUsageItem(kind: .otherImages, bytes: UInt64(kingfisherSize)),
+                StorageUsageItem(kind: .webPages, bytes: files.webKit + urlCacheSize)
+            ],
+            logBytes: files.log
+        )
+    }
+
+    private nonisolated static var webKitCacheDirectory: URL {
+        (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("WebKit", isDirectory: true)
+    }
+
+    private nonisolated static func fileByteSize(_ url: URL) -> UInt64 {
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
+        return size?.uint64Value ?? 0
     }
 
     func clearPreservingCookies() async throws {

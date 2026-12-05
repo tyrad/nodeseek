@@ -5,6 +5,32 @@ import XCTest
 
 @MainActor
 final class UserProfileViewControllerTests: XCTestCase {
+    func testOwnProfileCanOpenFirstSelfConversation() async throws {
+        MockProfileURLProtocol.responseData = Data("""
+        {"success":true,"detail":{"member_id":9,"member_name":"林舟","rank":6,"coin":0,"stardust":0,
+        "bio":"","nPost":0,"nComment":0,"follows":0,"fans":0,"readme":"","roles":[],"followed":false}}
+        """.utf8)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockProfileURLProtocol.self]
+        let store = CurrentAccountStore(storageKey: "self-chat-profile-\(UUID())")
+        await store.save(.init(displayName: "林舟", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/9")))
+        let client = NodeSeekUserContentClient(session: URLSession(configuration: configuration))
+        let controller = UserProfileViewController(uid: 9, client: client, currentAccountStore: store)
+        let navigation = UINavigationController(rootViewController: controller)
+        controller.loadViewIfNeeded()
+        var message: UIButton?
+        for _ in 0..<50 where message == nil {
+            message = descendants(controller.view).first { $0.accessibilityIdentifier == "user-profile-message-button" } as? UIButton
+            if message == nil { try await Task.sleep(nanoseconds: 25_000_000) }
+        }
+        let button = try XCTUnwrap(message)
+        XCTAssertEqual((button.superview as? UIStackView)?.arrangedSubviews.count, 1)
+        button.sendActions(for: .touchUpInside)
+        XCTAssertEqual((navigation.topViewController as? DirectMessageViewController)?.peerID, 9)
+        await store.clear()
+    }
+
     func testGroupedCommentButtonsOpenTheirOwnFloor() throws {
         let records = [30, 10, 1].map {
             UserCommentRecord(postID: 1, title: "同一标题下的多条回复", rank: 0, floorID: $0, text: "回复 \($0)")

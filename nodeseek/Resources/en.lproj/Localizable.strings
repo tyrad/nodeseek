@@ -43,3 +43,76 @@
 "私信" = "Messages";
 
 "settings.log.recentPreview" = "Showing recent entries. Copy to get the full log.";
+
+/* 原生私信 */
+"已发送，待同步" = "Sent. Waiting to sync.";
+"正在核对发送结果" = "Checking delivery…";
+"会话账号已切换" = "Conversation account changed";
+"输入私信" = "Message";
+"正在加载私信" = "Loading messages";
+"更多" = "More";
+"刷新" = "Refresh";
+"访问原网页" = "Open Original Webpage";
+"查看图片" = "View image";
+"添加图片" = "Add Image";
+"移除图片" = "Remove Image";
+"我" = "Me";
+"最新消息" = "Latest messages";
+"私信加载失败" = "Couldn’t load messages";
+"还没有私信" = "No messages yet";
+"重新登录" = "Sign in again";
+"发送" = "Send";
+"发送中" = "Sending";
+"重试" = "Retry";
+"发送失败" = "Couldn’t send message";
+"发送结果未确认，请核对会话。" = "Delivery is unconfirmed. Check the conversation.";
+"仍然重试" = "Retry anyway";
+"加载更早消息" = "Load earlier messages";
+
+/* Photo browser */
+"分享图片" = "Share Image";
+"保存到相册" = "Save to Photos";
+"当前图片无效" = "This image is unavailable";
+"图片加载失败，暂时无法操作" = "Couldn’t load the image. Try again later.";
+"分享失败" = "Couldn’t share the image";
+"已保存到相册" = "Saved to Photos";
+"保存失败" = "Couldn’t save the image";
+
+/* NodeImage */
+"无法读取的图片已跳过（%lld 张）" = "Unreadable images skipped (%lld)";
+"文字键盘" = "Text keyboard";
+"插入图片" = "Insert Image";
+"表情" = "Stickers";
+"格式" = "Formatting";
+"插入链接" = "Insert Link";
+"预览" = "Preview";
+"收起键盘" = "Hide Keyboard";
+"正文" = "Text";
+"标题" = "Heading";
+"代码块" = "Code Block";
+"引用" = "Quote";
+"粗体" = "Bold";
+"斜体" = "Italic";
+"删除线" = "Strikethrough";
+"行内代码" = "Inline Code";
+"• 无序列表" = "• Bulleted List";
+"1. 有序列表" = "1. Numbered List";
+"表格" = "Table";
+"分割线" = "Divider";
+"粘贴图片链接" = "Paste Image Link";
+"图片上传中…" = "Uploading images…";
+"图片上传失败" = "Image Upload Failed";
+"忽略失败图片" = "Discard Failed Images";
+"插入" = "Insert";
+"拍照" = "Take Photo";
+"从相册选择" = "Choose from Photo Library";
+"去授权" = "Authorize";
+"手动填写 API Key" = "Enter API Key Manually";
+"填写 NodeImage API Key" = "Enter NodeImage API Key";
+"插图需要授权 NodeImage" = "Authorize NodeImage to Upload Images";
+"图片通过 NodeImage 图床上传，和网页发帖用的是同一个服务。授权一次后就能直接传图。" = "Authorize NodeImage once to upload images. The website uses the same service for posts.";
+"在 NodeImage 网站的 API 页面复制后粘贴到这里。" = "Copy your key from the API page on the NodeImage website and paste it here.";
+"自动刷新" = "Auto Refresh";
+"每 %lld 秒" = "Every %lld s";
+"默认，与网页端一致" = "Default, same as the website";
+"网页端每 10 秒自动刷新一次，默认与网页端一致。私有部署 ns-apns 并开启推送后，收到这位用户的私信推送会立即刷新。" = "The website refreshes every 10 seconds, and this is the default here. If you self-host ns-apns and turn on push notifications, a message from this user refreshes right away.";

@@ -272,7 +272,7 @@ struct NodeSeekNotificationClientTests {
         let record = try #require(records.first)
         #expect(record.participantID(currentUserID: 31037) == 24060)
         #expect(record.participantName(currentUserID: 31037) == "kiya")
-        #expect(record.conversationWebURL(currentUserID: 31037).absoluteString == "https://www.nodeseek.com/notification#/message?mode=talk&to=24060")
+        #expect(record.participantID(currentUserID: 24060) == 31037)
     }
 }
 

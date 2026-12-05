@@ -26,12 +26,13 @@ enum UserAvatarMenu {
         .uncached { [weak presenter] complete in
             Task { @MainActor in
                 guard let presenter, let account = await accountStore.snapshot()?.account,
-                      account.isLoggedIn, let accountID = account.nodeSeekUID, accountID != member.id else { return complete([]) }
-                async let follow = resolveFollowAction(followAction, member: member, client: client, presenter: presenter)
+                      account.isLoggedIn, let accountID = account.nodeSeekUID else { return complete([]) }
                 let message = UIAction(title: UserContentL10n.text("私信"), image: UIImage(systemName: "bubble.left")) { [weak presenter] _ in
                     guard let presenter else { return }
-                    openMessage(to: member.id, from: presenter)
+                    DirectMessageRouter.open(peerID: member.id, name: member.name, from: presenter)
                 }
+                guard accountID != member.id else { return complete([message]) }
+                async let follow = resolveFollowAction(followAction, member: member, client: client, presenter: presenter)
                 let block = await blockAction(for: member, accountID: accountID, client: client, presenter: presenter)
                 complete([await follow, message, block])
             }
@@ -84,11 +85,6 @@ enum UserAvatarMenu {
         sheet.popoverPresentationController?.sourceView = source
         sheet.popoverPresentationController?.sourceRect = CGRect(x: source.bounds.midX, y: source.bounds.midY, width: 1, height: 1)
         presenter.present(sheet, animated: true)
-    }
-
-    static func openMessage(to uid: Int, from presenter: UIViewController) {
-        let url = NodeSeekNotificationURLBuilder.webURL(fragment: "/message?mode=talk&to=\(uid)")
-        presenter.navigationController?.pushViewController(NodeSeekWebViewController(url: url), animated: true)
     }
 
     private static func blockAction(for member: BlockedMember, accountID: Int, client: NodeSeekUserContentClient,

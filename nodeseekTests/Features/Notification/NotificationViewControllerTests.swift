@@ -529,83 +529,54 @@ struct NotificationViewControllerTests {
         }
     }
 
-    @Test func selectingUnreadMessageConversationMarksMessageViewedBeforeOpeningConversation() async throws {
+    @Test(arguments: [false, true], [false, true])
+    func selectingConversationOpensNativeChatWithoutPreemptiveMark(inTabs: Bool, chattingWithSelf: Bool) async throws {
+        let peer = chattingWithSelf ? 31037 : 14496
         let client = StubNotificationViewClient(
             unreadCount: NodeSeekNotificationUnreadCount(message: 1, atMe: 0, reply: 0, all: 1),
             messageRecords: [
                 NodeSeekMessageConversationRecord(
-                    receiverID: 31037,
-                    senderID: 14496,
-                    maxID: 920,
-                    content: "hello",
-                    createdAt: Date(timeIntervalSince1970: 1_000),
-                    viewed: 0,
-                    senderName: "kiya",
-                    receiverName: "mistj"
+                    receiverID: 31037, senderID: peer, maxID: 920, content: "hello",
+                    createdAt: Date(timeIntervalSince1970: 1_000), viewed: 0, senderName: "林舟",
+                    receiverName: chattingWithSelf ? "林舟" : "我"
                 )
             ]
         )
-        let publishedUnreadCounts = PublishedUnreadCounts()
-        let observer = NotificationCenter.default.addObserver(
-            forName: .nodeSeekNotificationUnreadCountDidUpdate,
-            object: nil,
-            queue: .main
-        ) { notification in
-            guard let unreadCount = NodeSeekNotificationUnreadCountEvent.unreadCount(from: notification) else { return }
-            Task { @MainActor in
-                publishedUnreadCounts.append(unreadCount)
-            }
-        }
-        defer {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        let viewController = NotificationViewController(client: client, currentAccountStore: makeCurrentAccountStore())
+        let accountStore = makeCurrentAccountStore()
+        await accountStore.save(AccountResponse(
+            displayName: "我", isLoggedIn: true, profileURL: URL(string: "https://www.nodeseek.com/space/31037")
+        ))
+        let messages = StubDirectMessageLoader()
+        let viewController = NotificationViewController(
+            initialTab: .message, client: client, currentAccountStore: accountStore, directMessages: messages
+        )
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        let navigationController = UINavigationController(rootViewController: viewController)
+        let root: UIViewController
+        if inTabs {
+            let tabs = UITabBarController()
+            tabs.viewControllers = [UIViewController(), viewController]
+            tabs.selectedIndex = 1
+            root = tabs
+        } else {
+            root = viewController
+        }
+        let navigationController = UINavigationController(rootViewController: root)
+        root.navigationItem.title = "用户主页"
+        root.navigationItem.backButtonTitle = "林舟"
         window.rootViewController = navigationController
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
 
-        viewController.loadViewIfNeeded()
-        try await waitUntil {
-            publishedUnreadCounts.values.contains(
-                NodeSeekNotificationUnreadCount(message: 1, atMe: 0, reply: 0, all: 1)
-            )
-        }
         let tableView = try #require(viewController.view.firstSubview(of: UITableView.self))
-        let segmentedControl = try #require(viewController.view.firstSubview(of: UISegmentedControl.self))
-        segmentedControl.selectedSegmentIndex = NodeSeekNotificationTab.message.rawValue
-        segmentedControl.sendActions(for: .valueChanged)
-
-        try await waitUntil {
-            tableView.numberOfRows(inSection: 0) == 1
-                && segmentedControl.titleForSegment(at: NodeSeekNotificationTab.message.rawValue) == "私信 1"
-        }
-
+        try await waitUntil { tableView.numberOfRows(inSection: 0) == 1 }
         viewController.tableView(tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
-
-        try await waitUntilAsync {
-            await client.markViewedCalls() == [
-                StubNotificationViewClient.MarkViewedCall(ids: [920], tab: .message)
-            ]
-        }
-        try await waitUntil {
-            segmentedControl.titleForSegment(at: NodeSeekNotificationTab.message.rawValue) == "私信"
-        }
-        try await waitUntil {
-            publishedUnreadCounts.values.last == .zero
-        }
-        #expect(navigationController.topViewController is NodeSeekWebViewController)
+        try await waitUntil { navigationController.topViewController is DirectMessageViewController }
+        #expect((navigationController.topViewController as? DirectMessageViewController)?.peerID == peer)
+        #expect(root.navigationItem.backButtonDisplayMode == .minimal)
+        #expect(await client.markViewedCalls().isEmpty)
+        messages.canFinish = true
     }
-}
 
-@MainActor
-private final class PublishedUnreadCounts {
-    private(set) var values: [NodeSeekNotificationUnreadCount] = []
-
-    func append(_ unreadCount: NodeSeekNotificationUnreadCount) {
-        values.append(unreadCount)
-    }
 }
 
 private func makeNotificationRecord(
@@ -623,144 +594,6 @@ private func makeNotificationRecord(
         firstCommentID: 10501640,
         commenterName: "kiya"
     )
-}
-
-private func makeCurrentAccountStore() -> CurrentAccountStore {
-    let suiteName = "notification-view-controller-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suiteName)!
-    defaults.removePersistentDomain(forName: suiteName)
-    return CurrentAccountStore(userDefaults: defaults, storageKey: "account")
-}
-
-private actor StubNotificationViewClient: NodeSeekNotificationClientProtocol {
-    struct MarkViewedCall: Hashable {
-        let ids: [Int]
-        let tab: NodeSeekNotificationTab
-    }
-
-    private var unreadCount: NodeSeekNotificationUnreadCount
-    private let unreadLoads: NotificationLoadQueue<NodeSeekNotificationUnreadCount>?
-    private let atMeRecords: [NodeSeekNotificationRecord]
-    private let replyRecords: [NodeSeekNotificationRecord]
-    private let messageRecords: [NodeSeekMessageConversationRecord]
-    private let failingBulkTab: NodeSeekNotificationTab?
-    private let bulkError: URLError
-    private let markViewedError: Error?
-    /// 模拟服务端已处理、但 App 没拿到确认（例如 WebKit 无法传回脚本结果）。
-    private let failsAfterServerApplied: Bool
-    private let atMeLoads: NotificationLoadQueue<[NodeSeekNotificationRecord]>?
-    private let replyLoads: NotificationLoadQueue<[NodeSeekNotificationRecord]>?
-    private let messageLoads: NotificationLoadQueue<[NodeSeekMessageConversationRecord]>?
-    private var loadedTabValues: [NodeSeekNotificationTab] = []
-    private var markViewedCallValues: [MarkViewedCall] = []
-    private var markAllTabValues: [NodeSeekNotificationTab] = []
-
-    init(
-        unreadCount: NodeSeekNotificationUnreadCount,
-        unreadLoads: NotificationLoadQueue<NodeSeekNotificationUnreadCount>? = nil,
-        atMeRecords: [NodeSeekNotificationRecord] = [],
-        replyRecords: [NodeSeekNotificationRecord] = [],
-        messageRecords: [NodeSeekMessageConversationRecord] = [],
-        failingBulkTab: NodeSeekNotificationTab? = nil,
-        bulkError: URLError = URLError(.badServerResponse),
-        markViewedError: Error? = nil,
-        failsAfterServerApplied: Bool = false,
-        atMeLoads: NotificationLoadQueue<[NodeSeekNotificationRecord]>? = nil,
-        replyLoads: NotificationLoadQueue<[NodeSeekNotificationRecord]>? = nil,
-        messageLoads: NotificationLoadQueue<[NodeSeekMessageConversationRecord]>? = nil
-    ) {
-        self.unreadCount = unreadCount
-        self.unreadLoads = unreadLoads
-        self.atMeRecords = atMeRecords
-        self.replyRecords = replyRecords
-        self.messageRecords = messageRecords
-        self.failingBulkTab = failingBulkTab
-        self.bulkError = bulkError
-        self.markViewedError = markViewedError
-        self.failsAfterServerApplied = failsAfterServerApplied
-        self.atMeLoads = atMeLoads
-        self.replyLoads = replyLoads
-        self.messageLoads = messageLoads
-    }
-
-    func loadedTabs() -> [NodeSeekNotificationTab] { loadedTabValues }
-
-    func markViewedCallCount() -> Int {
-        markViewedCallValues.count
-    }
-
-    func markViewedCalls() -> [MarkViewedCall] {
-        markViewedCallValues
-    }
-
-    func markAllTabs() -> [NodeSeekNotificationTab] { markAllTabValues }
-
-    func loadUnreadCount() async throws -> NodeSeekNotificationUnreadCount {
-        if let unreadLoads { return try await unreadLoads.load() }
-        return unreadCount
-    }
-
-    func loadAtMe() async throws -> [NodeSeekNotificationRecord] {
-        loadedTabValues.append(.atMe)
-        if let atMeLoads { return try await atMeLoads.load() }
-        return atMeRecords
-    }
-
-    func loadReplies() async throws -> [NodeSeekNotificationRecord] {
-        loadedTabValues.append(.reply)
-        if let replyLoads { return try await replyLoads.load() }
-        return replyRecords
-    }
-
-    func loadMessageConversations() async throws -> [NodeSeekMessageConversationRecord] {
-        loadedTabValues.append(.message)
-        if let messageLoads { return try await messageLoads.load() }
-        return messageRecords
-    }
-
-    func markViewed(ids: [Int], tab: NodeSeekNotificationTab) async throws {
-        markViewedCallValues.append(MarkViewedCall(ids: ids, tab: tab))
-        if failsAfterServerApplied { unreadCount.decrement(for: tab, by: ids.count) }
-        if let markViewedError {
-            throw markViewedError
-        }
-        unreadCount.decrement(for: tab, by: ids.count)
-    }
-
-    func markAllViewed(tab: NodeSeekNotificationTab) async throws {
-        markAllTabValues.append(tab)
-        if failsAfterServerApplied { unreadCount.setCount(0, for: tab) }
-        if tab == failingBulkTab { throw bulkError }
-        unreadCount.setCount(0, for: tab)
-    }
-}
-
-private actor NotificationLoadQueue<Value: Sendable> {
-    private var nextID = 0
-    private var pending: [Int: CheckedContinuation<Value, Error>] = [:]
-
-    func load() async throws -> Value {
-        try await withCheckedThrowingContinuation { continuation in
-            nextID += 1
-            pending[nextID] = continuation
-        }
-    }
-
-    func pendingIDs() -> Set<Int> { Set(pending.keys) }
-
-    func complete(id: Int, returning value: Value) {
-        pending.removeValue(forKey: id)?.resume(returning: value)
-    }
-
-    func fail(id: Int) {
-        pending.removeValue(forKey: id)?.resume(throwing: URLError(.badServerResponse))
-    }
-
-    func finishAll(returning value: Value) {
-        let continuations = Array(pending.values)
-        pending.removeAll()
-        for continuation in continuations { continuation.resume(returning: value) }
-    }
 }
 
 private func nextLoadID<Value: Sendable>(
@@ -831,14 +664,6 @@ private func makeMessageRecord() -> NodeSeekMessageConversationRecord {
 }
 
 private extension UIView {
-    func notificationTestView(identifier: String) -> UIView? {
-        if accessibilityIdentifier == identifier { return self }
-        for subview in subviews {
-            if let match = subview.notificationTestView(identifier: identifier) { return match }
-        }
-        return nil
-    }
-
     func firstSubview<View: UIView>(of type: View.Type) -> View? {
         if let view = self as? View {
             return view
@@ -879,24 +704,4 @@ private func waitUntil(
         waited += step
     }
     throw NotificationTestError.timedOut
-}
-
-private func waitUntilAsync(
-    timeoutNanoseconds: UInt64 = 1_000_000_000,
-    condition: @escaping () async -> Bool
-) async throws {
-    let step: UInt64 = 25_000_000
-    var waited: UInt64 = 0
-    while waited < timeoutNanoseconds {
-        if await condition() {
-            return
-        }
-        try await Task.sleep(nanoseconds: step)
-        waited += step
-    }
-    throw NotificationTestError.timedOut
-}
-
-private enum NotificationTestError: Error {
-    case timedOut
 }

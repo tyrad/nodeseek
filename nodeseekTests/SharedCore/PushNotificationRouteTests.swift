@@ -120,4 +120,25 @@ struct PushNotificationRouteTests {
         #expect(url.absoluteString == "https://www.nodeseek.com/notification#/message?mode=talk&to=28302")
         #expect(title == "私信")
     }
+
+    @Test func recognizesDirectMessagePushSender() {
+        let talk = "https://www.nodeseek.com/notification#/message?mode=talk&to=28302"
+        #expect(PushNotificationRoute.directMessageTarget(from: ["type": "message", "url": talk]) == .peer(28302))
+        // 旧版 ns-apns 把私信标成 other，靠对话链接识别。
+        #expect(PushNotificationRoute.directMessageTarget(from: ["type": "other", "url": talk]) == .peer(28302))
+        #expect(PushNotificationRoute.directMessageTarget(from: ["type": "dm"]) == .unknownPeer)
+        #expect(PushNotificationRoute.directMessageTarget(from: [
+            "type": "message", "url": "https://www.nodeseek.com/notification#/message?mode=talk",
+        ]) == .unknownPeer)
+    }
+
+    @Test func otherPushesAreNotDirectMessages() {
+        #expect(PushNotificationRoute.directMessageTarget(from: [
+            "type": "reply", "url": "https://www.nodeseek.com/post-1-1#3",
+        ]) == nil)
+        #expect(PushNotificationRoute.directMessageTarget(from: ["type": "checkin"]) == nil)
+        #expect(PushNotificationRoute.directMessageTarget(from: [
+            "type": "other", "url": "https://example.com/notification#/message?mode=talk&to=1",
+        ]) == nil)
+    }
 }

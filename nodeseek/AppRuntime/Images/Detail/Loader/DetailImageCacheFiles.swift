@@ -8,7 +8,7 @@
 import CryptoKit
 import Foundation
 
-struct DetailImageCacheFiles {
+nonisolated struct DetailImageCacheFiles {
     let cacheDirectory: URL
 
     var thumbnailCacheDirectory: URL {
@@ -16,23 +16,11 @@ struct DetailImageCacheFiles {
     }
 
     func clearThumbnails() throws {
-        guard FileManager.default.fileExists(atPath: thumbnailCacheDirectory.path) else { return }
-        try FileManager.default.removeItem(at: thumbnailCacheDirectory)
+        try CacheDirectoryDiscarder.discard(thumbnailCacheDirectory)
     }
 
     func thumbnailByteSize() -> Int {
-        guard let enumerator = FileManager.default.enumerator(
-            at: thumbnailCacheDirectory,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-
-        var total = 0
-        for case let fileURL as URL in enumerator {
-            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
-            total += values?.fileSize ?? 0
-        }
-        return total
+        DiskCacheTrimmer.byteSize(of: thumbnailCacheDirectory)
     }
 
     func thumbnailCacheURL(for imageURL: URL) -> URL {
@@ -45,6 +33,7 @@ struct DetailImageCacheFiles {
             withIntermediateDirectories: true
         )
         try data.write(to: url, options: [.atomic])
+        ImageDiskCacheMaintenance.shared.noteWrite(bytes: data.count)
     }
 
     private func cacheKey(for imageURL: URL) -> String {

@@ -22,8 +22,8 @@ final class NewDiscussionImageUploader: NSObject {
 
     /// 新任务入队：页面在光标处插入占位。
     var onEnqueue: ((Job) -> Void)?
-    /// 上传成功，返回图片 Markdown。
-    var onSuccess: ((Job, String) -> Void)?
+    /// 上传成功，返回图片地址。
+    var onSuccess: ((Job, URL) -> Void)?
     /// 上传失败：页面去掉占位，任务保留在失败列表里可重试。
     var onFailure: ((Job, Error) -> Void)?
     /// 排队和进行中的任务数变化。
@@ -38,6 +38,7 @@ final class NewDiscussionImageUploader: NSObject {
     private let uploadClient: NodeImageUploading
     private var queue: [Job] = []
     private var currentTask: Task<Void, Never>?
+    private var currentJobID: String?
     private(set) var failedJobs: [Job] = []
     /// 已选但还在从相册读取的张数，也算进上传中，避免这段时间里能发布。
     private var loadingCount = 0
@@ -69,28 +70,30 @@ final class NewDiscussionImageUploader: NSObject {
     /// 第一次插图先说明为什么要授权，而不是直接跳出网页。
     private func presentAuthorizationIntro() {
         let alert = UIAlertController(
-            title: "插图需要授权 NodeImage",
-            message: "图片通过 NodeImage 图床上传，和网页发帖用的是同一个服务。授权一次后就能直接传图。",
+            title: NSLocalizedString("插图需要授权 NodeImage", comment: "Image upload"),
+            message: NSLocalizedString("图片通过 NodeImage 图床上传，和网页发帖用的是同一个服务。授权一次后就能直接传图。", comment: "Image upload"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "去授权", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: NSLocalizedString("去授权", comment: "Image upload"), style: .default) { [weak self] _ in
             self?.presentAuthorization()
         })
-        alert.addAction(UIAlertAction(title: "手动填写 API Key", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: NSLocalizedString("手动填写 API Key", comment: "Image upload"), style: .default) { [weak self] _ in
             self?.presentManualAPIKeyInput()
         })
-        alert.addAction(UIAlertAction(title: "粘贴图片链接", style: .default) { [weak self] _ in
-            self?.onRequestImageLink?()
-        })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        if onRequestImageLink != nil {
+            alert.addAction(UIAlertAction(title: NSLocalizedString("粘贴图片链接", comment: "Image upload"), style: .default) { [weak self] _ in
+                self?.onRequestImageLink?()
+            })
+        }
+        alert.addAction(UIAlertAction(title: AccountsL10n.text("取消"), style: .cancel))
         alert.view.tintColor = .label
         presentingViewController?.present(alert, animated: true)
     }
 
     private func presentManualAPIKeyInput() {
         let alert = UIAlertController(
-            title: "填写 NodeImage API Key",
-            message: "在 NodeImage 网站的 API 页面复制后粘贴到这里。",
+            title: NSLocalizedString("填写 NodeImage API Key", comment: "Image upload"),
+            message: NSLocalizedString("在 NodeImage 网站的 API 页面复制后粘贴到这里。", comment: "Image upload"),
             preferredStyle: .alert
         )
         alert.addTextField { field in
@@ -99,8 +102,9 @@ final class NewDiscussionImageUploader: NSObject {
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "保存", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: AccountsL10n.text("取消"), style: .cancel))
+        let saveTitle = NSLocalizedString("保存", tableName: "Me", comment: "Image upload")
+        alert.addAction(UIAlertAction(title: saveTitle, style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             let apiKey = NodeImageAPIKeyNormalizer.normalized(alert?.textFields?.first?.text ?? "")
             guard !apiKey.isEmpty else { return }
@@ -131,16 +135,17 @@ final class NewDiscussionImageUploader: NSObject {
             return
         }
 
-        let sheet = UIAlertController(title: "插入图片", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: NSLocalizedString("插入图片", comment: "Image upload"), message: nil, preferredStyle: .actionSheet)
         for option in options {
-            sheet.addAction(UIAlertAction(title: option.title, style: .default) { [weak self] _ in
+            sheet.addAction(UIAlertAction(title: NSLocalizedString(option.title, comment: "Image upload source"), style: .default) { [weak self] _ in
                 switch option {
                 case .camera: self?.presentCameraPicker()
                 case .photoLibrary: self?.presentPhotoLibraryPicker()
                 }
             })
         }
-        sheet.addAction(UIAlertAction(title: "取消", style: .cancel))
+        sheet.addAction(UIAlertAction(title: AccountsL10n.text("取消"), style: .cancel))
+        sheet.view.tintColor = .label
         if let popover = sheet.popoverPresentationController, let sourceView {
             popover.sourceView = sourceView
             popover.sourceRect = sourceView.bounds
@@ -178,11 +183,24 @@ final class NewDiscussionImageUploader: NSObject {
         failedJobs.removeAll()
     }
 
+    func removeJob(id: String) {
+        queue.removeAll { $0.id == id }
+        failedJobs.removeAll { $0.id == id }
+        if currentJobID == id {
+            currentTask?.cancel()
+            currentTask = nil
+            currentJobID = nil
+            startNextIfIdle()
+        }
+        onCountChange?(activeCount)
+    }
+
     /// 关闭页面时调用：停掉进行中和排队的任务。
     func cancelAll() {
         queue.removeAll()
         currentTask?.cancel()
         currentTask = nil
+        currentJobID = nil
         failedJobs.removeAll()
         loadingCount = 0
         generation += 1
@@ -208,8 +226,9 @@ final class NewDiscussionImageUploader: NSObject {
             return
         }
         let uploadClient = uploadClient
+        currentJobID = job.id
         currentTask = Task { [weak self] in
-            let result: Result<String, Error>
+            let result: Result<URL, Error>
             do {
                 let payload = await Task.detached(priority: .userInitiated) {
                     NodeImageUploadImageCompressor.compressedPayload(
@@ -218,26 +237,28 @@ final class NewDiscussionImageUploader: NSObject {
                         mimeType: job.mimeType
                     )
                 }.value
+                try Task.checkCancellation()
                 let uploaded = try await uploadClient.uploadImage(
                     data: payload.data,
                     fileName: payload.fileName,
                     mimeType: payload.mimeType,
                     apiKey: apiKey
                 )
-                result = .success("![图片](\(uploaded.imageURL.absoluteString))")
+                result = .success(uploaded.imageURL)
             } catch {
                 result = .failure(error)
             }
             guard !Task.isCancelled else { return }
             self?.currentTask = nil
+            self?.currentJobID = nil
             self?.finish(job, result: result)
         }
     }
 
-    private func finish(_ job: Job, result: Result<String, Error>) {
+    private func finish(_ job: Job, result: Result<URL, Error>) {
         switch result {
-        case .success(let markdown):
-            onSuccess?(job, markdown)
+        case .success(let url):
+            onSuccess?(job, url)
         case .failure(let error):
             AppLog.warning(.postList, "发帖页图片上传失败: error=\(error.localizedDescription)")
             failedJobs.append(job)
@@ -276,8 +297,10 @@ extension NewDiscussionImageUploader: PHPickerViewControllerDelegate {
             guard let self, generation == self.generation else { return }
             loadingCount -= providers.count
             if loaded.count < providers.count, let presentingViewController {
-                let alert = UIAlertController(title: nil, message: "有 \(providers.count - loaded.count) 张图片读取失败，已跳过", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "好", style: .cancel))
+                let format = NSLocalizedString("无法读取的图片已跳过（%lld 张）", comment: "Image upload")
+                let message = String.localizedStringWithFormat(format, providers.count - loaded.count)
+                let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: NSLocalizedString("好", tableName: "Me", comment: "Image upload"), style: .cancel))
                 presentingViewController.present(alert, animated: true)
             }
             loaded.forEach { self.enqueue(data: $0.0, fileName: $0.1, mimeType: $0.2) }

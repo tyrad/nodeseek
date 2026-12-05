@@ -31,6 +31,13 @@ enum ImageRenderer {
         return UIImage(data: data)
     }
 
+    static func limitedImage(data: Data, mimeType: String?, maxPixelSize: Int) -> UIImage? {
+        if shouldRenderSVG(data: data, mimeType: mimeType) {
+            return renderSVGImage(data: data, maxPixelSize: maxPixelSize)
+        }
+        return downsampledImage(data: data, maxPixelSize: maxPixelSize)
+    }
+
     static func boundedImage(_ image: UIImage, maxPixelSize: Int) -> UIImage {
         let maxSide = max(image.size.width, image.size.height)
         guard maxPixelSize > 0, maxSide > CGFloat(maxPixelSize) else { return image }
