@@ -79,6 +79,12 @@ final class DirectMessageViewController: UIViewController {
     private var attemptedReadIDs: Set<Int> = []
     private var generation = 0
     private var refreshAgain = false
+    /// 本次和排队中的刷新触发原因，调试版用来显示状态。
+    private var currentTrigger: RefreshTrigger = .appear
+    private var queuedTrigger: RefreshTrigger?
+    #if DEBUG
+    private let debugRefreshLabel = DirectMessageDebugRefreshLabel()
+    #endif
     private var isVisible = false
     private var didLoadHistory = false
     private var loginRequired = false
@@ -137,6 +143,9 @@ final class DirectMessageViewController: UIViewController {
         configureComposer()
         configureState()
         configureObservers()
+        #if DEBUG
+        debugRefreshLabel.install(in: view)
+        #endif
         updateSessionVisibility()
         updateDraft()
     }
@@ -144,7 +153,7 @@ final class DirectMessageViewController: UIViewController {
     private func configureMenu() {
         peerTitleButton.addTarget(self, action: #selector(openPeerProfile), for: .touchUpInside)
         let refreshAction = UIAction(title: DirectMessageL10n.text("刷新"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
-            self?.refresh(afterCurrent: true)
+            self?.refresh(.manual, afterCurrent: true)
         }
         let webAction = UIAction(title: DirectMessageL10n.text("访问原网页"), image: UIImage(systemName: "globe")) { [weak self] _ in
             guard let self, isSessionVerified else { return }
@@ -208,7 +217,7 @@ final class DirectMessageViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         isVisible = true
-        refresh()
+        refresh(.appear)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -287,7 +296,7 @@ final class DirectMessageViewController: UIViewController {
         tableView.register(DirectMessageCell.self, forCellReuseIdentifier: "message")
         tableView.register(DirectMessageEarlierCell.self, forCellReuseIdentifier: "earlier")
         let refreshControl = UIRefreshControl()
-        refreshControl.addTarget(self, action: #selector(refreshRequested), for: .valueChanged)
+        refreshControl.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         tableView.refreshControl = refreshControl
         view.addSubview(tableView)
 
@@ -579,7 +588,7 @@ final class DirectMessageViewController: UIViewController {
 
     private func configureObservers() {
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(refreshRequested), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(didBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(willResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(remoteNotificationArrived(_:)), name: .nodeSeekRemoteNotificationDidArrive, object: nil)
         center.addObserver(self, selector: #selector(accountDidChange), name: .nodeSeekAccountSessionDidChange, object: nil)
@@ -620,8 +629,12 @@ final class DirectMessageViewController: UIViewController {
         isVisible && view.window != nil && isForeground()
     }
 
-    @objc private func refreshRequested() {
-        refresh()
+    @objc private func pullToRefresh() {
+        refresh(.pull)
+    }
+
+    @objc private func didBecomeActive() {
+        refresh(.foreground)
     }
 
     /// 只有发给当前会话的私信推送才立即刷新；认不出发送人的私信推送也刷新一次，其他推送交给定时刷新。
@@ -630,9 +643,11 @@ final class DirectMessageViewController: UIViewController {
               let target = PushNotificationRoute.directMessageTarget(from: userInfo) else { return }
         switch target {
         case let .peer(id) where id != peerID:
-            return
-        default:
-            refresh(afterCurrent: true)
+            showDebugRefresh("忽略推送：来自 UID \(id)")
+        case .peer:
+            refresh(.push, afterCurrent: true)
+        case .unknownPeer:
+            refresh(.pushUnknownPeer, afterCurrent: true)
         }
     }
 
@@ -645,7 +660,7 @@ final class DirectMessageViewController: UIViewController {
         hideUnverifiedConversation()
         loginRequired = false
         if presentedViewController != nil { dismiss(animated: false) }
-        if isVisible { refresh() }
+        if isVisible { refresh(.account) }
     }
 
     private func stopRefreshing() {
@@ -663,29 +678,41 @@ final class DirectMessageViewController: UIViewController {
         markTask = nil
         pollTask = nil
         refreshAgain = false
+        queuedTrigger = nil
     }
 
-    private func refresh(afterCurrent: Bool = false) {
+    private func refresh(_ trigger: RefreshTrigger, afterCurrent: Bool = false) {
         guard canRefresh else { return }
         if loadTask != nil {
             refreshAgain = refreshAgain || afterCurrent
+            if afterCurrent { queuedTrigger = trigger }
+            showDebugRefresh(afterCurrent
+                ? "刷新中 · \(currentTrigger.debugName)，完成后再刷新（\(trigger.debugName)）"
+                : "刷新中 · \(currentTrigger.debugName)，已合并\(trigger.debugName)")
             return
         }
         pollTask?.cancel()
         pollTask = nil
+        currentTrigger = trigger
+        showDebugRefresh("刷新中 · \(trigger.debugName)", isLoading: true)
         if !didLoadHistory && !loginRequired { showState(nil, action: nil, isLoading: true) }
         let token = generation
         loadTask = Task { [weak self] in await self?.loadHistory(generation: token) }
     }
 
     private func loadHistory(generation token: Int) async {
+        let trigger = currentTrigger
+        var debugOutcome = "已中止"
         defer {
             if token == generation {
+                showDebugRefresh("\(debugOutcome) · \(trigger.debugName) · \(Self.debugTime()) · 间隔 \(DirectMessageRefreshInterval.seconds())s")
                 loadTask = nil
                 tableView.refreshControl?.endRefreshing()
                 if refreshAgain {
                     refreshAgain = false
-                    refresh()
+                    let next = queuedTrigger ?? .queued
+                    queuedTrigger = nil
+                    refresh(next)
                 } else {
                     schedulePoll()
                 }
@@ -723,12 +750,14 @@ final class DirectMessageViewController: UIViewController {
                   !AccountSwitchCoordinator.shared.isTransitioning else { return }
             if account?.nodeSeekUID == current.userID { ownerName = account?.displayName }
             isSessionVerified = true
+            debugOutcome = "已刷新 \(history.messages.count) 条"
             applyHistory(history)
             drafts.finishHistoryCheck(key, startingAt: startingDelivery, succeeded: true)
             markRead(in: history.messages, as: current)
         } catch {
             guard await accountStore.directMessageIdentity() == current, generation == token, canRefresh,
                   !Task.isCancelled, !AccountSwitchCoordinator.shared.isTransitioning else { return }
+            debugOutcome = "刷新失败"
             if let failure = error as? DirectMessageError, failure == .loginRequired || failure == .sessionChanged {
                 requireLogin()
             } else {
@@ -740,13 +769,26 @@ final class DirectMessageViewController: UIViewController {
         }
     }
 
+    /// 调试版在页面顶部显示刷新状态，正式版不做任何事。
+    private func showDebugRefresh(_ text: String, isLoading: Bool = false) {
+        #if DEBUG
+        debugRefreshLabel.show(text, isLoading: isLoading)
+        #endif
+    }
+
+    private static func debugTime() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter.string(from: Date())
+    }
+
     private func schedulePoll() {
         guard canRefresh, !loginRequired else { return }
         // 失败后也按同样间隔重试，和网页端一致。
         let delay = UInt64(DirectMessageRefreshInterval.seconds())
         pollTask = Task { [weak self] in
             do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
-            self?.refresh()
+            self?.refresh(.timer)
         }
     }
 
@@ -931,13 +973,13 @@ final class DirectMessageViewController: UIViewController {
 
     @objc private func stateActionTapped() {
         guard loginRequired else {
-            refresh()
+            refresh(.retry)
             return
         }
         hideUnverifiedConversation()
         LoginWebViewController.open(from: self) { [weak self] in
             self?.loginRequired = false
-            self?.refresh(afterCurrent: true)
+            self?.refresh(.login, afterCurrent: true)
         }
     }
 
@@ -1101,7 +1143,7 @@ final class DirectMessageViewController: UIViewController {
     @objc private func sendTapped() {
         guard submit.isEnabled, let key = draftKey, let identity, canRefresh else { return }
         if drafts[key].delivery == .awaitingSync {
-            refresh(afterCurrent: true)
+            refresh(.sendSync, afterCurrent: true)
         } else if drafts[key].delivery == .unconfirmed {
             let alert = UIAlertController(title: DirectMessageL10n.text("发送结果未确认，请核对会话。"), message: nil, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: AccountsL10n.text("取消"), style: .cancel))
@@ -1128,14 +1170,14 @@ final class DirectMessageViewController: UIViewController {
                 drafts.finishSending(key, submission: submission, delivery: .awaitingSync)
                 guard await accountStore.directMessageIdentity() == identity else { return }
                 NotificationCenter.default.post(name: Self.conversationDidChange, object: nil)
-                self?.refresh(afterCurrent: true)
+                self?.refresh(.sent, afterCurrent: true)
             } catch {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 let failure = error as? DirectMessageError
                 switch failure {
                 case .unconfirmed:
                     drafts.finishSending(key, submission: submission, delivery: .checking)
-                    self?.refresh(afterCurrent: true)
+                    self?.refresh(.sendSync, afterCurrent: true)
                 case .loginRequired, .sessionChanged:
                     drafts.finishSending(key, submission: submission, delivery: .failed(DirectMessageL10n.text("发送失败")))
                     if await accountStore.directMessageIdentity() == identity, self?.identity == identity {
@@ -1497,7 +1539,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
                 openSender: { [weak self] in
                     self?.navigationController?.pushViewController(UserProfileViewController(uid: pending.senderID), animated: true)
                 },
-                onRetrySync: { [weak self] in self?.refresh(afterCurrent: true) }
+                onRetrySync: { [weak self] in self?.refresh(.sendSync, afterCurrent: true) }
             )
             return cell
         }
@@ -1752,3 +1794,91 @@ private final class DirectMessageEarlierCell: UITableViewCell {
         pill.layer.borderColor = UIColor.separator.withAlphaComponent(0.25).resolvedColor(with: traitCollection).cgColor
     }
 }
+
+extension DirectMessageViewController {
+    /// 刷新的触发来源，调试版显示在页面顶部，便于确认定时、推送等刷新是否真的触发。
+    enum RefreshTrigger {
+        case appear, foreground, timer, push, pushUnknownPeer, manual, pull, retry, login, sent, sendSync, account, queued
+
+        var debugName: String {
+            switch self {
+            case .appear: "进入页面"
+            case .foreground: "回到前台"
+            case .timer: "定时"
+            case .push: "推送"
+            case .pushUnknownPeer: "推送（未识别发送人）"
+            case .manual: "菜单刷新"
+            case .pull: "下拉刷新"
+            case .retry: "重试"
+            case .login: "登录后"
+            case .sent: "发送后"
+            case .sendSync: "确认发送"
+            case .account: "切换账号"
+            case .queued: "排队"
+            }
+        }
+    }
+}
+
+#if DEBUG
+/// 仅调试版：页面顶部的刷新状态胶囊，不拦截点击。
+private final class DirectMessageDebugRefreshLabel: UIView {
+    private let label = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+
+    func install(in view: UIView) {
+        isUserInteractionEnabled = false
+        accessibilityIdentifier = "direct-message-debug-refresh"
+        backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.92)
+        layer.cornerRadius = 10
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 1 / UIScreen.main.scale
+        layer.borderColor = UIColor.separator.cgColor
+        translatesAutoresizingMaskIntoConstraints = false
+        isHidden = true
+
+        label.font = UIFontMetrics(forTextStyle: .caption2)
+            .scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .medium))
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .secondaryLabel
+        label.numberOfLines = 0
+        spinner.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
+        spinner.color = .secondaryLabel
+        spinner.hidesWhenStopped = true
+
+        let stack = UIStackView(arrangedSubviews: [spinner, label])
+        stack.spacing = 2
+        stack.alignment = .center
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        view.addSubview(self)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            topAnchor.constraint(equalTo: safe.topAnchor, constant: 4),
+            centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 12),
+            trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -12)
+        ])
+    }
+
+    func show(_ text: String, isLoading: Bool) {
+        guard superview != nil else { return }
+        superview?.bringSubviewToFront(self)
+        isHidden = false
+        label.text = text
+        if isLoading { spinner.startAnimating() } else { spinner.stopAnimating() }
+        // 每次状态变化闪一下，连续触发时也能看出来
+        alpha = 0.4
+        UIView.animate(withDuration: 0.25) { self.alpha = 1 }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        layer.borderColor = UIColor.separator.cgColor
+    }
+}
+#endif
