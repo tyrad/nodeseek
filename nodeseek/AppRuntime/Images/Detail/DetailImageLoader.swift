@@ -88,7 +88,9 @@ final class DetailImageLoader {
     private func loadPreviewImage(_ imageURL: URL, completion: @escaping (UIImage?) -> Void) {
         loadOriginalDataPayload(for: imageURL) { [weak self] payload in
             guard let self else { return }
-            let image = payload.renderedSVGImage ?? ImageRenderer.image(data: payload.data, mimeType: payload.mimeType)
+            let decoded = payload.renderedSVGImage ?? ImageRenderer.image(data: payload.data, mimeType: payload.mimeType)
+            // UIImage(data:) 会推迟到首次显示时才解码，大图会卡住主线程，这里在后台先解码好。
+            let image = decoded.map { $0.preparingForDisplay() ?? $0 }
             self.logOptimization(
                 mode: self.optimizationModeProvider(),
                 "preview load source=\(payload.source.rawValue) fallback=\(payload.isFallback) url=\(imageURL.absoluteString) bytes=\(payload.data.count) pixelSize=\(Self.string(from: payload.pixelSize))"

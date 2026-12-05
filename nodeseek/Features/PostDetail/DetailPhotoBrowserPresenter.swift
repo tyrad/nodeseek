@@ -240,14 +240,22 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
                 showMessage("图片加载失败，暂时无法操作", in: browser)
                 return
             }
-            do {
-                let fileURL = try Self.writeTemporaryShareFile(payload: payload, index: browser.pageIndex)
-                let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
-                activity.popoverPresentationController?.sourceView = sourceView
-                activity.popoverPresentationController?.sourceRect = sourceRect
-                browser.present(activity, animated: true)
-            } catch {
-                showMessage("分享失败", in: browser)
+            let index = browser.pageIndex
+            // 原图可能有几十 MB，写临时文件放到后台，写完再回主线程弹出分享面板。
+            DispatchQueue.global(qos: .userInitiated).async {
+                let fileURL = try? Self.writeTemporaryShareFile(payload: payload, index: index)
+                DispatchQueue.main.async {
+                    // 写文件期间大图浏览器可能已关闭，此时不再弹出。
+                    guard browser.viewIfLoaded?.window != nil else { return }
+                    guard let fileURL else {
+                        self.showMessage("分享失败", in: browser)
+                        return
+                    }
+                    let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+                    activity.popoverPresentationController?.sourceView = sourceView
+                    activity.popoverPresentationController?.sourceRect = sourceRect
+                    browser.present(activity, animated: true)
+                }
             }
         }
     }
@@ -290,7 +298,7 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
         }
     }
 
-    private static func writeTemporaryShareFile(payload: DetailOriginalFilePayload, index: Int) throws -> URL {
+    private nonisolated static func writeTemporaryShareFile(payload: DetailOriginalFilePayload, index: Int) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("NodeSeekSharedImages", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
