@@ -102,7 +102,7 @@ final class StorageAnalysisViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .cache:
-            "合计 \(sizeText(usage?.cacheBytes))。图片会按上面的规则自动清理，一般不需要手动清除。"
+            "合计 \(sizeText(usage?.cacheBytes))。超出规则的图片会在打开 App 约 30 秒后或退到后台时自动清理，一般不需要手动清除。"
         case .log:
             showsLogSection ? "调试日志不随清除缓存删除，超过 10 MB 时只保留最新内容，可在日志页删除。" : nil
         case .action:
