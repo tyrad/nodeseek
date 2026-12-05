@@ -211,6 +211,30 @@ struct DetailImageLoaderTests {
         #expect(renderCount == 3)
     }
 
+    @Test func cachedOriginalIsReadAndDecodedOffTheMainThread() async throws {
+        let directory = Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = try #require(URL(string: "https://images.example.com/cached-preview.jpg"))
+        let resolvedURL = try #require(ImageURLResolver.resolve(url))
+        let data = try Self.makeNoisyJPEGData(width: 240, height: 180, quality: 0.9)
+        try ImageDiskCache(directory: directory.appendingPathComponent("originals")).store(data, for: resolvedURL)
+        DetailImageURLProtocol.reset()
+        let session = URLSession(configuration: Self.urlSessionConfiguration(protocolType: DetailImageURLProtocol.self))
+        let loader = DetailImageLoader(session: session, cacheDirectory: directory)
+
+        // 大图浏览器在主线程发起请求；磁盘命中时读文件和整图解码不能占用主线程。
+        let previewRanOnMain = await withCheckedContinuation { continuation in
+            loader.loadImageForPreview(url) { _ in continuation.resume(returning: Thread.isMainThread) }
+        }
+        let originalRanOnMain = await withCheckedContinuation { continuation in
+            loader.loadOriginalImagePayload(for: url) { _ in continuation.resume(returning: Thread.isMainThread) }
+        }
+
+        #expect(previewRanOnMain == false)
+        #expect(originalRanOnMain == false)
+        #expect(DetailImageURLProtocol.totalRequestCount() == 0)
+    }
+
     @Test func localReportSupportsPreviewAndOriginalPayloadWithoutNetwork() async throws {
         let directory = Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

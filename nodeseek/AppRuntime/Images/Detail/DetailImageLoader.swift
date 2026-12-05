@@ -77,6 +77,13 @@ final class DetailImageLoader {
 
     /// 加载用于大图预览的 UIImage；解码失败时返回 fallback 图，避免预览链路拿到空结果。
     func loadImageForPreview(_ imageURL: URL, completion: @escaping (UIImage?) -> Void) {
+        // 大图浏览器在主线程调用；磁盘命中时读原图和整图解码是同步的，统一放到后台。
+        DispatchQueue.global(qos: .userInitiated).async {
+            self.loadPreviewImage(imageURL, completion: completion)
+        }
+    }
+
+    private func loadPreviewImage(_ imageURL: URL, completion: @escaping (UIImage?) -> Void) {
         loadOriginalDataPayload(for: imageURL) { [weak self] payload in
             guard let self else { return }
             let image = payload.renderedSVGImage ?? ImageRenderer.image(data: payload.data, mimeType: payload.mimeType)
@@ -92,6 +99,16 @@ final class DetailImageLoader {
 
     /// 加载原始图片 payload，用于保存、分享或写入临时文件；不可用时返回 `.unavailable`。
     func loadOriginalImagePayload(
+        for imageURL: URL,
+        completion: @escaping (Result<DetailOriginalFilePayload, DetailOriginalFileError>) -> Void
+    ) {
+        // 保存、分享在主线程发起，磁盘命中时会同步读取整张原图，放到后台。
+        DispatchQueue.global(qos: .userInitiated).async {
+            self.loadOriginalPayload(for: imageURL, completion: completion)
+        }
+    }
+
+    private func loadOriginalPayload(
         for imageURL: URL,
         completion: @escaping (Result<DetailOriginalFilePayload, DetailOriginalFileError>) -> Void
     ) {
