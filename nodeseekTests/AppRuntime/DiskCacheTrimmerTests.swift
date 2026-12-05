@@ -53,6 +53,40 @@ struct DiskCacheTrimmerTests {
         #expect(Self.names(in: directory) == ["recent"])
     }
 
+    @Test func validFilesStayWhenDeletingExpiredOnesIsEnough() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Self.write(directory, "expired", bytes: 300_000, modified: now.addingTimeInterval(-20 * day))
+        for index in 0 ..< 9 {
+            try Self.write(directory, "f\(index)", bytes: 100_000, modified: now.addingTimeInterval(-Double(9 - index) * 60))
+        }
+        // 上限比全部小、比有效文件大：只删过期那张即可。
+        let validBytes = Self.allocatedBytes(in: directory, prefix: "f")
+        let limit = validBytes + 10_000
+
+        let result = Self.trimmer(directory, limit: limit).trim(now: now)
+
+        #expect(result.deletedCount == 1)
+        #expect(Self.names(in: directory).count == 9)
+    }
+
+    @Test func continuingPassTrimsToTargetEvenBelowTheLimit() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for index in 0 ..< 10 {
+            try Self.write(directory, "f\(index)", bytes: 100_000, modified: now.addingTimeInterval(-Double(10 - index) * 60))
+        }
+        // 当前占用略低于上限，但高于 80% 目标：新一轮不动，接着上一轮则删到目标。
+        let limit = Self.allocatedBytes(in: directory) + 10_000
+        let trimmer = Self.trimmer(directory, limit: limit)
+
+        #expect(trimmer.trim(now: now).deletedCount == 0)
+        let continued = trimmer.trim(now: now, continuing: true)
+        #expect(continued.deletedCount > 0)
+        #expect(continued.remainingBytes <= Int(Double(limit) * 0.8))
+        #expect(!Self.names(in: directory).contains("f0"))
+    }
+
     @Test func largeDirectoryIsTrimmedOverSeveralPasses() throws {
         let directory = try Self.makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -137,8 +171,8 @@ struct DiskCacheTrimmerTests {
         ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
     }
 
-    private static func allocatedBytes(in directory: URL) -> Int {
-        names(in: directory).reduce(0) { total, name in
+    private static func allocatedBytes(in directory: URL, prefix: String = "") -> Int {
+        names(in: directory).filter { $0.hasPrefix(prefix) }.reduce(0) { total, name in
             let values = try? directory.appendingPathComponent(name)
                 .resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
             return total + (values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)

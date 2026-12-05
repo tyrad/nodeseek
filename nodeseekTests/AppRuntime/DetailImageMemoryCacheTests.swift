@@ -32,9 +32,9 @@ struct DetailImageMemoryCacheTests {
             cache[key] = DetailInlineImageResult(image: Self.image(width: 100, height: 100), resolvedKind: nil)
         }
 
+        // NSCache 不保证淘汰的时机和顺序，只验证超限后确实会淘汰。
         let kept = (0 ..< 10).filter { cache[$0] != nil }
-        #expect(kept.count <= 3)
-        #expect(kept.contains(9))
+        #expect(kept.count < 10)
     }
 
     @Test func imageSessionDoesNotKeepASecondCopyInURLCache() {

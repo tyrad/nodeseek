@@ -8,7 +8,7 @@
 import CryptoKit
 import Foundation
 
-struct DetailImageCacheFiles {
+nonisolated struct DetailImageCacheFiles {
     let cacheDirectory: URL
 
     var thumbnailCacheDirectory: URL {

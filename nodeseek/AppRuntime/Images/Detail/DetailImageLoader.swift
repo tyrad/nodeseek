@@ -34,14 +34,16 @@ final class DetailImageLoader {
     // MARK: - Initialization
 
     /// 使用默认缓存目录和全局图片 data loader。
-    convenience init() {
-        let cacheDirectory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
-            .first?
+    /// 详情图缓存目录（缩略图在其下的 thumbnails），磁盘清理也按这个目录工作。
+    nonisolated static var defaultCacheDirectory: URL {
+        (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
             .appendingPathComponent("DetailImages", isDirectory: true)
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("DetailImages", isDirectory: true)
+    }
+
+    convenience init() {
         self.init(
             imageDataLoader: .shared,
-            cacheDirectory: cacheDirectory,
+            cacheDirectory: Self.defaultCacheDirectory,
             optimizationModeProvider: { DetailImageConfig.optimizationMode }
         )
     }

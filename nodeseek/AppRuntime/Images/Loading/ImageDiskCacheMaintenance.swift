@@ -11,27 +11,26 @@ import UIKit
 nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
     static let shared = ImageDiskCacheMaintenance(trimmers: [
         DiskCacheTrimmer(
-            directory: ImageDiskCacheMaintenance.cachesDirectory.appendingPathComponent("Images/originals", isDirectory: true),
+            directory: ImageDataLoader.defaultCacheDirectory,
             policy: .init(byteLimit: 500 * 1024 * 1024, maxAge: 14 * 24 * 60 * 60)
         ),
         DiskCacheTrimmer(
-            directory: ImageDiskCacheMaintenance.cachesDirectory.appendingPathComponent("DetailImages/thumbnails", isDirectory: true),
+            directory: DetailImageCacheFiles(cacheDirectory: DetailImageLoader.defaultCacheDirectory).thumbnailCacheDirectory,
             policy: .init(byteLimit: 150 * 1024 * 1024, maxAge: 14 * 24 * 60 * 60)
         )
     ])
 
     static let launchDelay: TimeInterval = 30
     static let nextPassDelay: TimeInterval = 5
+    static let maxBackgroundPasses = 5
     /// 本次运行累计写入超过该值时整理一次，覆盖长时间不退后台的连续浏览。
     static let writtenBytesThreshold = 100 * 1024 * 1024
-
-    private static var cachesDirectory: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
-    }
 
     private let trimmers: [DiskCacheTrimmer]
     private let queue = DispatchQueue(label: "com.nodeseek.app.imageDiskCache.maintenance", qos: .utility)
     private var isScheduled = false
+    /// 上一轮没删完的目录，下一轮继续删到目标大小。
+    private var unfinishedDirectories: Set<URL> = []
     private var writtenBytes = 0
     private var observer: NSObjectProtocol?
 
@@ -45,7 +44,8 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
         observer = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.runInBackgroundTask()
+            // 通知注册在主队列，这里一定在主线程。
+            MainActor.assumeIsolated { self?.runInBackgroundTask() }
         }
     }
 
@@ -57,12 +57,6 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
             self.writtenBytes = 0
             self.scheduleOnQueue(after: 0)
         }
-    }
-
-    /// 立即执行一轮，返回每个目录的结果；供测试和后台任务使用。
-    @discardableResult
-    func runPass(now: Date = Date()) -> [DiskCacheTrimmer.Result] {
-        queue.sync { performPass(now: now) }
     }
 
     private func schedule(after delay: TimeInterval) {
@@ -83,7 +77,12 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
 
     private func performPass(now: Date) -> [DiskCacheTrimmer.Result] {
         trimmers.map { trimmer in
-            let result = trimmer.trim(now: now)
+            let result = trimmer.trim(now: now, continuing: unfinishedDirectories.contains(trimmer.directory))
+            if result.isComplete {
+                unfinishedDirectories.remove(trimmer.directory)
+            } else {
+                unfinishedDirectories.insert(trimmer.directory)
+            }
             if result.deletedCount > 0 {
                 AppLog.info(
                     .image,
@@ -103,7 +102,13 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
             taskID = .invalid
         }
         queue.async {
-            let results = self.performPass(now: Date())
+            // 挂起后计时器不会按时触发，所以在后台执行时间内连续删完；时间用尽时系统会结束任务，删到哪算哪。
+            var results = self.performPass(now: Date())
+            var passes = 1
+            while results.contains(where: { !$0.isComplete }), passes < Self.maxBackgroundPasses {
+                results = self.performPass(now: Date())
+                passes += 1
+            }
             if results.contains(where: { !$0.isComplete }) {
                 self.scheduleOnQueue(after: Self.nextPassDelay)
             }

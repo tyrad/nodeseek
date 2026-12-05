@@ -33,7 +33,8 @@ nonisolated struct DiskCacheTrimmer {
     let directory: URL
     let policy: Policy
 
-    func trim(now: Date = Date()) -> Result {
+    /// - Parameter continuing: 上一轮受单轮删除数限制没删完时传 true，本轮继续删到目标大小，而不是一回到上限以下就停。
+    func trim(now: Date = Date(), continuing: Bool = false) -> Result {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .totalFileAllocatedSizeKey, .fileSizeKey]
         guard let enumerator = FileManager.default.enumerator(
             at: directory,
@@ -50,19 +51,27 @@ nonisolated struct DiskCacheTrimmer {
             totalBytes += bytes
         }
 
-        // 最久没用过的排在前面：先删过期的，再按时间删到目标大小。
+        // 最久没用过的排在前面，过期文件自然都在最前。
         files.sort { $0.date < $1.date }
         let expiryDate = now.addingTimeInterval(-policy.maxAge)
-        let targetBytes = totalBytes > policy.byteLimit ? Int(Double(policy.byteLimit) * policy.targetRatio) : totalBytes
-
+        let targetBytes = Int(Double(policy.byteLimit) * policy.targetRatio)
         var result = Result()
+        var isEvicting = false
+
         for file in files {
             let isExpired = file.date < expiryDate
-            guard isExpired || totalBytes > targetBytes else { break }
+            if !isExpired && !isEvicting {
+                // 过期文件删完后再看剩余占用，没超限就不动有效文件。
+                isEvicting = totalBytes > (continuing ? targetBytes : policy.byteLimit)
+            }
+            guard isExpired || (isEvicting && totalBytes > targetBytes) else { break }
             guard result.deletedCount < policy.maxDeletionsPerPass else {
                 result.isComplete = false
                 break
             }
+            // 扫描后文件可能刚被读到或重新写入，时间变新就保留；URL 会缓存属性值，这里直接读文件属性。
+            let currentDate = (try? FileManager.default.attributesOfItem(atPath: file.url.path))?[.modificationDate] as? Date
+            guard let currentDate, currentDate <= file.date else { continue }
             guard (try? FileManager.default.removeItem(at: file.url)) != nil else { continue }
             totalBytes -= file.bytes
             result.deletedCount += 1
