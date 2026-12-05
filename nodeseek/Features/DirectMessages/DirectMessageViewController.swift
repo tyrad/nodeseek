@@ -978,12 +978,7 @@ final class DirectMessageViewController: UIViewController {
         }
         stateLabel.text = text
         stateLabel.isHidden = text == nil
-        if var config = stateAction.configuration {
-            config.title = action
-            stateAction.configuration = config
-        } else {
-            stateAction.setTitle(action, for: .normal)
-        }
+        stateAction.configuration?.title = action
         stateAction.isHidden = action == nil
     }
 
@@ -1032,10 +1027,7 @@ final class DirectMessageViewController: UIViewController {
             }
         }
 
-        let canEnableSubmit = !loginRequired && didLoadHistory && (
-            draft.delivery == .awaitingSync ||
-            (draft.canSend && input.markedTextRange == nil && !isUploadingImages && !hasFailedUploads)
-        )
+        let canEnableSubmit = canSubmit(draft)
         submit.isEnabled = canEnableSubmit
 
         var config = UIButton.Configuration.filled()
@@ -1214,12 +1206,16 @@ extension DirectMessageViewController {
 
     private var isUploadingImages: Bool { (imageUploader?.activeCount ?? 0) > 0 }
 
+    /// 发送按钮可用：待同步时可点「重试同步」，否则需要有可发内容、不在输入法组字中、图片都已上传成功。
+    private func canSubmit(_ draft: DirectMessageDrafts.Draft?) -> Bool {
+        guard !loginRequired, didLoadHistory, let draft else { return false }
+        return draft.delivery == .awaitingSync ||
+            (draft.canSend && input.markedTextRange == nil && !isUploadingImages && !hasFailedUploads)
+    }
+
     private func updateSubmitAvailability() {
         let draft = draftKey.map { drafts[$0] }
-        let enabled = !loginRequired && didLoadHistory && (
-            draft?.delivery == .awaitingSync ||
-            (draft?.canSend == true && input.markedTextRange == nil && !isUploadingImages && !hasFailedUploads)
-        )
+        let enabled = canSubmit(draft)
         submit.isEnabled = enabled
         if draft?.delivery == .idle || draft == nil, var config = submit.configuration {
             config.baseBackgroundColor = enabled ? .label : .tertiarySystemFill
@@ -1529,6 +1525,11 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
         }
     }
 
+    private func openLink(_ url: URL) {
+        guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
+        present(SFSafariViewController(url: url), animated: true)
+    }
+
     private func isSameGroup(_ first: DirectMessage, _ second: DirectMessage) -> Bool {
         first.senderID == second.senderID && abs(second.createdAt.timeIntervalSince(first.createdAt)) < 120
     }
@@ -1567,10 +1568,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
                 appearance: appearance,
                 blocks: layout.blocks,
                 textOffset: layout.textOffset,
-                openURL: { [weak self] url in
-                    guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
-                    self?.present(SFSafariViewController(url: url), animated: true)
-                },
+                openURL: { [weak self] url in self?.openLink(url) },
                 openImage: { [weak self] url in self?.showImage(url) },
                 openSender: { [weak self] in
                     self?.navigationController?.pushViewController(UserProfileViewController(uid: pending.senderID), animated: true)
@@ -1602,10 +1600,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
                        showAvatar: showAvatar, continuesBelow: continuesBelow, senderName: senderName,
                        appearance: appearance, blocks: layout?.blocks ?? [],
                        textOffset: layout?.textOffset ?? 0,
-                       openURL: { [weak self] url in
-                           guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
-                           self?.present(SFSafariViewController(url: url), animated: true)
-                       },
+                       openURL: { [weak self] url in self?.openLink(url) },
                        openImage: { [weak self] url in self?.showImage(url) },
                        openSender: { [weak self] in
                            self?.navigationController?.pushViewController(UserProfileViewController(uid: message.senderID), animated: true)
