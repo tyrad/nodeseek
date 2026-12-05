@@ -6,6 +6,8 @@ final class DirectMessageViewController: UIViewController {
 
     /// 正在屏幕上的会话，前台推送据此跳过当前对话的横幅。
     private static weak var visibleController: DirectMessageViewController?
+    /// 发送按钮反色前景。按钮在玻璃效果里，.systemBackground 会被画成白色，深色模式下白底白箭头看不见。
+    private static let submitForeground = UIColor(named: "InvertedLabel") ?? .systemBackground
     static var visibleConversation: (peer: Int, owner: Int?)? {
         visibleController.map { ($0.peerID, $0.ownerID) }
     }
@@ -1044,7 +1046,7 @@ final class DirectMessageViewController: UIViewController {
             label = DirectMessageL10n.text("发送")
             config.image = UIImage(systemName: "arrow.up")
             config.baseBackgroundColor = canEnableSubmit ? .label : .tertiarySystemFill
-            config.baseForegroundColor = canEnableSubmit ? .systemBackground : .tertiaryLabel
+            config.baseForegroundColor = canEnableSubmit ? Self.submitForeground : .tertiaryLabel
             deliveryLabel.text = nil
         case .sending:
             // 发送中 Loading 显示在消息气泡左侧，输入框保持安静不跳动。
@@ -1058,7 +1060,7 @@ final class DirectMessageViewController: UIViewController {
                 label = DirectMessageL10n.text("刷新")
                 config.image = UIImage(systemName: "arrow.clockwise")
                 config.baseBackgroundColor = .label
-                config.baseForegroundColor = .systemBackground
+                config.baseForegroundColor = Self.submitForeground
                 statusIconName = "arrow.triangle.2.circlepath"
                 deliveryLabel.text = DirectMessageL10n.text("已发送，待同步")
             } else {
@@ -1219,7 +1221,7 @@ extension DirectMessageViewController {
         submit.isEnabled = enabled
         if draft?.delivery == .idle || draft == nil, var config = submit.configuration {
             config.baseBackgroundColor = enabled ? .label : .tertiarySystemFill
-            config.baseForegroundColor = enabled ? .systemBackground : .tertiaryLabel
+            config.baseForegroundColor = enabled ? Self.submitForeground : .tertiaryLabel
             submit.configuration = config
         }
     }

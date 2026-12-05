@@ -32,6 +32,33 @@ struct DirectMessageViewControllerTests {
         try await waitUntil { DirectMessageViewController.visibleConversation == nil }
     }
 
+    @Test func submitArrowStaysVisibleOnTheInvertedButtonInDarkMode() async throws {
+        let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/31037")))
+        let drafts = DirectMessageDrafts()
+        drafts.edit("你好", for: key)
+        let messages = StubDirectMessageLoader()
+        messages.canFinish = true
+        let controller = DirectMessageViewController(peerID: key.peer, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), drafts: drafts, isForeground: { true })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.overrideUserInterfaceStyle = .dark
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let submit = try #require(controller.view.notificationTestView(identifier: "direct-message-submit") as? UIButton)
+        try await waitUntil { submit.isEnabled }
+
+        let config = try #require(submit.configuration)
+        // 按钮放在玻璃效果里，.systemBackground 会被玻璃画成白色，白底白箭头就看不见了。
+        #expect(config.baseForegroundColor != .systemBackground)
+        var white: CGFloat = 1
+        config.baseForegroundColor?.resolvedColor(with: submit.traitCollection).getWhite(&white, alpha: nil)
+        #expect(white < 0.2)
+    }
+
     @Test func chatComposerGivesRemainingWidthToInputInEveryDeliveryState() async throws {
         let drafts = DirectMessageDrafts()
         let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
