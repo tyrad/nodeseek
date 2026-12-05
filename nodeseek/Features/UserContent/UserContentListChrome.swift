@@ -15,6 +15,9 @@ nonisolated enum UserContentL10n {
 
 /// 列表为空时的说明：图标 + 标题 + 一句引导。
 final class UserContentEmptyView: UIStackView {
+    private let titleLabel = UILabel()
+    private let messageLabel = UILabel()
+
     init(symbolName: String, title: String, message: String, accessibilityIdentifier: String) {
         super.init(frame: .zero)
         axis = .vertical
@@ -32,7 +35,6 @@ final class UserContentEmptyView: UIStackView {
         imageView.adjustsImageSizeForAccessibilityContentSizeCategory = true
         imageView.isAccessibilityElement = false
 
-        let titleLabel = UILabel()
         titleLabel.text = title
         titleLabel.font = .preferredFont(forTextStyle: .headline)
         titleLabel.textColor = .label
@@ -40,7 +42,6 @@ final class UserContentEmptyView: UIStackView {
         titleLabel.numberOfLines = 0
         titleLabel.adjustsFontForContentSizeCategory = true
 
-        let messageLabel = UILabel()
         messageLabel.text = message
         messageLabel.font = .preferredFont(forTextStyle: .subheadline)
         messageLabel.textColor = .secondaryLabel
@@ -56,6 +57,12 @@ final class UserContentEmptyView: UIStackView {
 
     required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(title: String, message: String) {
+        titleLabel.text = title
+        messageLabel.text = message
+        messageLabel.isHidden = message.isEmpty
     }
 }
 

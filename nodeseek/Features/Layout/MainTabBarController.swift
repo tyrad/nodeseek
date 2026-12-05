@@ -195,6 +195,11 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         selected.loadViewIfNeeded()
         let source = selected.navigationItem
         navigationItem.title = source.title ?? selected.title
+        navigationItem.hidesBackButton = source.hidesBackButton
+        toolbarItems = selected.toolbarItems
+        if let navigationController, navigationController.topViewController === self, !navigationController.isToolbarHidden {
+            navigationController.toolbar.setItems(selected.toolbarItems, animated: false)
+        }
         navigationItem.titleView = source.titleView
         navigationItem.leftBarButtonItems = source.leftBarButtonItems
         navigationItem.rightBarButtonItems = source.rightBarButtonItems

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { caseTest } from './cases.mjs';
 import { agentFromWebDriverAgent } from './ios-agent.mjs';
@@ -908,3 +908,145 @@ daily('deeplink-user-compose', async ({ ui, start }) => {
   await ui.tap(choice);
   await ui.get('user-profile-name');
 });
+
+daily('collection-folders', async ({ ui, agent, wda, click, start, sidebar }) => {
+  const folder = 'E2E 收藏';
+  const renamed = 'E2E 教程';
+  const other = 'E2E 工具';
+  const chip = 'collection-folder-chip-2';
+  const field = 'collection-folder-name-field';
+  const directory = join(simctl('get_app_container', device, bundle, 'data'), 'Library/Application Support/CollectionFolders');
+  const backup = directory + '.before-folder-e2e';
+  function physicalTap(selector, value, type) {
+    const args = ['tap', '--udid', device, '--tap-style', 'physical', '--wait-timeout', '8', selector, value];
+    if (type) args.push('--element-type', type);
+    execFileSync('axe', args);
+  }
+  async function openCollections() {
+    await start();
+    await sidebar();
+    await ui.tap('post-list-side-menu-extension-favorites-button');
+  }
+  function accessibilityNodes() {
+    const tree = JSON.parse(execFileSync('axe', ['describe-ui', '--udid', device], { encoding: 'utf8' }));
+    const nodes = [];
+    function visit(node) {
+      nodes.push(node);
+      node.children?.forEach(visit);
+    }
+    tree.forEach(visit);
+    return nodes;
+  }
+  function rows() {
+    return accessibilityNodes().map(node => node.AXUniqueId).filter(id => id?.startsWith('user-collection-post-'));
+  }
+  async function edit() {
+    await ui.tap('collection-folder-more');
+    await ui.tap('编辑');
+    await ui.get('collection-edit-done');
+  }
+  async function doneManaging() {
+    physicalTap('--label', '完成', 'Button');
+    await waitFor(async () => !await ui.find('collection-folder-manager'), '管理分类未关闭');
+  }
+  async function saveName(value) {
+    await ui.element(field, '/value', { value: [...value] });
+    assert.equal(await ui.value(field), value);
+    physicalTap('--label', '保存', 'Button');
+    await waitFor(async () => !await ui.find(field), '保存后输入框没有关闭');
+  }
+  await start();
+  simctl('terminate', device, bundle);
+  assert.ok(!existsSync(backup), '上次分类回归的备份待恢复，已保留现场');
+  const hadLibrary = existsSync(directory);
+  if (hadLibrary) renameSync(directory, backup);
+  try {
+    await openCollections();
+    await ui.get('collection-folder-manage');
+    assert.ok(!await ui.find('collection-folder-chip-0'));
+    const sample = (await rows()).slice(0, 2);
+    assert.equal(sample.length, 2, '测试账号至少需要两篇可见收藏以验证多选与排序');
+    await ui.tap('collection-folder-manage');
+    await saveName(folder);
+    physicalTap('--label', folder, 'StaticText');
+    await ui.element(field, '/clear', {});
+    await saveName(renamed);
+    await doneManaging();
+    assert.equal(await ui.element(chip, '/attribute/label'), renamed);
+
+    await edit();
+    for (const post of sample) await ui.tap(post);
+    await ui.tap('collection-edit-move');
+    await ui.tap('collection-folder-picker-0');
+    await ui.tap(chip);
+    const before = await rows();
+    assert.deepEqual([...before].sort(), [...sample].sort());
+    await edit();
+    const [first, second] = await Promise.all(before.map(name => ui.element(name, '/rect')));
+    // 拖动系统排序手柄，落在第二行中点下方。
+    await wda('/wda/dragfromtoforduration', {
+      fromX: first.x + first.width - 26, fromY: first.y + first.height * .5,
+      toX: second.x + second.width - 26, toY: second.y + second.height * .8, duration: .8,
+    });
+    await ui.tap('collection-edit-done');
+    const expected = [...before].reverse();
+    assert.deepEqual(await rows(), expected, '拖动后两条收藏应交换位置');
+    await openCollections();
+    await ui.tap(chip);
+    assert.deepEqual(await rows(), expected, '冷启动后分类或帖子顺序丢失');
+    simctl('io', device, 'screenshot', join(out, 'collection-folders-reordered.png'));
+    await agent.aiAssert('当前分类为 E2E 教程，分类栏和下方两条不同的帖子标题完整可辨认。');
+
+    await ui.tap('collection-folder-more');
+    await ui.tap('管理分类');
+    await ui.tap('collection-folder-manager-new');
+    await saveName(other);
+    const manager = accessibilityNodes();
+    const handle = manager.find(node => node.AXLabel === '对' + other + ', 0重新排序')?.frame;
+    const target = manager.find(node => node.AXUniqueId === 'collection-folder-manager-0')?.frame;
+    assert.ok(handle && target, '管理页缺少分类排序手柄或目标分类');
+    await wda('/wda/dragfromtoforduration', {
+      fromX: handle.x + handle.width / 2, fromY: handle.y + handle.height / 2,
+      toX: handle.x + handle.width / 2, toY: target.y + target.height * .25, duration: .8,
+    });
+    await doneManaging();
+    assert.equal(await ui.element(chip, '/attribute/label'), other);
+    await ui.tap('collection-folder-chip-3');
+    await edit();
+    await ui.tap(expected[0]);
+    await ui.tap('collection-edit-move');
+    const firstFolder = accessibilityNodes().find(node => node.AXUniqueId === 'collection-folder-picker-0');
+    assert.ok(firstFolder && JSON.stringify(firstFolder).includes(other), '移动面板第一项应与分类栏一致');
+    await ui.tap('collection-folder-picker-0');
+    assert.deepEqual(rows(), [expected[1]]);
+    await ui.tap(chip);
+    assert.deepEqual(rows(), [expected[0]]);
+    await ui.tap('collection-folder-more');
+    await ui.tap('管理分类');
+    async function deleteNonempty(name) {
+      physicalTap('--label', '移除' + name + ', 1', 'Button');
+      const deleteButton = await waitFor(async () => await ui.find('Delete') || await ui.find('删除'), '分类没有显示删除按钮');
+      await click(deleteButton);
+      await ui.get('删除「' + name + '」？');
+      await ui.tap('删除');
+      await waitFor(async () => !await ui.find('删除「' + name + '」？'), '确认删除后弹框未关闭');
+    }
+    await deleteNonempty(other);
+    await deleteNonempty(renamed);
+    await doneManaging();
+    await ui.get('collection-folder-manage');
+    assert.ok(!await ui.find(chip));
+    for (const post of sample) await ui.get(post);
+    await openCollections();
+    await ui.get('collection-folder-manage');
+    assert.ok(!await ui.find(chip), '删除最后一个分类后冷启动仍显示分类栏');
+  } catch (error) {
+    simctl('io', device, 'screenshot', join(out, 'collection-folders-before-cleanup.png'));
+    throw error;
+  } finally {
+    // 测试目录与原分类隔离，先停止 App，再还原原始目录。
+    try { simctl('terminate', device, bundle); } catch {}
+    rmSync(directory, { recursive: true, force: true });
+    if (hadLibrary) renameSync(backup, directory);
+  }
+}, ['-AppleLanguages', '(zh-Hans)', '-AppleLocale', 'zh_CN']);

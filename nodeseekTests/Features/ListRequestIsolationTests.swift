@@ -228,7 +228,7 @@ private final class SuspendedCollectionSubmitter: PostCollectionSubmitting {
     var pending: CheckedContinuation<PostCollectionResponse, Error>?
     var ids: [String] = []
     func addFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse { throw URLError(.unsupportedURL) }
-    func removeFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse {
+    func removeFavorite(postID: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionResponse {
         ids.append(postID)
         return try await withCheckedThrowingContinuation { pending = $0 }
     }

@@ -179,9 +179,11 @@ struct NodeSeekCommentSubmitterTests {
             automation: automation
         )
 
+        let session = UUID()
         let response = try await submitter.removeFavorite(
             postID: "711898",
-            referer: URL(string: "https://www.nodeseek.com/post-711898-1")!
+            referer: URL(string: "https://www.nodeseek.com/post-711898-1")!,
+            expectedSession: session
         )
 
         let submission = try #require(automation.submissions.first)
@@ -190,6 +192,7 @@ struct NodeSeekCommentSubmitterTests {
         #expect(response.userCollectionCount == 1)
         #expect(submission.postID == 711898)
         #expect(submission.action == "remove")
+        #expect(submission.expectedSession == session)
         #expect(submission.referer.absoluteString == "https://www.nodeseek.com/post-711898-1")
     }
 
@@ -452,15 +455,15 @@ private final class CapturingCommentAutomation: CommentSubmissionAutomating {
 
 @MainActor
 private final class CapturingCollectionAutomation: PostCollectionAutomating {
-    private(set) var submissions: [(postID: Int, action: String, referer: URL)] = []
+    private(set) var submissions: [(postID: Int, action: String, referer: URL, expectedSession: UUID?)] = []
     private let response: PostCollectionAutomationResponse
 
     init(response: PostCollectionAutomationResponse) {
         self.response = response
     }
 
-    func submitCollection(postID: Int, action: String, referer: URL) async throws -> PostCollectionAutomationResponse {
-        submissions.append((postID: postID, action: action, referer: referer))
+    func submitCollection(postID: Int, action: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionAutomationResponse {
+        submissions.append((postID: postID, action: action, referer: referer, expectedSession: expectedSession))
         return response
     }
 }

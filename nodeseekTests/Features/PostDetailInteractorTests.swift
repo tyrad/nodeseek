@@ -847,7 +847,7 @@ private final class SpyPostCollectionSubmitting: PostCollectionSubmitting {
         return response
     }
 
-    func removeFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse {
+    func removeFavorite(postID: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionResponse {
         removedPostID = postID
         removedReferer = referer
         return response

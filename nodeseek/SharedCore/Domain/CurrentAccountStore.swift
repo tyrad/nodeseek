@@ -18,6 +18,10 @@ actor CurrentAccountStore {
     nonisolated static let pendingLogoutCleanupKey = "nodeSeekSession.pendingLogoutCleanup"
     private(set) var sessionID: UUID? = UUID()
 
+    private var isChangingSession = false
+    private var activeCollectionWrites = 0
+    private var sessionChangeWaiters: [CheckedContinuation<Void, Never>] = []
+
     private let userDefaults: UserDefaults
     private let storageKey: String
     private var cachedSnapshot: Snapshot?
@@ -33,6 +37,33 @@ actor CurrentAccountStore {
 
     func snapshot() -> Snapshot? {
         cachedSnapshot
+    }
+
+    func sessionID(for uid: Int) -> UUID? {
+        guard !isChangingSession, cachedSnapshot?.account.nodeSeekUID == uid else { return nil }
+        return sessionID
+    }
+
+    /// 在 WebView 真正写站点期间保留原 Cookie；切号先阻止新写入，等已发出的请求结束再换 Cookie。
+    func withCollectionWrite<T: Sendable>(
+        for expectedSession: UUID,
+        perform: @MainActor @Sendable () async throws -> T
+    ) async throws -> T {
+        guard !isChangingSession, sessionID == expectedSession else { throw CancellationError() }
+        activeCollectionWrites += 1
+        defer {
+            activeCollectionWrites -= 1
+            if activeCollectionWrites == 0 {
+                for waiter in sessionChangeWaiters { waiter.resume() }
+                sessionChangeWaiters.removeAll()
+            }
+        }
+        return try await perform()
+    }
+
+    private func waitForCollectionWrites() async {
+        guard activeCollectionWrites > 0 else { return }
+        await withCheckedContinuation { sessionChangeWaiters.append($0) }
     }
 
     func save(_ account: AccountResponse, updatedAt: Date = Date()) {
@@ -53,13 +84,16 @@ actor CurrentAccountStore {
         return true
     }
 
-    func beginLogoutCleanup() {
+    func beginLogoutCleanup() async {
+        isChangingSession = true
         userDefaults.set(true, forKey: Self.pendingLogoutCleanupKey)
         sessionID = nil
         clear()
+        await waitForCollectionWrites()
     }
 
     func finishLogoutCleanup(atLaunch: Bool) {
+        isChangingSession = false
         if atLaunch {
             userDefaults.removeObject(forKey: Self.pendingLogoutCleanupKey)
         }
@@ -68,15 +102,18 @@ actor CurrentAccountStore {
 
     /// 切换账号时轮换会话标识，拦截切号前发出的在途旧请求回写。
     @discardableResult
-    func rotateSessionID() -> UUID {
+    func rotateSessionID() async -> UUID {
+        isChangingSession = true
         let next = UUID()
         sessionID = next
+        await waitForCollectionWrites()
         return next
     }
 
     /// 切号完成后原子替换当前快照并生成新的会话标识。
     @discardableResult
     func replaceSnapshot(_ account: AccountResponse, updatedAt: Date = Date()) -> UUID {
+        isChangingSession = false
         let next = UUID()
         sessionID = next
         if account.isLoggedIn {

@@ -15,3 +15,36 @@
 "已取消关注" = "Unfollowed";
 "私信" = "Message";
 "不再关注「%@」？" = "Unfollow %@?";
+
+/* 收藏分类 */
+"%ld 篇帖子" = "Posts: %ld";
+"「%@」还没有帖子" = "No Posts in “%@”";
+"保存" = "Save";
+"全选" = "Select All";
+"全部" = "All";
+"其中 %ld 篇帖子会移到「未分类」，收藏不受影响。" = "Posts in this folder (%ld) will move to Uncategorized. Your favorites stay.";
+"分类保存失败，请稍后再试。" = "Couldn’t save folders. Try again later.";
+"分类只保存在本机，并按当前账号分开。点名称改名，拖动右侧调整顺序。" = "Folders are stored on this device for the current account. Tap a name to rename it; drag to reorder.";
+"分类名称" = "Folder Name";
+"删除" = "Delete";
+"删除「%@」？" = "Delete “%@”?";
+"取消" = "Cancel";
+"取消全选" = "Deselect All";
+"取消收藏 %ld 篇帖子？" = "Unfavorite Selected Posts (%ld)?";
+"固定" = "Fixed";
+"在其他分类里左滑帖子，选择「移动」。" = "Swipe left on a post in another folder and choose Move.";
+"已移至「%@」" = "Moved to “%@”";
+"已选择 %ld 项" = "Selected: %ld";
+"我的分类" = "My Folders";
+"新建分类" = "New Folder";
+"新建分类…" = "New Folder…";
+"更多" = "More";
+"未分类" = "Uncategorized";
+"没有未分类的帖子" = "No Uncategorized Posts";
+"移动" = "Move";
+"移至分类" = "Move to Folder";
+"管理分类" = "Manage Folders";
+"编辑" = "Edit";
+"轻点改名" = "Tap to rename";
+"选择帖子" = "Select Posts";
+"重命名分类" = "Rename Folder";

@@ -151,7 +151,7 @@ struct HiddenWebViewPostCollectionClient {
         self.actionSubmitter = HiddenWebViewPostActionSubmitter(timeoutInterval: timeoutInterval)
     }
 
-    func submitCollection(postID: Int, action: String, referer: URL) async throws -> PostCollectionAutomationResponse {
+    func submitCollection(postID: Int, action: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionAutomationResponse {
         try await actionSubmitter.submit(
             referer: referer,
             actionName: "收藏动作",
@@ -161,6 +161,7 @@ struct HiddenWebViewPostCollectionClient {
                 pageURL: referer,
                 postID: postID,
                 action: action,
+                expectedSession: expectedSession,
                 timeoutInterval: timeoutInterval
             )
         }

@@ -254,7 +254,7 @@ typealias PostDislikeAutomationResponse = CommentUpvoteAutomationResponse
 
 @MainActor
 protocol PostCollectionAutomating: AnyObject {
-    func submitCollection(postID: Int, action: String, referer: URL) async throws -> PostCollectionAutomationResponse
+    func submitCollection(postID: Int, action: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionAutomationResponse
 }
 
 @MainActor
@@ -294,8 +294,8 @@ final class WebViewPostCollectionAutomator: PostCollectionAutomating {
         self.client = client
     }
 
-    func submitCollection(postID: Int, action: String, referer: URL) async throws -> PostCollectionAutomationResponse {
-        try await client.submitCollection(postID: postID, action: action, referer: referer)
+    func submitCollection(postID: Int, action: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionAutomationResponse {
+        try await client.submitCollection(postID: postID, action: action, referer: referer, expectedSession: expectedSession)
     }
 }
 
@@ -374,7 +374,13 @@ final class WebViewPostDislikeAutomator: PostDislikeAutomating {
 @MainActor
 protocol PostCollectionSubmitting: AnyObject {
     func addFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse
-    func removeFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse
+    func removeFavorite(postID: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionResponse
+}
+
+extension PostCollectionSubmitting {
+    func removeFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse {
+        try await removeFavorite(postID: postID, referer: referer, expectedSession: nil)
+    }
 }
 
 @MainActor
@@ -588,14 +594,14 @@ final class NodeSeekPostCollectionSubmitter: PostCollectionSubmitting {
     }
 
     func addFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse {
-        try await submit(postID: postID, action: "add", referer: referer)
+        try await submit(postID: postID, action: "add", referer: referer, expectedSession: nil)
     }
 
-    func removeFavorite(postID: String, referer: URL) async throws -> PostCollectionResponse {
-        try await submit(postID: postID, action: "remove", referer: referer)
+    func removeFavorite(postID: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionResponse {
+        try await submit(postID: postID, action: "remove", referer: referer, expectedSession: expectedSession)
     }
 
-    private func submit(postID: String, action: String, referer: URL) async throws -> PostCollectionResponse {
+    private func submit(postID: String, action: String, referer: URL, expectedSession: UUID?) async throws -> PostCollectionResponse {
         guard let numericPostID = Int(postID) else {
             throw NodeSeekPostCollectionSubmitterError.invalidPostID
         }
@@ -603,7 +609,8 @@ final class NodeSeekPostCollectionSubmitter: PostCollectionSubmitting {
         let automationResponse = try await automation.submitCollection(
             postID: numericPostID,
             action: action,
-            referer: referer
+            referer: referer,
+            expectedSession: expectedSession
         )
         let collectionResponse = automationResponse.response
         if automationResponse.reason == "submit_timeout" {

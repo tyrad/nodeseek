@@ -499,6 +499,7 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
         pageURL: URL,
         postID: Int,
         action: String,
+        expectedSession: UUID?,
         timeoutInterval: TimeInterval
     ) async throws -> PostCollectionAutomationResponse {
         let response = try await loadAutomationPageIfNeeded(
@@ -515,13 +516,17 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
             )
         }
 
-        let result = try await evaluatePostCollectionScript(
-            postID: postID,
-            action: action,
-            timeoutInterval: timeoutInterval
-        )
-        await cookieSession.captureWebViewSession()
-        return result
+        let submit: @MainActor @Sendable () async throws -> PostCollectionAutomationResponse = {
+            let result = try await self.evaluatePostCollectionScript(
+                postID: postID, action: action, timeoutInterval: timeoutInterval
+            )
+            await self.cookieSession.captureWebViewSession()
+            return result
+        }
+        if let expectedSession {
+            return try await CurrentAccountStore.shared.withCollectionWrite(for: expectedSession, perform: submit)
+        }
+        return try await submit()
     }
 
     func submitCommentUpvote(

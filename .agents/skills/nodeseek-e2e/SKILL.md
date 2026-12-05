@@ -120,6 +120,8 @@ make e2e-case CASE=push-cold
 
 [常用功能脚本](scripts/daily.test.mjs) 中，`home-paging` 核对首页刷新、排序和第二页加载；`quote-cancel` 在固定评论取消引用并逐字读回自己的输入；`photo-return` 用帖子 703863 的配图验证长按出现分享和保存选项，收起菜单后可返回原帖；`last-page-filter` 检查只看楼主、恢复全部和末页导航；`inbox-reply` 从通知记录取得帖子及楼层，重开核对已读；`favorite-sync` 临时收藏帖子 1016685，从「我的收藏」重开并恢复初始状态。有站内通知时优先使用未读样本；全部已读时单独注明。无通知或固定帖已被用户收藏时，报告中的跳过项不计入通过数。
 
+用 `make e2e-case CASE=collection-folders` 验证收藏分类。已登录的专用模拟器至少需要两篇收藏。用例临时隔离该设备的本地分类，验证新建、改名、多选移动、手动拖动、冷启动恢复和删除最后一个分类，再还原原目录。失败时先看 `collection-folders-before-cleanup.png`。
+
 ## 外部深链
 
 用 `make e2e-case CASE=<编号>` 单跑。这些用例通过系统的 `simctl openurl` 投递到已安装的 App。

@@ -87,6 +87,37 @@ struct CurrentAccountStoreTests {
         #expect(defaults.bool(forKey: CurrentAccountStore.pendingLogoutCleanupKey))
     }
 
+    @MainActor @Test func changingSessionWaitsForAnActiveWriteAndRejectsQueuedWrites() async throws {
+        let suite = "collection-session-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = CurrentAccountStore(userDefaults: defaults)
+        let session = try #require(await store.sessionID)
+        let started = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        let active = Task {
+            try await store.withCollectionWrite(for: session) {
+                started.continuation.finish()
+                for await _ in release.stream {}
+            }
+        }
+        for await _ in started.stream {}
+        var rotationFinished = false
+        let rotate = Task {
+            _ = await store.rotateSessionID()
+            rotationFinished = true
+        }
+        while await store.sessionID == session { await Task.yield() }
+        #expect(!rotationFinished)
+        await #expect(throws: CancellationError.self) {
+            try await store.withCollectionWrite(for: session) { Issue.record("旧会话执行了排队写入") }
+        }
+        release.continuation.finish()
+        try await active.value
+        await rotate.value
+        #expect(rotationFinished)
+    }
+
     @Test func refreshFrequencyUsesStoredUpdatedAt() async throws {
         let defaults = try #require(UserDefaults(suiteName: "CurrentAccountStoreTests.refresh-age"))
         defaults.removePersistentDomain(forName: "CurrentAccountStoreTests.refresh-age")

@@ -307,5 +307,12 @@
       "probe-widget"
     ],
     "setup": "签名构建、AXe、临时 iPhone 17e 模拟器和本机 HTTPS 面板；无需真实账号或 Key"
+  },
+  "collection-folders": {
+    "title": "创建与重命名收藏分类，批量移动、拖动排序并在冷启动后核对，删除后回到未分类",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "已登录阅读布局；需要至少两篇已有收藏，临时隔离本机分类文件并在结束时恢复，不修改站点收藏"
   }
 }
