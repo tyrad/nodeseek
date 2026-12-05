@@ -33,6 +33,20 @@ nonisolated struct DiskCacheTrimmer {
     let directory: URL
     let policy: Policy
 
+    /// 目录里普通文件的磁盘实际占用，口径与清理时判断是否超限一致；跳过写入中的隐藏临时文件。
+    static func byteSize(of directory: URL) -> Int {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileSizeKey]
+        guard let enumerator = FileManager.default.enumerator(
+            at: directory, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var total = 0
+        for case let fileURL as URL in enumerator {
+            guard let values = try? fileURL.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            total += values.totalFileAllocatedSize ?? values.fileSize ?? 0
+        }
+        return total
+    }
+
     /// - Parameter continuing: 上一轮受单轮删除数限制没删完时传 true，本轮继续删到目标大小，而不是一回到上限以下就停。
     func trim(now: Date = Date(), continuing: Bool = false) -> Result {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .totalFileAllocatedSizeKey, .fileSizeKey]

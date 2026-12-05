@@ -44,14 +44,7 @@ final class ImageDataLoader {
 
     /// 默认原图目录占用，可在后台线程调用。
     nonisolated static func defaultCacheDirectoryByteSize() -> Int {
-        guard let enumerator = FileManager.default.enumerator(
-            at: defaultCacheDirectory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
-        ) else { return 0 }
-        var total = 0
-        for case let url as URL in enumerator {
-            total += (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        }
-        return total
+        DiskCacheTrimmer.byteSize(of: defaultCacheDirectory)
     }
 
     convenience init() {
@@ -143,10 +136,6 @@ final class ImageDataLoader {
     func cachedData(for imageURL: URL) -> Data? {
         guard let resolvedURL = ImageURLResolver.resolve(imageURL) else { return nil }
         return diskCache.data(for: resolvedURL)
-    }
-
-    func cacheByteSize() -> Int {
-        diskCache.byteSize()
     }
 
     func clearCache() throws {

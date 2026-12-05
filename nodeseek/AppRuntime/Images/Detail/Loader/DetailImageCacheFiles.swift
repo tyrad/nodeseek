@@ -20,18 +20,7 @@ nonisolated struct DetailImageCacheFiles {
     }
 
     func thumbnailByteSize() -> Int {
-        guard let enumerator = FileManager.default.enumerator(
-            at: thumbnailCacheDirectory,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-
-        var total = 0
-        for case let fileURL as URL in enumerator {
-            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
-            total += values?.fileSize ?? 0
-        }
-        return total
+        DiskCacheTrimmer.byteSize(of: thumbnailCacheDirectory)
     }
 
     func thumbnailCacheURL(for imageURL: URL) -> URL {

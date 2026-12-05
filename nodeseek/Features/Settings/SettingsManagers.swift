@@ -74,7 +74,7 @@ final class DefaultSettingsCacheManager: SettingsCacheManaging {
             (
                 ImageDataLoader.defaultCacheDirectoryByteSize(),
                 DetailImageCacheFiles(cacheDirectory: DetailImageLoader.defaultCacheDirectory).thumbnailByteSize(),
-                Self.directoryByteSize(Self.webKitCacheDirectory),
+                UInt64(DiskCacheTrimmer.byteSize(of: Self.webKitCacheDirectory)),
                 Self.fileByteSize(AppLog.fileLogURL)
             )
         }.value
@@ -101,17 +101,6 @@ final class DefaultSettingsCacheManager: SettingsCacheManaging {
     private nonisolated static func fileByteSize(_ url: URL) -> UInt64 {
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
         return size?.uint64Value ?? 0
-    }
-
-    private nonisolated static func directoryByteSize(_ directory: URL) -> UInt64 {
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
-        ) else { return 0 }
-        var total: UInt64 = 0
-        for case let url as URL in enumerator {
-            total += UInt64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        }
-        return total
     }
 
     func clearPreservingCookies() async throws {

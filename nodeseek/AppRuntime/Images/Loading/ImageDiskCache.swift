@@ -32,21 +32,6 @@ final class ImageDiskCache {
         ImageDiskCacheMaintenance.shared.noteWrite(bytes: data.count)
     }
 
-    func byteSize() -> Int {
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-
-        var total = 0
-        for case let fileURL as URL in enumerator {
-            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
-            total += values?.fileSize ?? 0
-        }
-        return total
-    }
-
     func clear() throws {
         try CacheDirectoryDiscarder.discard(directory)
     }

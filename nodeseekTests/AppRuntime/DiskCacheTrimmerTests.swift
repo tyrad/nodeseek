@@ -6,6 +6,23 @@ struct DiskCacheTrimmerTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let day: TimeInterval = 24 * 60 * 60
 
+    @Test func byteSizeCountsDiskUsageTheSameWayTrimmingDoes() throws {
+        let directory = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for index in 0 ..< 3 {
+            try Self.write(directory, "f\(index)", bytes: 3_000, modified: now)
+        }
+        let nested = directory.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Self.write(nested, "inner", bytes: 5_000, modified: now)
+        // 写入中的临时文件是隐藏文件，不计入。
+        try Self.write(directory, ".tmp-writing", bytes: 50_000, modified: now)
+
+        let expected = Self.allocatedBytes(in: directory, prefix: "f") + Self.allocatedBytes(in: nested)
+        #expect(DiskCacheTrimmer.byteSize(of: directory) == expected)
+        #expect(DiskCacheTrimmer.byteSize(of: directory.appendingPathComponent("missing")) == 0)
+    }
+
     @Test func underTheLimitNothingIsDeleted() throws {
         let directory = try Self.makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
