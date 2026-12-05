@@ -15,7 +15,8 @@ final class DetailThumbnailLoader {
     private let cacheFiles: DetailImageCacheFiles
     private let stateQueue = DispatchQueue(label: "com.nodeseek.app.detailimage.thumbnail")
     private var thumbnailCallbacks: [URL: [Completion]] = [:]
-    private var thumbnailImageCache: [URL: DetailInlineImageResult] = [:]
+    /// 正文默认走缩略图，这里是主要的内存占用，上限给得比原图直出路径大。
+    private let thumbnailImageCache = DetailImageMemoryCache<URL>(totalCostLimit: 64 * 1024 * 1024)
 
     /// 使用详情图缓存目录初始化 thumbnail 缓存管理。
     init(cacheDirectory: URL) {

@@ -27,7 +27,7 @@ final class DetailImageLoader {
     // MARK: - State
 
     private let stateQueue = DispatchQueue(label: "com.nodeseek.app.detailimage.state")
-    private var inlineImageCache: [DetailInlineImageCacheKey: DetailInlineImageResult] = [:]
+    private let inlineImageCache = DetailImageMemoryCache<DetailInlineImageCacheKey>(totalCostLimit: 32 * 1024 * 1024)
     private var inlineImageCallbacks: [DetailInlineImageCacheKey: [InlineImageCompletion]] = [:]
     private var animatedAssets: [URL: DetailWeakAnimatedImageAsset] = [:]
 
