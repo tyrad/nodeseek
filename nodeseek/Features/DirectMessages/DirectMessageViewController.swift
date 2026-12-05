@@ -770,9 +770,9 @@ final class DirectMessageViewController: UIViewController {
     }
 
     /// 调试版在页面顶部显示刷新状态，正式版不做任何事。
-    private func showDebugRefresh(_ text: String, isLoading: Bool = false) {
+    private func showDebugRefresh(_ text: @autoclosure () -> String, isLoading: Bool = false) {
         #if DEBUG
-        debugRefreshLabel.show(text, isLoading: isLoading)
+        debugRefreshLabel.show(text(), isLoading: isLoading)
         #endif
     }
 
@@ -1301,6 +1301,12 @@ extension DirectMessageViewController {
 extension DirectMessageViewController: UITextViewDelegate {
     func textViewDidEndEditing(_ textView: UITextView) {
         saveInput()
+    }
+
+    /// 发送中输入框显示为空且草稿不接收修改，此时输入的文字会在发送结束时被覆盖，所以先拦下。
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        guard let key = draftKey else { return true }
+        return drafts[key].delivery != .sending
     }
 
     func textViewDidChange(_ textView: UITextView) {

@@ -683,6 +683,34 @@ struct NotificationViewControllerTests {
         #expect(messages.sent == ["原文"])
     }
 
+    @Test func chatRejectsTypingWhileSendingSoTextIsNotLost() async throws {
+        let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/31037")))
+        let drafts = DirectMessageDrafts()
+        drafts.edit("原文", for: key)
+        let messages = StubDirectMessageLoader()
+        messages.canFinish = true
+        let controller = DirectMessageViewController(peerID: key.peer, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), drafts: drafts, isForeground: { true })
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let submit = try #require(controller.view.notificationTestView(identifier: "direct-message-submit") as? UIButton)
+        let input = try #require(controller.view.firstSubview(of: UITextView.self))
+        try await waitUntil { submit.isEnabled }
+        let range = NSRange(location: 0, length: 0)
+        #expect(controller.textView(input, shouldChangeTextIn: range, replacementText: "下"))
+
+        let submission = try #require(drafts.beginSending(key))
+        #expect(!controller.textView(input, shouldChangeTextIn: range, replacementText: "下"))
+        drafts.finishSending(key, submission: submission, delivery: .failed("发送失败"))
+        #expect(drafts[key].text == "原文")
+        #expect(controller.textView(input, shouldChangeTextIn: range, replacementText: "下"))
+    }
+
     @Test(arguments: [false, true])
     func chatHidesOldDraftOnSessionChangeAndRestoresOnlyForItsOwner(sameOwner: Bool) async throws {
         let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
