@@ -12,11 +12,11 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
     static let shared = ImageDiskCacheMaintenance(trimmers: [
         DiskCacheTrimmer(
             directory: ImageDataLoader.defaultCacheDirectory,
-            policy: .init(byteLimit: 500 * 1024 * 1024, maxAge: 14 * 24 * 60 * 60)
+            policy: .init(byteLimit: 100 * 1024 * 1024, maxAge: 14 * 24 * 60 * 60)
         ),
         DiskCacheTrimmer(
             directory: DetailImageCacheFiles(cacheDirectory: DetailImageLoader.defaultCacheDirectory).thumbnailCacheDirectory,
-            policy: .init(byteLimit: 150 * 1024 * 1024, maxAge: 14 * 24 * 60 * 60)
+            policy: .init(byteLimit: 50 * 1024 * 1024, maxAge: 14 * 24 * 60 * 60)
         )
     ], legacyDirectories: [
         // 2026-05 之前原图存在详情图目录下，之后改存 Images/originals，旧目录一直没人读写也没被清理。

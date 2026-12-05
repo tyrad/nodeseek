@@ -19,6 +19,8 @@ enum AvatarImageLoadingOptions {
         cache.memoryStorage.config.countLimit = 400
         cache.memoryStorage.config.totalCostLimit = 48 * 1024 * 1024
         cache.memoryStorage.config.keepWhenEnteringBackground = true
+        // 磁盘只按 7 天过期时，常逛的用户头像缓存能长到近百 MB；退到后台时超限会按最久未用删除。
+        cache.diskStorage.config.sizeLimit = 50 * 1024 * 1024
         return cache
     }()
 
