@@ -139,6 +139,22 @@ struct DiskCacheTrimmerTests {
         #expect(Self.modified(fileURL) == now.addingTimeInterval(-60))
     }
 
+    @Test func legacyDirectoryIsRemovedWithoutTouchingCurrentCache() throws {
+        let root = try Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacy = root.appendingPathComponent("DetailImages/originals", isDirectory: true)
+        let current = root.appendingPathComponent("DetailImages/thumbnails", isDirectory: true)
+        try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
+        try Self.write(legacy, "old", bytes: 1_000, modified: now)
+        try Self.write(current, "thumb", bytes: 1_000, modified: now)
+
+        ImageDiskCacheMaintenance(trimmers: [], legacyDirectories: [legacy]).removeLegacyDirectories()
+
+        #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        #expect(Self.names(in: current) == ["thumb"])
+    }
+
     // MARK: - Helpers
 
     private static func trimmer(_ directory: URL, limit: Int) -> DiskCacheTrimmer {

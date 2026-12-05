@@ -18,6 +18,9 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
             directory: DetailImageCacheFiles(cacheDirectory: DetailImageLoader.defaultCacheDirectory).thumbnailCacheDirectory,
             policy: .init(byteLimit: 150 * 1024 * 1024, maxAge: 14 * 24 * 60 * 60)
         )
+    ], legacyDirectories: [
+        // 2026-05 之前原图存在详情图目录下，之后改存 Images/originals，旧目录一直没人读写也没被清理。
+        DetailImageLoader.defaultCacheDirectory.appendingPathComponent("originals", isDirectory: true)
     ])
 
     static let launchDelay: TimeInterval = 30
@@ -32,10 +35,25 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
     /// 上一轮没删完的目录，下一轮继续删到目标大小。
     private var unfinishedDirectories: Set<URL> = []
     private var writtenBytes = 0
+    private let legacyDirectories: [URL]
+    private var hasRemovedLegacyDirectories = false
     private var observer: NSObjectProtocol?
 
-    init(trimmers: [DiskCacheTrimmer]) {
+    init(trimmers: [DiskCacheTrimmer], legacyDirectories: [URL] = []) {
         self.trimmers = trimmers
+        self.legacyDirectories = legacyDirectories
+    }
+
+    /// 删除旧版本留下、现在已不再读写的缓存目录。
+    func removeLegacyDirectories() {
+        for directory in legacyDirectories where FileManager.default.fileExists(atPath: directory.path) {
+            do {
+                try FileManager.default.removeItem(at: directory)
+                AppLog.info(.image, "已删除旧版图片缓存目录 dir=\(directory.path)")
+            } catch {
+                AppLog.error(.image, "删除旧版图片缓存目录失败 dir=\(directory.path) error=\(error.localizedDescription)")
+            }
+        }
     }
 
     /// 启动时调用一次。
@@ -76,7 +94,11 @@ nonisolated final class ImageDiskCacheMaintenance: @unchecked Sendable {
     }
 
     private func performPass(now: Date) -> [DiskCacheTrimmer.Result] {
-        trimmers.map { trimmer in
+        if !hasRemovedLegacyDirectories {
+            hasRemovedLegacyDirectories = true
+            removeLegacyDirectories()
+        }
+        return trimmers.map { trimmer in
             let result = trimmer.trim(now: now, continuing: unfinishedDirectories.contains(trimmer.directory))
             if result.isComplete {
                 unfinishedDirectories.remove(trimmer.directory)
