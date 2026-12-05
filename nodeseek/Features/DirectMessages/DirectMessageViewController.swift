@@ -187,7 +187,7 @@ final class DirectMessageViewController: UIViewController {
             }
             return action
         }
-        let rules = UIMenu(title: DirectMessageL10n.text("网页端每 10 秒自动刷新一次，默认与网页端一致；收到这位用户的私信推送时会立即刷新。"),
+        let rules = UIMenu(title: DirectMessageL10n.text("网页端每 10 秒自动刷新一次，默认与网页端一致。私有部署 ns-apns 并开启推送后，收到这位用户的私信推送会立即刷新。"),
                            options: .displayInline, children: options)
         let interval = UIMenu(title: DirectMessageL10n.text("自动刷新"),
                               image: UIImage(systemName: "timer"), children: [rules])

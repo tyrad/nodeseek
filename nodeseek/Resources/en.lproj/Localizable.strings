@@ -115,4 +115,4 @@
 "自动刷新" = "Auto Refresh";
 "每 %lld 秒" = "Every %lld s";
 "默认，与网页端一致" = "Default, same as the website";
-"网页端每 10 秒自动刷新一次，默认与网页端一致；收到这位用户的私信推送时会立即刷新。" = "The website refreshes every 10 seconds, and this is the default here. A push notification for a message from this user refreshes right away.";
+"网页端每 10 秒自动刷新一次，默认与网页端一致。私有部署 ns-apns 并开启推送后，收到这位用户的私信推送会立即刷新。" = "The website refreshes every 10 seconds, and this is the default here. If you self-host ns-apns and turn on push notifications, a message from this user refreshes right away.";
