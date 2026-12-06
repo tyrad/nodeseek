@@ -119,6 +119,7 @@ class SettingsViewController: UITableViewController {
         case textSize
         case signatureDisplay
         case replyPagination
+        case appearance
         case imageDimming
         // 仅在开启变暗后显示，必须保持在最后一行。
         case imageDimmingLevel
@@ -412,6 +413,16 @@ class SettingsViewController: UITableViewController {
             return signatureDisplayCell(for: indexPath)
         case .replyPagination:
             return replyPaginationCell()
+        case .appearance:
+            let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+            var content = cell.defaultContentConfiguration()
+            content.text = NSLocalizedString("appearance.title", comment: "")
+            content.secondaryText = AppAppearance.saved().title
+            content.image = UIImage(systemName: "circle.lefthalf.filled")
+            cell.contentConfiguration = content
+            cell.accessoryType = .disclosureIndicator
+            cell.accessibilityIdentifier = "settings-appearance-cell"
+            return cell
         case .imageDimming:
             return imageDimmingCell()
         case .imageDimmingLevel:
@@ -826,6 +837,8 @@ class SettingsViewController: UITableViewController {
             )
         case .textSize:
             showTextSizeSettings()
+        case .appearance:
+            navigationController?.pushViewController(AppearanceSettingsViewController(style: .insetGrouped), animated: true)
         case .homeSearchEntry, .signatureDisplay, .replyPagination, .imageDimming, .imageDimmingLevel, .none:
             break
         }

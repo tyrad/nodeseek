@@ -44,7 +44,7 @@ struct SettingsViewControllerTests {
             let tableView = try #require(viewController.tableView)
             #expect(viewController.title == "设置")
             #expect(tableView.numberOfSections == 7)
-            #expect(tableView.numberOfRows(inSection: 0) == 9)
+            #expect(tableView.numberOfRows(inSection: 0) == 10)
             #expect(tableView.numberOfRows(inSection: 1) == 4)
             #expect(tableView.numberOfRows(inSection: 2) == 1)
             #expect(tableView.numberOfRows(inSection: 3) == 1)
@@ -198,13 +198,13 @@ struct SettingsViewControllerTests {
         )
         controller.loadViewIfNeeded()
         let tableView = try #require(controller.tableView)
-        let cell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 7, section: 0))
+        let cell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 8, section: 0))
         let control = try #require(cell.accessoryView as? UISwitch)
         #expect(cell.textLabel?.text == "深色模式图片变暗")
         #expect(control.isOn)
-        #expect(tableView.numberOfRows(inSection: 0) == 9)
+        #expect(tableView.numberOfRows(inSection: 0) == 10)
 
-        let levelCell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 8, section: 0))
+        let levelCell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 9, section: 0))
         let levelControl = try #require(levelCell.accessoryView as? UISegmentedControl)
         #expect(levelCell.textLabel?.text == "变暗程度")
         #expect(levelControl.numberOfSegments == 3)
@@ -216,11 +216,11 @@ struct SettingsViewControllerTests {
         control.isOn = false
         control.sendActions(for: .valueChanged)
         #expect(!DetailImageDimmingSettings(userDefaults: defaults).isEnabled)
-        #expect(tableView.numberOfRows(inSection: 0) == 8)
+        #expect(tableView.numberOfRows(inSection: 0) == 9)
         control.isOn = true
         control.sendActions(for: .valueChanged)
         #expect(DetailImageDimmingSettings(userDefaults: defaults).isEnabled)
-        #expect(tableView.numberOfRows(inSection: 0) == 9)
+        #expect(tableView.numberOfRows(inSection: 0) == 10)
         #expect(DetailImageDimmingSettings(userDefaults: defaults).level == .strong)
     }
 

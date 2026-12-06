@@ -18,6 +18,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         let window = UIWindow(windowScene: windowScene)
+        window.overrideUserInterfaceStyle = AppAppearance.saved().interfaceStyle
         self.window = window
         let appDelegate = UIApplication.shared.delegate as? AppDelegate
         if let preparation = appDelegate?.accountLaunchPreparation ?? appDelegate?.logoutCleanup {
