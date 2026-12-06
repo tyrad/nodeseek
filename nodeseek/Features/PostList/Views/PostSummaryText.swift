@@ -5,44 +5,24 @@
 //  Created by Codex on 2026/4/27.
 //
 
+import CoreText
 import UIKit
 
 /// 帖子列表行的标题与元信息富文本，首页、搜索列表共用。
 enum PostSummaryText {
     static func metadataAttributedText(
         for post: PostSummary,
-        specialFollowRules: [SpecialFollowKeywordRule] = []
+        specialFollowRules: [SpecialFollowKeywordRule] = [],
+        font: UIFont = PostListCellStyle.Typography.metadataFont,
+        availableWidth: CGFloat = .infinity
     ) -> NSAttributedString {
-        let font = PostListCellStyle.Typography.metadataFont
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: UIColor.secondaryLabel
         ]
         let metadata = NSMutableAttributedString()
 
-        func appendSeparatorIfNeeded() {
-            guard metadata.length > 0 else { return }
-            metadata.append(NSAttributedString(string: "  ", attributes: attributes))
-        }
-
-        if let authorName = AuthorDisplayPolicy.displayName(from: post.authorName) {
-            appendSeparatorIfNeeded()
-            metadata.append(SpecialFollowKeywordHighlighter.attributedText(
-                string: authorName,
-                baseAttributes: attributes,
-                rules: specialFollowRules
-            ))
-        }
-
-        appendSeparatorIfNeeded()
-        metadata.append(metricAttributedText(
-            systemName: "eye",
-            value: post.viewCount,
-            font: font,
-            attributes: attributes
-        ))
-
-        appendSeparatorIfNeeded()
+        let separator = NSAttributedString(string: "  ", attributes: attributes)
         metadata.append(metricAttributedText(
             systemName: "bubble.left",
             value: post.replyCount,
@@ -51,10 +31,45 @@ enum PostSummaryText {
         ))
 
         if let lastActivity = lastActivityText(for: post) {
-            appendSeparatorIfNeeded()
+            metadata.append(separator)
             metadata.append(NSAttributedString(string: lastActivity, attributes: attributes))
         }
 
+        let essential = NSAttributedString(attributedString: metadata)
+        let views = metricAttributedText(systemName: "eye", value: post.viewCount, font: font, attributes: attributes)
+        metadata.insert(separator, at: 0)
+        metadata.insert(views, at: 0)
+        if availableWidth.isFinite && ceil(metadata.size().width) > availableWidth {
+            metadata.setAttributedString(essential)
+        }
+
+        guard let name = AuthorDisplayPolicy.displayName(from: post.authorName) else { return metadata }
+        let author = SpecialFollowKeywordHighlighter.attributedText(
+            string: name, baseAttributes: attributes, rules: specialFollowRules
+        )
+        let metrics = NSAttributedString(attributedString: metadata)
+        metadata.insert(separator, at: 0)
+        metadata.insert(author, at: 0)
+        guard availableWidth.isFinite, ceil(metadata.size().width) > availableWidth else { return metadata }
+
+        // 组合后的字距与各片段单独测量略有差异，只采用整行确实放得下的结果。
+        let ellipsis = NSAttributedString(string: "…", attributes: attributes)
+        let budget = availableWidth - ceil(metrics.size().width + separator.size().width + ellipsis.size().width)
+        if budget > 0 {
+            let count = CTTypesetterSuggestClusterBreak(CTTypesetterCreateWithAttributedString(author), 0, budget)
+            if count > 0, count < author.length {
+                let prefix = author.attributedSubstring(from: NSRange(location: 0, length: count))
+                if prefix.string.count >= 2 {
+                    metadata.replaceCharacters(in: NSRange(location: count, length: author.length - count), with: ellipsis)
+                    if ceil(metadata.size().width) <= availableWidth { return metadata }
+                }
+            }
+        }
+        // 短名字省略到只剩一个字时，优先让出浏览数的位置。
+        metadata.setAttributedString(essential)
+        metadata.insert(separator, at: 0)
+        metadata.insert(author, at: 0)
+        if ceil(metadata.size().width) > availableWidth { return metrics }
         return metadata
     }
 
@@ -62,9 +77,9 @@ enum PostSummaryText {
         for post: PostSummary,
         isVisited: Bool = false,
         specialFollowRules: [SpecialFollowKeywordRule] = [],
-        searchHighlightTerms: [String] = []
+        searchHighlightTerms: [String] = [],
+        font: UIFont = PostListCellStyle.Typography.titleFont
     ) -> NSAttributedString {
-        let font = PostListCellStyle.Typography.titleFont
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: isVisited ? UIColor.secondaryLabel : ReadingColors.unreadTitle

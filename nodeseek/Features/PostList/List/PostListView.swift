@@ -38,6 +38,8 @@ final class PostListView: UIView {
         }
     }
 
+    let showsCategory: Bool
+
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let refreshControl = UIRefreshControl()
     private var displayMode: DisplayMode = .content
@@ -122,7 +124,8 @@ final class PostListView: UIView {
         return container
     }()
 
-    override init(frame: CGRect) {
+    init(frame: CGRect = .zero, showsCategory: Bool = false) {
+        self.showsCategory = showsCategory
         super.init(frame: frame)
         setupUI()
     }
@@ -182,7 +185,7 @@ final class PostListView: UIView {
         items[index] = PostListItem(post: existing.post, isVisited: isVisited)
         let indexPath = IndexPath(row: index, section: 0)
         if let cell = tableView.cellForRow(at: indexPath) as? PostSummaryCell {
-            cell.configure(with: items[index], layout: layout(for: items[index]), searchHighlightTerms: searchHighlightTerms)
+            cell.configure(with: items[index], layout: layout(for: items[index]), searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory)
         }
     }
 
@@ -298,6 +301,10 @@ final class PostListView: UIView {
     }
 
     private func setupUI() {
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appTextSizeDidChange(_:)),
+            name: UIContentSizeCategory.didChangeNotification, object: nil
+        )
         PostSummaryText.prewarmSymbolImages()
         tableView.dataSource = self
         tableView.delegate = self
@@ -423,7 +430,7 @@ final class PostListView: UIView {
         return .current(
             width: width,
             traitCollection: tableView.traitCollection,
-            searchHighlightTerms: searchHighlightTerms
+            searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory
         )
     }
 
@@ -497,7 +504,7 @@ extension PostListView: UITableViewDataSource {
             let item = items[indexPath.row]
             if let cell = cell as? PostSummaryCell {
                 cell.onOpenAuthorPreview = onOpenAuthorPreview
-                cell.configure(with: item, layout: layout(for: item), searchHighlightTerms: searchHighlightTerms)
+                cell.configure(with: item, layout: layout(for: item), searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory)
             }
             return cell
         case .skeleton, .firstPageError:

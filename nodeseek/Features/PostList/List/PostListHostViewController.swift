@@ -9,7 +9,7 @@ final class PostListHostViewController: UIViewController {
     let category: PostListCategoryItem
 
     private let presenter: PostListHostPresenterProtocol
-    private let listView = PostListView()
+    private let listView: PostListView
     /// 再次点按 Tab 刷新时弹出的加载提示，刷新结束时收起。
     private weak var tabRefreshToast: UIView?
 
@@ -23,6 +23,7 @@ final class PostListHostViewController: UIViewController {
         presenter: PostListHostPresenterProtocol
     ) {
         self.category = category
+        self.listView = PostListView(showsCategory: category.isAll)
         self.presenter = presenter
         super.init(nibName: nil, bundle: nil)
     }

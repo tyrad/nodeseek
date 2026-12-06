@@ -35,6 +35,7 @@ final class PostSummaryCell: UITableViewCell {
         return label
     }()
 
+    private var showsCategory = false
     var onOpenAuthorPreview: ((UIViewController) -> Void)?
     private lazy var authorPreviewInteraction = UIContextMenuInteraction(delegate: self)
 
@@ -71,10 +72,11 @@ final class PostSummaryCell: UITableViewCell {
     }
 
     /// `layout` 由列表提供；为空时按当前宽度同步补算。
-    func configure(with item: PostListItem, layout: PostSummaryLayout? = nil, searchHighlightTerms: [String] = []) {
+    func configure(with item: PostListItem, layout: PostSummaryLayout? = nil, searchHighlightTerms: [String] = [], showsCategory: Bool = false) {
         let previousPostID = self.item?.post.id
         self.item = item
         self.searchHighlightTerms = searchHighlightTerms
+        self.showsCategory = showsCategory
         apply(layout ?? makeLayout(for: item, width: contentView.bounds.width))
 
         let hasDisplayableAuthor = AuthorDisplayPolicy.isDisplayable(item.post.authorName)
@@ -118,13 +120,14 @@ final class PostSummaryCell: UITableViewCell {
     private func makeLayout(for item: PostListItem, width: CGFloat) -> PostSummaryLayout {
         PostSummaryLayout.make(
             item: item,
-            context: .current(width: width, traitCollection: traitCollection, searchHighlightTerms: searchHighlightTerms)
+            context: .current(width: width, traitCollection: traitCollection, searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory)
         )
     }
 
     private func apply(_ layout: PostSummaryLayout) {
         self.layout = layout
         titleLabel.attributedText = layout.title
+        metadataLabel.numberOfLines = layout.metadataAllowsWrapping ? 0 : 1
         metadataLabel.attributedText = layout.metadata
         applyFrames()
     }

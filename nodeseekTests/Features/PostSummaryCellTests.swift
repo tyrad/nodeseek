@@ -11,6 +11,43 @@ import UIKit
 
 @MainActor
 struct PostSummaryCellTests {
+    @Test(arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+    func categoryKeepsEssentialMetadataOnNarrowRows(size: UIContentSizeCategory) {
+        let post = PostSummary(id: "1", title: "帖子", url: URL(fileURLWithPath: "/1"),
+                               authorName: String(repeating: "长名字", count: 20), nodeName: " 新板块 ",
+                               replyCount: 123, viewCount: 5678, lastActivityText: "12min ago")
+        let item = PostListItem(post: post, isVisited: false)
+        var context = PostSummaryLayout.Context.current(
+            width: 320, traitCollection: UITraitCollection(preferredContentSizeCategory: size), showsCategory: true
+        )
+        let layout = PostSummaryLayout.make(item: item, context: context)
+        #expect(layout.metadata.string.hasSuffix("新板块"))
+        #expect(layout.metadata.string.contains("123"))
+        #expect(layout.metadata.string.contains("12min ago"))
+        #expect(!layout.metadata.string.contains(post.authorName))
+        #expect(layout.metadataFrame.maxY <= layout.height)
+        context.showsCategory = false
+        #expect(!PostSummaryLayout.make(item: item, context: context).metadata.string.contains("新板块"))
+    }
+
+    @Test func compactCategoryRowKeepsShortAuthorAndActivityInline() {
+        let post = PostSummary(id: "1", title: "长标题", url: URL(fileURLWithPath: "/1"),
+                               authorName: "酒神", nodeName: "Dev", replyCount: 817,
+                               viewCount: 497232, lastActivityText: "15h 15min ago")
+        for width in stride(from: 330, through: 434, by: 2) {
+            let context = PostSummaryLayout.Context.current(
+                width: CGFloat(width), traitCollection: UITraitCollection(preferredContentSizeCategory: .large),
+                showsCategory: true
+            )
+            let layout = PostSummaryLayout.make(item: PostListItem(post: post, isVisited: false), context: context)
+            #expect(layout.metadata.string.hasPrefix("酒神"))
+            #expect(layout.metadata.string.contains("817"))
+            #expect(layout.metadata.string.hasSuffix("15h 15min ago  Dev"))
+            #expect(layout.metadataFrame.minX == layout.titleFrame.minX)
+            #expect(ceil(layout.metadata.size().width) <= layout.metadataFrame.width)
+        }
+    }
+
     @Test func metadataTextOmitsNodeNameAndWideSeparators() {
         let post = PostSummary(
             id: "1",

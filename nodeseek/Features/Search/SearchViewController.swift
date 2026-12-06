@@ -303,7 +303,7 @@ final class SearchViewController: UIViewController {
     }()
 
     private let listView: PostListView = {
-        let view = PostListView()
+        let view = PostListView(showsCategory: true)
         view.isHidden = true
         view.translatesAutoresizingMaskIntoConstraints = false
         return view
@@ -494,8 +494,8 @@ final class SearchViewController: UIViewController {
             historySeparatorView.topAnchor.constraint(equalTo: recentSearchesContainerView.bottomAnchor, constant: 10),
             historySeparatorView.heightAnchor.constraint(equalToConstant: 0.5),
 
-            listView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            listView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            listView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            listView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             listView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             userResultsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
