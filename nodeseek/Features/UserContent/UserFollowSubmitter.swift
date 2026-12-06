@@ -36,7 +36,8 @@ struct WebViewUserFollowSubmitter: UserFollowSubmitting {
                 source: NotificationMarkViewedAutomationScript.source,
                 arguments: ["apiPath": apiPath, "bodyJSON": bodyJSON],
                 timeoutInterval: timeoutInterval,
-                actionName: actionName
+                actionName: actionName,
+                decodeResult: NotificationMarkViewedAutomationScript.decodeResult
             )
         }
         let ok = object["ok"] as? Bool ?? false
