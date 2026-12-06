@@ -470,9 +470,23 @@ class PostDetailViewController: UIViewController {
 
     let replyContextBarMaximumHeight: CGFloat = 86
 
+    var restoreReplyFocusAfterPreview = false
+    var replyMeasurementSize = CGSize.zero
+    lazy var replyTextHeight = replyTextView.heightAnchor.constraint(equalToConstant: 64)
+
+    let replyPreviewButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "eye"), for: .normal)
+        button.tintColor = .label
+        button.accessibilityIdentifier = "post-detail-reply-preview-button"
+        button.accessibilityLabel = DetailListStrings.text("reply-preview")
+        return button
+    }()
+
     let replyTextView: UITextView = {
         let textView = UITextView()
         textView.font = .preferredFont(forTextStyle: .body)
+        textView.adjustsFontForContentSizeCategory = true
         textView.backgroundColor = .secondarySystemBackground
         textView.layer.cornerRadius = 12
         textView.textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 10, right: 8)
@@ -671,6 +685,14 @@ class PostDetailViewController: UIViewController {
         presenter.viewDidLoad()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if restoreReplyFocusAfterPreview {
+            restoreReplyFocusAfterPreview = false
+            if !replyEditorContainer.isHidden { replyTextView.becomeFirstResponder() }
+        }
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         cancelPendingReplyStickers()
@@ -685,6 +707,11 @@ class PostDetailViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        let measurement = CGSize(width: replyTextView.bounds.width, height: replyTextView.font?.lineHeight ?? 0)
+        if !replyEditorContainer.isHidden, measurement != replyMeasurementSize {
+            replyMeasurementSize = measurement
+            updateReplyEditorSize()
+        }
         collectionList.updateAppearance()
         updateTableContentInsets()
     }
@@ -807,6 +834,10 @@ class PostDetailViewController: UIViewController {
         replyContextScrollTopConstraint.priority = UILayoutPriority(999)
         replyContextScrollBottomConstraint.priority = UILayoutPriority(999)
         self.replyContextBarHeightConstraint = replyContextBarHeightConstraint
+        // 空间不足时先压缩正文，极矮布局再压缩表情面板和引用栏。
+        replyTextHeight.priority = .defaultHigh
+        replyStickerPickerHeightConstraint.priority = UILayoutPriority(990)
+        replyContextBarHeightConstraint.priority = UILayoutPriority(991)
         self.replyStickerPickerHeightConstraint = replyStickerPickerHeightConstraint
         NSLayoutConstraint.activate([
             // 左右贴安全区：iPhone Duo 外屏导航栏竖排在侧边，横屏刘海同理，正文不能钻到下面。
@@ -853,7 +884,7 @@ class PostDetailViewController: UIViewController {
             replyEditorContainer.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12),
             replyEditorContainer.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
             replyEditorBottomConstraint,
-            replyEditorContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 96),
+            replyEditorContainer.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor),
 
             replyContextBar.leadingAnchor.constraint(equalTo: replyEditorContainer.leadingAnchor, constant: 12),
             replyContextBar.trailingAnchor.constraint(equalTo: replyEditorContainer.trailingAnchor, constant: -12),
@@ -874,7 +905,10 @@ class PostDetailViewController: UIViewController {
             replyTextView.leadingAnchor.constraint(equalTo: replyEditorContainer.leadingAnchor, constant: 12),
             replyTextView.topAnchor.constraint(equalTo: replyToolbarView.bottomAnchor, constant: 8),
             replyTextView.trailingAnchor.constraint(equalTo: replyEditorContainer.trailingAnchor, constant: -12),
-            replyTextView.heightAnchor.constraint(greaterThanOrEqualToConstant: 88),
+            replyTextHeight,
+            replyTextView.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
+            replyPreviewButton.widthAnchor.constraint(equalToConstant: 44),
+            replyPreviewButton.heightAnchor.constraint(equalTo: replyToolbarView.heightAnchor),
 
             replyToolbarView.leadingAnchor.constraint(equalTo: replyEditorContainer.leadingAnchor, constant: 12),
             replyToolbarView.trailingAnchor.constraint(equalTo: replyEditorContainer.trailingAnchor, constant: -12),
@@ -974,6 +1008,8 @@ class PostDetailViewController: UIViewController {
         replyToolbarView.addArrangedSubview(replyImageUploadButton)
         replyToolbarView.addArrangedSubview(replyStickerButton)
         replyToolbarView.addArrangedSubview(replyToolbarSpacer)
+        replyPreviewButton.addTarget(self, action: #selector(previewReply), for: .touchUpInside)
+        replyToolbarView.addArrangedSubview(replyPreviewButton)
         replyToolbarView.addArrangedSubview(inlineReplySendButton)
         replyEditorContainer.addSubview(replyContextBar)
         replyEditorContainer.addSubview(replyToolbarView)

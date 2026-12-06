@@ -150,6 +150,7 @@ extension PostDetailViewController {
     }
 
     func insertReplyText(_ insertedText: String) {
+        defer { updateReplyEditorSize() }
         let currentText = replyTextView.text ?? ""
         let range = replyTextView.selectedRange
         guard let textRange = Range(range, in: currentText) else {

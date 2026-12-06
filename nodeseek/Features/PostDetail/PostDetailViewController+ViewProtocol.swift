@@ -289,6 +289,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
         inlineReplySendButton.configuration = configuration
         inlineReplySendButton.accessibilityLabel = isSubmitting ? "正在发送评论" : "发送"
         replyTextView.isEditable = !isSubmitting
+        updateReplyEditorSize()
         inlineReplySendButton.isEnabled = true
         inlineReplySendButton.isUserInteractionEnabled = !isSubmitting
         setReplyContextControlsEnabled(!isSubmitting)

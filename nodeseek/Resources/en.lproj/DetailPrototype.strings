@@ -95,3 +95,4 @@
 "unpin-progress" = "Unpinning reply…";
 "pin-success" = "Reply pinned";
 "unpin-success" = "Reply unpinned";
+"reply-preview" = "Preview reply";

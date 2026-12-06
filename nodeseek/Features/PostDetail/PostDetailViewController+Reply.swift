@@ -125,6 +125,7 @@ extension PostDetailViewController {
         updateReplyContext(for: mode)
         replyEditorBackdrop.isHidden = false
         replyEditorContainer.isHidden = false
+        updateReplyEditorSize()
         view.bringSubviewToFront(replyEditorBackdrop)
         view.bringSubviewToFront(replyEditorContainer)
         replyEditorContainer.setNeedsLayout()
@@ -136,6 +137,28 @@ extension PostDetailViewController {
         } else {
             AppLog.warning(.postDetail, "回复编辑器已展示但 view.window 为空，未请求键盘")
         }
+    }
+
+    func updateReplyEditorSize() {
+        guard !replyEditorContainer.isHidden else { return }
+        replyPreviewButton.isEnabled = replyTextView.isEditable && Self.trimmedNonEmpty(replyTextView.text) != nil
+        let width = replyTextView.bounds.width
+        guard width > 0, let font = replyTextView.font else { return }
+        let inset = replyTextView.textContainerInset
+        let padding = inset.top + inset.bottom
+        let fitted = replyTextView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let height = ceil(min(max(fitted, 2 * font.lineHeight + padding), 8 * font.lineHeight + padding))
+        if replyTextHeight.constant != height { replyTextHeight.constant = height }
+    }
+
+    @objc func previewReply() {
+        guard let navigationController, let text = Self.trimmedNonEmpty(replyTextView.text),
+              replyTextView.isEditable else { return }
+        let preview = ReplyPreviewViewController(markdown: resolvedReplyContent(from: text),
+                                                 baseURL: resolvedDetailURL() ?? baseURL)
+        restoreReplyFocusAfterPreview = replyTextView.isFirstResponder
+        replyTextView.resignFirstResponder()
+        navigationController.pushViewController(preview, animated: true)
     }
 
     func presentReplyEditor(action: String, for comment: Comment) {
@@ -390,6 +413,7 @@ extension PostDetailViewController {
         )
         replyTextView.text = result.text
         replyTextView.selectedRange = result.selectedRange
+        updateReplyEditorSize()
     }
 
     private func setStickerPickerVisible(_ isVisible: Bool, animated: Bool) {
@@ -409,6 +433,10 @@ extension PostDetailViewController {
 }
 
 extension PostDetailViewController: UITextViewDelegate {
+    func textViewDidChange(_ textView: UITextView) {
+        updateReplyEditorSize()
+    }
+
     func textViewDidBeginEditing(_ textView: UITextView) {
         hideReplyStickers(animated: false)
     }

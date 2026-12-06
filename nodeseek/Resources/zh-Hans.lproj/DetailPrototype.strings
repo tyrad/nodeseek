@@ -94,3 +94,4 @@
 "unpin-progress" = "正在取消置顶…";
 "pin-success" = "已置顶回复";
 "unpin-success" = "已取消置顶";
+"reply-preview" = "预览评论";

@@ -2944,6 +2944,60 @@ struct PostDetailViewControllerTests {
 @MainActor
 @Suite(.serialized)
 struct ReplyStickerKeyboardTests {
+    @Test func growsToLimitAndRestoresFocusAndSelectionAfterPreview() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let detail = PostDetailViewController(presenter: SpyPostDetailPresenter(),
+                                              accountRefresher: StubPostDetailAccountRefresher(isLoggedIn: true))
+        let navigation = UINavigationController(rootViewController: detail)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try #require(await waitUntil { window.isKeyWindow && detail.view.window === window })
+
+        detail.render(detail: authorFilterDetail(comments: [], page: 1, nextPage: nil))
+        await waitForDetailContent(in: detail)
+        if detail.usesVerticalBar {
+            #expect(detail.navigationItem.rightBarButtonItems?.contains(detail.verticalReplyBarItem) == true)
+            detail.replyButtonTapped()
+        } else {
+            detail.replyButton.sendActions(for: .touchUpInside)
+        }
+        let text = detail.replyTextView
+        try #require(await waitUntil { text.isFirstResponder })
+        window.layoutIfNeeded()
+        let shortHeight = text.bounds.height
+        text.insertText(String(repeating: "换行并预览 **加粗** ", count: 200))
+        try #require(await waitUntil { text.bounds.height > shortHeight })
+        let cappedHeight = text.bounds.height
+        text.insertText("\n再写一行")
+        window.layoutIfNeeded()
+        #expect(text.bounds.height == cappedHeight)
+        #expect(text.contentSize.height > text.bounds.height)
+        let selection = NSRange(location: 2, length: 3)
+        text.selectedRange = selection
+        let draft = text.text
+        detail.replyPreviewButton.sendActions(for: .touchUpInside)
+        let preview = try #require(navigation.topViewController as? ReplyPreviewViewController)
+        try #require(await waitUntil(timeout: 5) {
+            preview.view.firstSubview(of: DetailRichTextView.self)?.attributedString?.string.contains("再写一行") == true
+        })
+        try #require(await waitUntil { navigation.transitionCoordinator == nil })
+        navigation.popViewController(animated: false)
+        try #require(await waitUntil { text.isFirstResponder })
+        #expect(text.selectedRange == selection)
+        #expect(text.text == draft)
+        text.selectAll(nil)
+        text.insertText("第二稿")
+        try #require(await waitUntil { text.bounds.height == shortHeight })
+        detail.replyPreviewButton.sendActions(for: .touchUpInside)
+        let updated = try #require(navigation.topViewController as? ReplyPreviewViewController)
+        #expect(await waitUntil(timeout: 5) {
+            updated.view.firstSubview(of: DetailRichTextView.self)?.attributedString?.string.contains("第二稿") == true
+        })
+    }
+
     @Test func editingAfterTwoStickersPreservesDraftAndSendTarget() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -2973,7 +3027,20 @@ struct ReplyStickerKeyboardTests {
             detail.replyStickerPickerView.onSelectSticker?(sticker)
             #expect(text.text.contains(sticker.token))
         }
+        let beforePreview = text.text
+        let navigation = try #require(detail.navigationController)
+        detail.replyPreviewButton.sendActions(for: .touchUpInside)
+        try #require(navigation.topViewController is ReplyPreviewViewController)
+        try #require(await waitUntil { navigation.transitionCoordinator == nil })
+        navigation.popViewController(animated: false)
+        try #require(await waitUntil { text.window === window && navigation.visibleViewController === detail })
+        try #require(!detail.replyStickerPickerView.isHidden)
+        #expect(!text.isFirstResponder)
+        #expect(text.text == beforePreview)
+        let nextSticker = NodeSeekStickerLibrary.defaultPacks[1].items[0]
+        detail.replyStickerPickerView.onSelectSticker?(nextSticker)
         let draft = try #require(text.text)
+        #expect(draft.contains(nextSticker.token))
         try #require(text.becomeFirstResponder())
         text.insertText("续写")
         #expect(text.text == draft + "续写")
@@ -3937,7 +4004,7 @@ struct PostDetailLoginViewControllerTests {
         #expect(abs(stickerButton.frame.midY - sendButton.frame.midY) < 1)
     }
 
-    @Test func inlineReplyEditorShowsOnlyTextSendButtonWithoutPreview() throws {
+    @Test func inlineReplyEditorShowsPreviewBesideTextSendButton() throws {
         let presenter = SpyPostDetailPresenter()
         let viewController = PostDetailViewController(presenter: presenter)
         viewController.loadViewIfNeeded()
@@ -3961,7 +4028,8 @@ struct PostDetailLoginViewControllerTests {
         #expect(sendButton.configuration?.image == nil)
         #expect(sendButton.titleLabel?.font.pointSize == 13)
         #expect(sendButton.configuration?.background.backgroundColor == .label)
-        #expect(viewController.view.firstButton(accessibilityIdentifier: "post-detail-reply-preview-button") == nil)
+        #expect(viewController.replyPreviewButton.frame.maxX <= sendButton.frame.minX)
+        #expect(!viewController.replyPreviewButton.isEnabled)
     }
 
     @Test func inlineReplySendButtonKeepsHighContrastLoadingAppearance() throws {
