@@ -5,6 +5,7 @@
 //  Created by mist on 2026/4/27.
 //
 
+import CloudKit
 import UIKit
 import UserNotifications
 
@@ -28,6 +29,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         UNUserNotificationCenter.current().delegate = self
         CrashReportService.configure()
         ProbeSharedStorage.prepareAtLaunch()
+        if NSClassFromString("XCTestCase") == nil {
+            CollectionFolderCloudSync.shared.start()
+        }
         ImageDiskCacheMaintenance.shared.start()
         return true
     }
@@ -38,6 +42,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         PushNotificationTokenStore.shared.updateRegistrationError(error)
+    }
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        if #available(iOS 17, *) { completionHandler(.noData); return }
+        if CKNotification(fromRemoteNotificationDictionary: userInfo)?.subscriptionID == LegacyCollectionFolderCloudDriver.subscriptionID {
+            CollectionFolderCloudSync.shared.processLegacyPush(completionHandler)
+        } else {
+            completionHandler(.noData)
+        }
     }
 
     // MARK: UISceneSession Lifecycle

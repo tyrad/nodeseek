@@ -199,13 +199,12 @@ nonisolated struct CollectionFolderLibrary: Equatable, Sendable {
     /// 用站点返回的帖子更新分类里的标题。
     /// 站点列表里没有的帖子不移出分类：翻页途中有帖子被取消时后面的帖子会前移，列表可能漏帖，
     /// 分类只在本机明确操作（取消收藏、移出分类）时删除。
-    mutating func updateTitles(from posts: [CollectionFolderPost], now: Date = Date()) {
+    mutating func updateTitles(from posts: [CollectionFolderPost]) {
         var titles: [Int: String] = [:]
         for post in posts where titles[post.postID] == nil { titles[post.postID] = post.title }
         for i in entries.indices where !entries[i].isDeleted {
             guard let title = titles[entries[i].postID], !title.isEmpty, title != entries[i].title else { continue }
             entries[i].title = title
-            entries[i].updatedAt = now
         }
     }
 
@@ -263,7 +262,7 @@ nonisolated struct CollectionFolderLibrary: Equatable, Sendable {
 }
 
 /// 一次原子写入同时保存共享分类和各账号私有的帖子归属。
-private nonisolated struct DeviceCollectionFolders: Codable {
+nonisolated struct DeviceCollectionFolders: Codable {
     struct Account: Codable {
         var cachedTotalCount: Int?
         var entries: [CollectionFolderEntry]
@@ -273,6 +272,8 @@ private nonisolated struct DeviceCollectionFolders: Codable {
     var version = currentVersion
     var folders: [CollectionFolder] = []
     var accounts: [Int: Account] = [:]
+
+    var cloud: FolderCloudState?
 
     func library(uid: Int) -> CollectionFolderLibrary {
         let account = accounts[uid]
@@ -303,7 +304,8 @@ private nonisolated struct DeviceCollectionFolders: Codable {
 }
 
 nonisolated final class CollectionFolderStore: @unchecked Sendable {
-    private let directory: URL
+    static let didEdit = Notification.Name("CollectionFolderStore.didEdit")
+    let directory: URL
     private let fileManager: FileManager
     private static let lock = NSLock()
 
@@ -325,16 +327,37 @@ nonisolated final class CollectionFolderStore: @unchecked Sendable {
     }
 
     func update(uid: Int, _ change: (inout CollectionFolderLibrary) throws -> Void) throws -> CollectionFolderLibrary {
-        try Self.lock.withLock {
+        var notify = false
+        let result = try Self.lock.withLock {
             var device = try read()
             let previous = device.library(uid: uid)
             var next = previous
             try change(&next)
             if next != previous {
+                let before = device.cloud == nil ? nil : device.syncRecords
                 device.apply(next)
+                if let before {
+                    let changed = device.syncRecords.filter { before[$0.key] != $0.value }.keys
+                    device.cloud?.pending.formUnion(changed)
+                    notify = !changed.isEmpty
+                }
                 try write(device)
             }
             return next
+        }
+        if notify { NotificationCenter.default.post(name: Self.didEdit, object: directory) }
+        return result
+    }
+
+    func snapshot() throws -> DeviceCollectionFolders {
+        try Self.lock.withLock { try read() }
+    }
+
+    func transaction(_ change: (inout DeviceCollectionFolders) throws -> Void) throws {
+        try Self.lock.withLock {
+            var device = try read()
+            try change(&device)
+            try write(device)
         }
     }
 
@@ -358,14 +381,22 @@ nonisolated final class CollectionFolderStore: @unchecked Sendable {
 
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .deferredToDate
         encoder.outputFormatting = [.sortedKeys]
         return encoder
     }()
 
     private static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer()
+            if let seconds = try? value.decode(Double.self) { return Date(timeIntervalSinceReferenceDate: seconds) }
+            let legacy = try value.decode(String.self)
+            guard let date = ISO8601DateFormatter().date(from: legacy) else {
+                throw DecodingError.dataCorruptedError(in: value, debugDescription: "Invalid collection date")
+            }
+            return date
+        }
         return decoder
     }()
 }

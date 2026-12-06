@@ -64,8 +64,11 @@ struct UserCollectionFoldersTests {
     @Test func othersCollectionsHaveNoFolderEntry() async throws {
         let harness = try await Harness(pages: [1: [1], 2: []], accountUID: 2)
         defer { harness.tearDown() }
-        // 等第二页请求发出后再收尾，避免会话失效后才发请求
-        try await until { harness.table.numberOfRows(inSection: 0) == 1 && FolderURLProtocol.requestedPages == [1, 2] }
+        try await until { harness.table.numberOfRows(inSection: 0) == 1 }
+        let row = IndexPath(row: 0, section: 0)
+        let cell = harness.controller.tableView(harness.table, cellForRowAt: row)
+        harness.controller.tableView(harness.table, willDisplay: cell, forRowAt: row)
+        try await until { FolderURLProtocol.requestedPages.contains(2) }
         #expect(harness.controller.navigationItem.rightBarButtonItem == nil)
         #expect(harness.view("collection-folder-intro") == nil)
         #expect(harness.control("collection-folder-tab-all") == nil)

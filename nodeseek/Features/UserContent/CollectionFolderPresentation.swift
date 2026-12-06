@@ -23,6 +23,10 @@ nonisolated enum CollectionFolderFilter: Hashable, Sendable {
 }
 
 nonisolated enum CollectionFolderPresentation {
+    static func displayTitle(_ entry: CollectionFolderEntry) -> String {
+        entry.title.isEmpty ? String(format: UserContentL10n.text("帖子 #%ld"), entry.postID) : entry.title
+    }
+
     /// 当前筛选下要显示的帖子。
     static func records(
         for filter: CollectionFolderFilter,
@@ -38,7 +42,7 @@ nonisolated enum CollectionFolderPresentation {
         case .folder(let id):
             guard library.folder(id: id) != nil else { return siteRecords }
             return library.entries(in: id).enumerated().map { rank, entry in
-                UserCollectionRecord(title: entry.title, postID: entry.postID, rank: rank)
+                UserCollectionRecord(title: displayTitle(entry), postID: entry.postID, rank: rank)
             }
         }
     }

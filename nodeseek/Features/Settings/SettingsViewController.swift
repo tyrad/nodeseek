@@ -128,6 +128,7 @@ class SettingsViewController: UITableViewController {
         case nodeImage
         case specialFollow
         case autoCheckIn
+        case collectionCloud
     }
 
     private enum NotificationRow: Int, CaseIterable {
@@ -233,6 +234,8 @@ class SettingsViewController: UITableViewController {
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 72
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "SettingsCell")
+        NotificationCenter.default.addObserver(self, selector: #selector(cloudStatusChanged),
+                                               name: CollectionFolderCloudSync.statusChanged, object: nil)
         refreshCacheSize()
         refreshAccountState()
         refreshPushAuthorizationStatus()
@@ -426,8 +429,37 @@ class SettingsViewController: UITableViewController {
             return specialFollowCell(for: indexPath)
         case .autoCheckIn:
             return autoCheckInCell(for: indexPath)
+        case .collectionCloud:
+            return collectionCloudCell()
         case .none:
             return UITableViewCell()
+        }
+    }
+
+    private func collectionCloudCell() -> UITableViewCell {
+        let sync = CollectionFolderCloudSync.shared
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        var content = cell.defaultContentConfiguration()
+        content.text = UserContentL10n.text("iCloud 同步收藏分类")
+        content.secondaryText = [UserContentL10n.text("更换 iCloud 账号后，本机分类会合入新账号。"), sync.status].compactMap { $0 }.joined(separator: "\n")
+        content.secondaryTextProperties.numberOfLines = 0
+        cell.contentConfiguration = content
+        cell.selectionStyle = .none
+        let toggle = UISwitch()
+        toggle.isOn = sync.enabled
+        toggle.accessibilityLabel = content.text
+        toggle.accessibilityIdentifier = "collection-cloud-switch"
+        toggle.addAction(UIAction { [weak toggle] _ in
+            if let toggle { sync.setEnabled(toggle.isOn) }
+        }, for: .valueChanged)
+        cell.accessoryView = toggle
+        return cell
+    }
+
+    @objc private func cloudStatusChanged() {
+        let index = IndexPath(row: FeatureRow.collectionCloud.rawValue, section: Section.features.rawValue)
+        if tableView.indexPathsForVisibleRows?.contains(index) == true {
+            tableView.reloadRows(at: [index], with: .none)
         }
     }
 
@@ -767,7 +799,7 @@ class SettingsViewController: UITableViewController {
             showSpecialFollowKeywords()
         case .autoCheckIn:
             showAutoCheckInSettings()
-        case .none:
+        case .collectionCloud, .none:
             break
         }
     }

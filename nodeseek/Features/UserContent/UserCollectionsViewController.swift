@@ -115,6 +115,8 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
         super.viewDidLoad()
         setupUI()
         observeTextSizeChanges()
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshCloudLibrary),
+                                               name: CollectionFolderCloudSync.recordsChanged, object: nil)
         loadFirstPage()
     }
 
@@ -141,9 +143,17 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        guard let uid, canRemove, displayMode == .content else { return }
+        refreshCloudLibrary()
+    }
+
+    @objc private func refreshCloudLibrary() {
+        guard let uid, canRemove, displayMode == .content, !tableView.isEditing,
+              navigationController?.topViewController == self || navigationController == nil else { return }
         let latest = folderStore.load(uid: uid)
-        if latest != library { libraryDidChange(latest) }
+        guard latest != library else { return }
+        library = latest
+        cacheTitles(records)
+        if let library { libraryDidChange(library) }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -371,6 +381,7 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
     private func finishFirstPage(records loaded: [UserCollectionRecord]) {
         var knownIDs = removedSinceRefresh
         records = loaded.filter { knownIDs.insert($0.postID).inserted }
+        cacheTitles(loaded)
         displayMode = .content
         isLoadingFirstPage = false
         isLoadingMore = false
@@ -404,6 +415,7 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
             reconcileIfComplete()
             return
         }
+        cacheTitles(loaded)
         nextPage = page + 1
         let oldCount = records.count
         var knownIDs = removedSinceRefresh.union(records.map(\.postID))
@@ -741,6 +753,12 @@ extension UserCollectionsViewController: UIPageViewControllerDataSource, UIPageV
 // MARK: - 本地分类
 
 extension UserCollectionsViewController {
+    private func cacheTitles(_ page: [UserCollectionRecord]) {
+        guard let library, !library.entries.isEmpty, !page.isEmpty else { return }
+        let posts = page.map { CollectionFolderPost(postID: $0.postID, title: $0.title) }
+        _ = updateLibrary { $0.updateTitles(from: posts) }
+    }
+
     private func loadLibrary(uid: Int) {
         guard canRemove else {
             library = nil
@@ -998,10 +1016,8 @@ extension UserCollectionsViewController {
             updateEmptyState()
             return
         }
-        let posts = records.map { CollectionFolderPost(postID: $0.postID, title: $0.title) }
         if let updated = updateLibrary({ latest in
-            latest.updateTitles(from: posts)
-            latest.cachedTotalCount = posts.count
+            latest.cachedTotalCount = records.count
         }), updated.folders != library.folders || updated.entries != library.entries {
             reloadDisplayedRecords()
         } else {
@@ -1269,6 +1285,7 @@ extension UserCollectionsViewController {
             BottomToast.show(UserContentL10n.text("拖动右侧手柄可调整顺序"), style: .info, in: view, duration: 3)
         } else {
             navigationItem.title = title
+            refreshCloudLibrary()
             updateNavigationItems()
         }
     }

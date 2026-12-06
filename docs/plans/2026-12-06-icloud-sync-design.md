@@ -5,6 +5,7 @@
 - 同一 Apple ID 的多台设备之间同步收藏分类：分类的名称、顺序和删除，以及各 NodeSeek 账号的帖子归属和分类内顺序。
 - 本机文件 `Application Support/CollectionFolders/device.json` 仍是界面的唯一数据源。iCloud 只负责在设备之间搬运改动，没网或没登录 iCloud 时功能和现在完全一样。
 - 不同步的内容：
+  - 帖子标题 `title` 只缓存在本机 JSON。新设备先显示「帖子 #ID」，从该 NodeSeek 账号的收藏列表读到标题后原地补上。站点已取消收藏的帖子可能一直显示 ID，仍可按 ID 打开。
   - `cachedTotalCount`：可以从站点重新取得，各设备自己维护。
   - 登录 Cookie、NodeImage Key 等凭证：仍只存本机 Keychain，与多账号方案的约定一致。
   - 浏览记录、签到统计、草稿等其他本地数据：本期不做，见第 10 节。
@@ -14,7 +15,7 @@
 | 方案 | 做法 | 优点 | 问题 | 结论 |
 | --- | --- | --- | --- | --- |
 | A. `NSUbiquitousKeyValueStore` | 把整个 JSON 存成一个键值 | 接入最简单，不需要建表 | 总容量 1 MB、写入有频率限制；只能整块覆盖，冲突要自己读回再合并；收藏多了会超限 | 不选 |
-| B. CloudKit 私有库 + `CKSyncEngine` | 每个分类、每条归属各存一条记录 | 按条合并，和现有的 `updatedAt`、`isDeleted` 设计对得上；系统负责调度、重试、推送和离线排队；部署目标 iOS 17 正好能用 | 要配 iCloud 容器，上线前要把表结构部署到生产环境 | **推荐** |
+| B. CloudKit 私有库 + `CKSyncEngine` | 每个分类、每条归属各存一条记录 | 按条合并，和现有的 `updatedAt`、`isDeleted` 设计对得上；iOS 17 起由 CKSyncEngine 调度，iOS 15、16 使用 CloudKit 增量接口，所有系统共用待上传队列和合并规则 | 要配 iCloud 容器，上线前要把表结构部署到生产环境 | **推荐** |
 | C. iCloud Drive 文档 | 把 `device.json` 放进 ubiquity 容器 | 改动小 | 冲突时整份文件出多个版本，仍要整份合并；文件协调和下载状态处理麻烦 | 不选 |
 | D. SwiftData / Core Data + CloudKit | 改用 Core Data 存储并打开 CloudKit 镜像 | 同步全自动 | 要重写存储层和迁移；合并规则不可控（比如删除分类时归属的级联） | 不选 |
 
@@ -27,42 +28,32 @@
 | 记录类型 | recordName | 字段 |
 | --- | --- | --- |
 | `CollectionFolder` | `folder-<UUID>`（沿用本地 `id`） | `name`、`sortIndex`、`updatedAt`、`isDeleted` |
-| `CollectionFolderEntry` | `entry-<uid>-<postID>` | `uid`、`postID`、`title`、`folderID`、`sortIndex`、`updatedAt`、`isDeleted` |
+| `CollectionFolderEntry` | `entry-<uid>-<postID>` | `uid`、`postID`、`folderID`、`sortIndex`、`updatedAt`、`isDeleted` |
 
 - 每篇帖子固定一个 recordName，「一篇帖子只属于一个分类」由记录本身保证，不会出现重复归属。
 - 颜色按名称哈希算出（`CollectionFolderPalette`），不用同步，各设备显示一致。
 
 ## 4. 合并规则
 
+- 归属记录的 `updatedAt` 只随归属、顺序或删除状态变化。本机补标题仅更新缓存，保留归属版本。合入云端记录时保留已有本机标题。
 - **按条以新覆盖旧**：比较 `updatedAt`，新的赢；相同时按设备无关的固定规则比较（比如字段内容的字典序），保证各设备得出相同结果。
 - **删除用墓碑**：分类和归属都只打 `isDeleted`，墓碑记录照样同步，防止离线设备把已删除的数据传回来。
 - **删除分类**：本地已有的 `apply()` 会把本机其他账号在该分类下的归属标为删除。收到远端的分类墓碑时走同一段逻辑。即使某条归属的墓碑还没到，`folderID(for:)` 发现分类不存在也会当成未分类，界面不会出错。
-- **排序**：沿用 `Double` 排序值。两台设备同时把帖子插到最前，排序值可能相同，现有规则会按 `postID` 再排，顺序是确定的。重新编号会改动整组的 `updatedAt`，会整体胜出，可以接受。
-- **同名分类**：两台设备离线各建了一个「工作」，同步后会出现两个同名分类。只在**首次开启同步**时按名称合并（帖子并到较早创建的那个，另一个打墓碑）；之后再出现同名就保留两个，由用户自己删。
+- **排序**：沿用 `Double` 排序值。两台设备同时把帖子插到最前，排序值可能相同，现有规则会按 `postID` 再排，顺序是确定的。重新编号产生的各条修改分别参与合并。
+- **同名分类**：两台设备离线各建了一个「工作」，同步后会出现两个同名分类。只在**首次开启同步**时按名称合并（一对一匹配时保留云端 UUID，另一个打墓碑；同侧已有重名时保留各自分类）；之后再出现同名就保留两个，由用户自己删。
 - **时钟偏差**：`updatedAt` 用的是设备时钟。偏差通常在秒级，而同一篇帖子在两台设备上几秒内被改成不同结果的情况很少，不另做处理。
 - **墓碑清理**：墓碑保留 90 天后本地清除，同时删掉 CloudKit 记录。超过 90 天没联网的设备可能把旧数据传回来，影响很小，不另做处理。
 
 ## 5. 代码结构
 
-```
-CollectionFolderStore（已有，本地 JSON，界面读写都走这里）
-   │ update() 写入后算出变化的记录
-   ▼
-CollectionFolderSync（新增，持有 CKSyncEngine）
-   ├─ 本地改动 → 写入 engine 的待上传队列
-   ├─ 收到远端改动 → CollectionFolderStore.applyRemote(...) 按第 4 节合并
-   └─ 保存 engine 状态 → CollectionFolders/sync-state.data
-```
+| 职责 | 输入与输出 | 边界 |
+| --- | --- | --- |
+| 本地存储 `CollectionFolderStore` | 界面读写 `device.json`，保存分类、归属、标题缓存和本地计数 | 同一笔原子写入同时保存业务变更和待上传的记录 ID、版本。收到远端变更时在同一把锁里合并，再通知界面。 |
+| 同步映射与合并（纯 Swift） | 按第 3 节的字段把本地模型投影为同步记录，按第 4 节合并 | 仅对同步字段比较差异。仅刷新标题或篇数时不生成上传任务。该层可直接用内存数据测试。 |
+| iCloud 适配层 `CollectionFolderCloudSync` | 在同步记录与 CloudKit 记录间转换，根据系统版本选择通信实现 | 独立放在 `App/CollectionSync/`，纯 Swift 模型放在 `SharedCore/Sync/`。仅该层引用 CloudKit，负责账号状态、引擎进度、change tag、重试与冲突回调。界面只观察本地存储和同步状态。 |
 
-- `CollectionFolderStore`：
-  - `update()` 写入成功后，对比新旧 `DeviceCollectionFolders`，把变化的分类和归属的 recordName 交给同步层。只传 ID，上传时再从本地读最新内容，避免排队期间数据过期。
-  - 新增 `applyRemote(folders:entries:)`，在同一把锁里按 `updatedAt` 合并后原子写入。
-  - 合并逻辑写成纯函数（`DeviceCollectionFolders.merge`），可以脱离 CloudKit 单测。
-- `CollectionFolderSync`（新文件，`SharedCore/Sync/`）：
-  - 实现 `CKSyncEngineDelegate`，处理 `stateUpdate`、`fetchedRecordZoneChanges`、`sentRecordZoneChanges`、`accountChange`。
-  - 上传冲突（`serverRecordChanged`）时，取服务器版本按第 4 节合并后重新排队。
-  - 每条记录的 CloudKit 系统字段（change tag）存在 `CollectionFolders/sync-records.json`，用来避免无谓的冲突。
-  - 用协议隔离 `CKSyncEngine`，单测里换成内存假实现。
+- 进程重启后，适配层从本地待传记录恢复队列。收到上传回执时，只清除与本次上传版本一致的待传项。下载时先持久化业务数据，再保存对应的引擎进度，重复投递可安全重放。
+- 遇到 `serverRecordChanged` 时，适配层将服务器记录交给纯 Swift 合并逻辑。需要回传时，使用服务器返回的系统字段重新排队。
 - 界面刷新：远端改动写入后，进程内通知收藏页重新读 library（只在 App 内部使用，与之前「网页端取消收藏无法通知」的问题无关）。正在拖动排序或批量编辑时先缓存，结束后再刷新，避免打断用户操作。
 
 ## 6. 工程配置
@@ -70,7 +61,7 @@ CollectionFolderSync（新增，持有 CKSyncEngine）
 - Capabilities：iCloud → CloudKit，容器 `iCloud.com.mistj.nodeseek`；Debug 和 Release 两份 entitlements 都要加。
 - Background Modes：勾选 Remote notifications。`CKSyncEngine` 靠静默推送得知别的设备有改动。
 - 静默推送不需要通知权限，但要调用 `registerForRemoteNotifications()`。现在只在用户打开推送设置时才注册，开启同步时也要注册一次。没有推送时，engine 在启动和回到前台时也会拉取，推送只影响实时性。
-- 开发者后台：需要在 Apple Developer 账号下创建容器，并给 App ID 打开 iCloud。由 Xcode 自动签名创建即可，需要你本人登录开发者账号操作或确认。
+- 开发者后台已创建容器，并已关联主 App ID `com.mistj.nodeseek`。开发描述文件已包含该容器。
 - **上线前必须在 CloudKit Console 把表结构部署到生产环境**。TestFlight 和 App Store 都用生产环境，开发环境建好的表结构不会自动同步过去。
 - 本地 `make` 构建带 `CODE_SIGNING_ALLOWED=NO`，没有 iCloud 权限。验证同步要用签名构建（AGENTS.md 里 Keychain 验证的做法），或者直接真机安装。
 
@@ -78,8 +69,10 @@ CollectionFolderSync（新增，持有 CKSyncEngine）
 
 - 设置页新增「iCloud 同步收藏分类」开关，默认开启（第 11 节）。
 - 未登录 iCloud 或 iCloud 不可用时，开关下方显示原因，本地功能照常使用。
+- iOS 15、16 在启动、回前台、本机编辑和收到记录区静默推送时同步。每页下载结果与 CloudKit 游标一起写入本机文件。暂时断网会保留待上传记录并退避重试，重启后继续。升级到 iOS 17 时 CKSyncEngine 从自己的进度开始拉取，沿用已有归属及待上传修改。
 - 关闭开关：停止同步并删除本地的 engine 状态，本机数据和云端数据都保留。再次打开时重新做一次完整合并。
-- iCloud 账号切换（`accountChange`）：清空 engine 状态，本机数据保留，按新账号重新做首次合并。
+- 一台设备保留一套本地分类。退出 iCloud 时停同步，继续本机使用。改登录另一个 iCloud 且同步开关开启时，本机保留的分类及各 NodeSeek UID 的归属会合入新账号的私有库。设置开关说明中写清这个行为。
+- 账号变化时停用旧会话，作废其队列、回执、change tag、同步进度和首次合并标记。待新账号确认后，重新读取新私有库，与当前本机数据对账并生成待传项。暂时离线或无法取得账号状态时等待恢复。
 - 「管理分类」底部显示上次同步时间，同步出错时显示一行简短说明，不弹窗打扰。
 
 ## 8. 首次开启的合并流程
@@ -94,8 +87,10 @@ CollectionFolderSync（新增，持有 CKSyncEngine）
 - 单测（不依赖 CloudKit）：
   - 合并：新覆盖旧、时间相同的确定性、墓碑压过旧数据、旧墓碑不压新数据。
   - 删除分类时级联其他账号的归属；远端分类墓碑先到、归属后到时显示为未分类。
-  - 首次合并时同名分类合并，帖子归属和顺序保留。
-  - `update()` 只把真正变化的 recordName 交给同步层。
+  - 首次合并时同名分类一对一匹配，重定向帖子归属时保留排序值。
+  - 刷新本机标题不会更新归属版本或触发上传。另一台设备移动了帖子后，两项改动可以同时保留。新设备无标题时按 ID 展示，补到标题后原地更新。
+  - 本地保存后、引擎入队前终止进程，重启可续传。旧版本的回执不会清除较新的待传项。
+  - iCloud 从 A 切到 B，本机分类保留并与 B 合并。A 的迟到回执不会写入 B 的状态。
   - 上传冲突时合并服务器版本后重新排队。
 - 双设备实测：iPhone Air 加一台登录同一 Apple ID 的设备或模拟器，签名构建。逐项检查：
   - 新建、改名、拖动排序、删除分类；
@@ -117,7 +112,7 @@ CollectionFolderSync（新增，持有 CKSyncEngine）
 
 1. 同步开关**默认开启**：数据只在用户自己的私有 iCloud 里，不登录 iCloud 时自动不同步。
 2. 本期**只做收藏分类**，跑稳后再考虑 App 设置等其他数据。
-3. **同步帖子标题**：否则另一台设备的自建分类要等站点列表补标题，离线时显示不出来。
+3. **帖子只同步 ID 和整理信息。** 分类名、顺序、每个 NodeSeek UID 下的帖子归属和删除状态跨设备同步。标题只缓存在本机。
 
 ## 12. 分阶段计划
 

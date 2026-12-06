@@ -195,7 +195,7 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
             text.append(NSAttributedString(attachment: NSTextAttachment(image: cloud)))
             text.append(NSAttributedString(string: " "))
         }
-        text.append(NSAttributedString(string: UserContentL10n.text("分类保存在本机和你的 iCloud，不会上传到 NodeSeek。")))
+        text.append(NSAttributedString(string: CollectionFolderCloudCopy.storageNote))
         text.addAttributes([.font: font, .foregroundColor: UIColor.secondaryLabel], range: NSRange(location: 0, length: text.length))
         return text
     }

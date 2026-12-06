@@ -83,7 +83,7 @@ final class CollectionFolderManagerViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .folders:
-            return UserContentL10n.text("本机各账号共用分类，各自整理自己的收藏。分类保存在本机和你的 iCloud，不会上传到 NodeSeek。")
+            return CollectionFolderCloudCopy.managerFooter
         case .cleanup where showsCleanup:
             return UserContentL10n.text("在网页端或其他设备取消收藏的帖子不会自动移出分类。清理时会重新读取全部收藏，确认后再移出。")
         default:
@@ -280,7 +280,7 @@ final class CollectionFolderManagerViewController: UITableViewController {
     /// 列出要移出的帖子，确认后才改动本地分类，不影响站点收藏。
     private func confirmCleanup(_ result: CollectionFolderCleanup.Result) {
         let shown = 8
-        var lines = result.stale.prefix(shown).map { "· " + $0.title }
+        var lines = result.stale.prefix(shown).map { "· " + CollectionFolderPresentation.displayTitle($0) }
         if result.stale.count > shown {
             lines.append(String(format: UserContentL10n.text("等 %ld 篇"), result.stale.count))
         }

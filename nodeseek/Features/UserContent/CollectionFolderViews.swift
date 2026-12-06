@@ -562,7 +562,7 @@ final class CollectionFolderIntroBanner: UIView {
         titleLabel.numberOfLines = 0
 
         let noteLabel = UILabel()
-        noteLabel.text = UserContentL10n.text("保存在本机与 iCloud，不上传 NodeSeek")
+        noteLabel.text = CollectionFolderCloudCopy.storageNote
         noteLabel.font = CollectionFolderStyle.scaledFont(11.5, weight: .regular, style: .caption1, traits: traits)
         noteLabel.textColor = .secondaryLabel
         noteLabel.numberOfLines = 0

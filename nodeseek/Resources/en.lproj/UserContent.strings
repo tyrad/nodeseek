@@ -30,12 +30,9 @@
 "调整顺序" = "Reorder";
 "删除分类" = "Delete Folder";
 "用分类整理收藏" = "Organize Favorites";
-"保存在本机与 iCloud，不上传 NodeSeek" = "Saved on device & iCloud, never uploaded";
 "新建" = "New";
 "标识色随名称自动生成" = "Color is generated from name";
-"分类保存在本机和你的 iCloud，不会上传到 NodeSeek。" = "Folders are saved on this device and in your iCloud, never uploaded to NodeSeek.";
 "关闭" = "Close";
-"本机各账号共用分类，各自整理自己的收藏。分类保存在本机和你的 iCloud，不会上传到 NodeSeek。" = "Accounts on this device share folders. Each account organizes its own favorites. Folders are stored on this device and in your iCloud and are never uploaded to NodeSeek.";
 "%ld 篇帖子" = "Posts: %ld";
 "「%@」还没有帖子" = "No Posts in “%@”";
 "全选" = "Select All";
@@ -137,3 +134,13 @@
 "移出" = "Remove";
 "已移出 %ld 篇" = "Posts removed: %ld";
 "好" = "OK";
+"帖子 #%ld" = "Post #%ld";
+"未登录 iCloud" = "Not signed in to iCloud";
+"iCloud 暂不可用" = "iCloud is unavailable";
+"上次同步：%@" = "Last synced: %@";
+"iCloud 同步收藏分类" = "Sync favorite folders with iCloud";
+"更换 iCloud 账号后，本机分类会合入新账号。" = "Switching iCloud accounts merges the folders on this device into the new account.";
+"分类保存在本机" = "Folders are saved on this device";
+"分类保存在本机，支持 iCloud 同步" = "Saved on this device, with optional iCloud sync. Never uploaded to NodeSeek.";
+"本机各账号共用分类，各自整理自己的收藏。" = "Accounts on this device share folders and organize their own favorites.";
+"此构建未启用 iCloud" = "iCloud is unavailable in this build";
