@@ -2942,6 +2942,73 @@ struct PostDetailViewControllerTests {
 }
 
 @MainActor
+@Suite(.serialized)
+struct ReplyStickerKeyboardTests {
+    @Test func editingAfterTwoStickersPreservesDraftAndSendTarget() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let presenter = SpyPostDetailPresenter()
+        let detail = PostDetailViewController(presenter: presenter, accountRefresher: StubPostDetailAccountRefresher(isLoggedIn: true))
+        window.rootViewController = UINavigationController(rootViewController: detail)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        try #require(await waitUntil { detail.view.window === window })
+        detail.render(detail: authorFilterDetail(comments: [], page: 1, nextPage: nil))
+        await waitForDetailContent(in: detail)
+        detail.presentCommentEditor()
+        let text = detail.replyTextView
+        try #require(text.isFirstResponder)
+        detail.replyStickerButton.sendActions(for: .touchUpInside)
+        let interruptedRequest = try #require(detail.replyStickerLoadTask)
+        try #require(text.becomeFirstResponder())
+        await interruptedRequest.value
+        #expect(detail.replyStickerPickerView.isHidden)
+
+        text.insertText("草稿")
+        detail.replyStickerButton.sendActions(for: .touchUpInside)
+        try #require(await waitUntil { !detail.replyStickerPickerView.isHidden })
+        #expect(!text.isFirstResponder)
+        for sticker in NodeSeekStickerLibrary.defaultPacks[0].items.prefix(2) {
+            detail.replyStickerPickerView.onSelectSticker?(sticker)
+            #expect(text.text.contains(sticker.token))
+        }
+        let draft = try #require(text.text)
+        try #require(text.becomeFirstResponder())
+        text.insertText("续写")
+        #expect(text.text == draft + "续写")
+        #expect(detail.replyStickerPickerView.isHidden)
+        #expect(detail.replyStickerPickerHeightConstraint?.constant == 0)
+        let send = detail.inlineReplySendButton
+        let reachable = await waitUntil {
+            let center = send.convert(CGPoint(x: send.bounds.midX, y: send.bounds.midY), to: window)
+            return window.hitTest(center, with: nil)?.isDescendant(of: send) == true
+        }
+        try #require(reachable)
+        send.sendActions(for: .touchUpInside)
+        #expect(await waitUntil { presenter.sentReplyContent == text.text })
+    }
+
+    @Test func pendingStickerRequestCanBeClosedOrSuperseded() async throws {
+        let detail = PostDetailViewController(presenter: SpyPostDetailPresenter())
+        detail.loadViewIfNeeded()
+        let toggle = detail.replyStickerButton
+        toggle.sendActions(for: .touchUpInside)
+        let doubleTapRequest = try #require(detail.replyStickerLoadTask)
+        toggle.sendActions(for: .touchUpInside)
+        await doubleTapRequest.value
+        #expect(detail.replyStickerPickerView.isHidden)
+
+        toggle.sendActions(for: .touchUpInside)
+        let dismissedRequest = try #require(detail.replyStickerLoadTask)
+        detail.dismissReplyEditor()
+        await dismissedRequest.value
+        #expect(detail.replyStickerPickerView.isHidden)
+        #expect(detail.replyStickerPickerHeightConstraint?.constant == 0)
+    }
+}
+
+@MainActor
 struct ReplyLoginNavigationRegressionTests {
     @Test func guestReactionAndFavoriteOpenLoginWithoutSubmitting() async throws {
         let presenter = SpyPostDetailPresenter()

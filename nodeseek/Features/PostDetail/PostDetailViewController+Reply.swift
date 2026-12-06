@@ -302,7 +302,7 @@ extension PostDetailViewController {
     @objc
     func dismissReplyEditor() {
         replyTextView.resignFirstResponder()
-        setStickerPickerVisible(false, animated: false)
+        hideReplyStickers(animated: false)
         replyEditorBackdrop.isHidden = true
         replyEditorContainer.isHidden = true
         updateReplyButtonVisibility()
@@ -359,17 +359,27 @@ extension PostDetailViewController {
 
     @objc
     func toggleStickerPicker() {
-        let shouldShow = replyStickerPickerView.isHidden
-        if shouldShow {
-            replyTextView.resignFirstResponder()
-            Task { [weak self] in
-                guard let self else { return }
-                await stickerCookieSession.prepareMediaRequest()
-                setStickerPickerVisible(true, animated: true)
-            }
+        if replyStickerLoadTask != nil || !replyStickerPickerView.isHidden {
+            hideReplyStickers(animated: true)
             return
         }
-        setStickerPickerVisible(false, animated: true)
+        guard !replyTextView.isFirstResponder || replyTextView.resignFirstResponder() else { return }
+        replyStickerLoadTask = Task { [weak self, stickerCookieSession] in
+            await stickerCookieSession.prepareMediaRequest()
+            guard !Task.isCancelled, let self else { return }
+            replyStickerLoadTask = nil
+            setStickerPickerVisible(true, animated: true)
+        }
+    }
+
+    func cancelPendingReplyStickers() {
+        replyStickerLoadTask?.cancel()
+        replyStickerLoadTask = nil
+    }
+
+    private func hideReplyStickers(animated: Bool) {
+        cancelPendingReplyStickers()
+        setStickerPickerVisible(false, animated: animated)
     }
 
     func insertStickerToken(_ token: String) {
@@ -382,31 +392,24 @@ extension PostDetailViewController {
         replyTextView.selectedRange = result.selectedRange
     }
 
-    func setStickerPickerVisible(_ isVisible: Bool, animated: Bool) {
-        replyStickerPickerView.isHidden = false
+    private func setStickerPickerVisible(_ isVisible: Bool, animated: Bool) {
+        guard replyStickerPickerView.isHidden == isVisible else { return }
+        replyStickerPickerView.isHidden = !isVisible
         replyStickerPickerHeightConstraint?.constant = isVisible ? 260 : 0
         replyStickerButton.tintColor = isVisible ? .systemBlue : nil
 
-        let animations = {
-            self.replyStickerPickerView.alpha = isVisible ? 1 : 0
-            self.view.layoutIfNeeded()
-        }
-
-        let completion: (Bool) -> Void = { _ in
-            self.replyStickerPickerView.isHidden = isVisible == false
-        }
-
         if animated {
-            UIView.animate(
-                withDuration: 0.22,
-                delay: 0,
-                options: [.curveEaseInOut, .beginFromCurrentState],
-                animations: animations,
-                completion: completion
-            )
+            UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                self.view.layoutIfNeeded()
+            }
         } else {
-            animations()
-            completion(true)
+            view.layoutIfNeeded()
         }
+    }
+}
+
+extension PostDetailViewController: UITextViewDelegate {
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        hideReplyStickers(animated: false)
     }
 }

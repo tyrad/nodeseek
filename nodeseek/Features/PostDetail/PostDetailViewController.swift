@@ -236,6 +236,7 @@ class PostDetailViewController: UIViewController {
     var pageIndicatorExpandedConstraints: [NSLayoutConstraint] = []
     var pageIndicatorCollapsedConstraints: [NSLayoutConstraint] = []
     let stickerCookieSession = NodeSeekCookieSession()
+    var replyStickerLoadTask: Task<Void, Never>?
     var replyComposerMode: CommentComposerMode = .plain
     var replyContextBarHeightConstraint: NSLayoutConstraint?
     var replyStickerPickerHeightConstraint: NSLayoutConstraint?
@@ -672,6 +673,7 @@ class PostDetailViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        cancelPendingReplyStickers()
         loginCheckTask?.cancel()
         loginCheckTask = nil
     }
@@ -957,6 +959,7 @@ class PostDetailViewController: UIViewController {
 
     func configureReplyEditor() {
         configureReplyBar()
+        replyTextView.delegate = self
         replyEditorBackdrop.addTarget(self, action: #selector(dismissReplyEditor), for: .touchUpInside)
         view.addSubview(replyEditorBackdrop)
         inlineReplySendButton.addTarget(self, action: #selector(sendReplyTapped), for: .touchUpInside)
