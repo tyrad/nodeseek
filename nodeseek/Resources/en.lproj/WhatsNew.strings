@@ -12,3 +12,15 @@
 "privateProbe.subtitle" = "Connect private Komari dashboards with an API key.";
 "pinReply.title" = "Pin replies";
 "pinReply.subtitle" = "Long-press a reply in your post to pin or unpin it.";
+"trendingWidget.title" = "Buzz widget";
+"trendingWidget.subtitle" = "See live, daily, and weekly rankings on your Home Screen.";
+"collectionSync.title" = "Synced folders";
+"collectionSync.subtitle" = "Sync your bookmark folders across devices with iCloud.";
+"commentPreview.title" = "Comment preview";
+"commentPreview.subtitle" = "Check how your comment looks before sending it.";
+"nativeChat.title" = "Native chat";
+"nativeChat.subtitle" = "Send and receive text and photos in direct messages.";
+"checkInStats.title" = "Check-in stats";
+"checkInStats.subtitle" = "See how many drumsticks you earned and how often each reward appeared.";
+"bugFixes.title" = "Bug fixes";
+"bugFixes.subtitle" = "Fixed false error messages after following someone or pinning a reply.";

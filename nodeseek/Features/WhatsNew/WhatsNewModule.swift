@@ -23,6 +23,44 @@ enum WhatsNewModule {
     /// ])
     /// ```
     static let catalog: [WhatsNew] = [
+        release("1.8.0", features: [
+            feature(
+                systemName: "flame.fill",
+                tint: .systemOrange,
+                title: localized("trendingWidget.title"),
+                subtitle: localized("trendingWidget.subtitle")
+            ),
+            feature(
+                systemName: "folder.fill",
+                tint: .systemBlue,
+                title: localized("collectionSync.title"),
+                subtitle: localized("collectionSync.subtitle")
+            ),
+            feature(
+                systemName: "eye.fill",
+                tint: .systemIndigo,
+                title: localized("commentPreview.title"),
+                subtitle: localized("commentPreview.subtitle")
+            ),
+            feature(
+                systemName: "bubble.left.and.bubble.right.fill",
+                tint: .systemTeal,
+                title: localized("nativeChat.title"),
+                subtitle: localized("nativeChat.subtitle")
+            ),
+            feature(
+                systemName: "chart.bar.fill",
+                tint: .systemPink,
+                title: localized("checkInStats.title"),
+                subtitle: localized("checkInStats.subtitle")
+            ),
+            feature(
+                systemName: "wrench.fill",
+                tint: .systemPurple,
+                title: localized("bugFixes.title"),
+                subtitle: localized("bugFixes.subtitle")
+            )
+        ]),
         release("1.7.0", features: [
             feature(
                 systemName: "lock.shield.fill",

@@ -12,3 +12,15 @@
 "privateProbe.subtitle" = "Komari 私有面板可用 API Key 连接";
 "pinReply.title" = "置顶回复";
 "pinReply.subtitle" = "楼主长按回复行，可置顶或取消置顶";
+"trendingWidget.title" = "吃瓜小组件";
+"trendingWidget.subtitle" = "在桌面查看实时榜、日榜和周榜";
+"collectionSync.title" = "收藏分类同步";
+"collectionSync.subtitle" = "用 iCloud 跨设备同步收藏分类";
+"commentPreview.title" = "评论预览";
+"commentPreview.subtitle" = "发送前先看看评论的排版效果";
+"nativeChat.title" = "原生聊天";
+"nativeChat.subtitle" = "在私信里直接收发文字和图片";
+"checkInStats.title" = "签到鸡腿分析";
+"checkInStats.subtitle" = "查看签到赚了多少鸡腿，回顾手气分布";
+"bugFixes.title" = "修复若干问题";
+"bugFixes.subtitle" = "修复关注、置顶回复成功后误报失败的问题";
