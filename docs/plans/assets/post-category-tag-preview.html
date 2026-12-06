@@ -1,0 +1,187 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>帖子分类标识预览</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e9ebee;font-family:-apple-system,"PingFang SC","SF Pro Text",sans-serif;padding:44px 48px 56px;color:#111;width:1520px;-webkit-font-smoothing:antialiased}
+h1{font-size:30px;font-weight:700;letter-spacing:-.4px}
+h3{font-size:21px;font-weight:700;margin:54px 0 6px}
+.sub{color:#6b6b70;font-size:14.5px;margin:6px 0 24px;line-height:1.65}
+code{font-family:"SF Mono",ui-monospace,monospace;font-size:.9em}
+.row{display:flex;gap:56px;align-items:flex-start}
+.cap{margin-top:20px;font-size:13.5px;line-height:1.7;color:#3a3a3e;width:390px}
+.cap b{display:block;font-size:15.5px;margin-bottom:3px;color:#111}
+.notes{flex:1;display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.7;color:#3a3a3e}
+.note{background:#fff;border-radius:16px;padding:14px 18px}
+.note b{display:block;color:#111;font-size:14.5px;margin-bottom:4px}
+.note ol{padding-left:20px}
+
+/* —— 手机外框与系统动态颜色 —— */
+.phone{--bg:#fff;--label:#000;--label2:rgba(60,60,67,.6);--label3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.29);--fill3:rgba(118,118,128,.12);--fill2:rgba(118,118,128,.16);--hl:rgba(97,255,51,.6);--red:#FF3B30;
+ position:relative;width:390px;height:844px;border-radius:55px;background:var(--bg);color:var(--label);overflow:hidden;box-shadow:0 0 0 10px #18181a,0 30px 60px rgba(0,0,0,.22);flex:none}
+.phone.dark{--bg:#000;--label:#fff;--label2:rgba(235,235,245,.6);--label3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.65);--fill3:rgba(118,118,128,.24);--fill2:rgba(118,118,128,.32);--hl:rgba(77,255,64,.42);--red:#FF453A}
+.phone.narrow{width:320px;height:568px;border-radius:30px}
+svg{display:block;flex:none}
+.status{height:54px;display:flex;align-items:center;justify-content:space-between;padding:8px 36px 0 48px;font-weight:600;font-size:17px}
+.narrow .status{height:24px;padding:2px 10px 0;font-size:12px}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:5}
+.narrow .island{display:none}
+.bat{width:25px;height:12px;border:1.5px solid currentColor;border-radius:4px;position:relative}
+.bat::after{content:"";position:absolute;inset:1.5px;width:72%;background:currentColor;border-radius:1.5px}
+.homeind{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:var(--label);z-index:9}
+.narrow .homeind{display:none}
+.top{height:50px;display:flex;align-items:center;padding:0 0 0 14px;gap:14px;border-bottom:.5px solid var(--sep)}
+.cats{flex:1;display:flex;gap:22px;font-size:19px;color:var(--label2);white-space:nowrap;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent)}
+.cats .on{color:var(--label);font-weight:600;position:relative}
+.cats .on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-10px;width:30px;height:3px;border-radius:2px;background:var(--label)}
+.search{display:flex;align-items:center;gap:10px;padding:4px 14px 10px;border-bottom:.5px solid var(--sep)}
+.search .field{flex:1;height:36px;border-radius:10px;background:var(--fill2);display:flex;align-items:center;gap:6px;padding:0 9px;font-size:17px;color:var(--label)}
+.search .field svg{color:var(--label2)}
+.search .cancel{font-size:17px;color:var(--label)}
+.sortb{position:absolute;right:0;bottom:250px;width:52px;height:44px;border-radius:22px 0 0 22px;background:#3a3a3c;display:flex;align-items:center;padding-left:15px;color:#fff;opacity:.92}
+.dark .sortb{background:#48484a}
+
+/* —— 帖子行：尺寸取自 PostListCellStyle —— */
+.post{display:flex;gap:10px;padding:8px 12px 8px 16px;position:relative}
+.post+.post::before{content:"";position:absolute;left:16px;right:0;top:0;height:.5px;background:var(--sep)}
+.av{width:48px;height:48px;border-radius:9px;flex:none;background:var(--tone);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.94);font-size:19px;font-weight:600}
+.tx{flex:1;min-width:0}
+.pt{font-size:17px;line-height:22px;font-weight:500;color:var(--label)}
+.pt.v{color:var(--label2)}
+.pt .lock{color:var(--red);display:inline-flex;align-items:center;gap:2px;vertical-align:-1px;margin-left:3px}
+.pt mark{background:var(--hl);color:inherit;font-weight:700;border-radius:2px}
+.pm{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:13px;line-height:18px;color:var(--label2);white-space:nowrap;min-width:0}
+.pm>span{display:flex;align-items:center;gap:3px;flex:none}
+.pm .au{flex:0 1 auto;min-width:0;display:block;overflow:hidden;text-overflow:ellipsis}
+.pm .gone{display:none}
+/* 分类标签：中性灰底 + 次级文字，比元信息小 1pt */
+.tag{flex:none!important;display:block!important;min-width:0;max-width:9.5em;overflow:hidden;text-overflow:ellipsis;height:18px;padding:0 5px;border-radius:5px;background:var(--fill3);color:var(--label2);font-size:12px;font-weight:500;line-height:18px;margin-right:-1px}
+/* 大字号（辅助功能 AX1 近似值） */
+.big .pt{font-size:24px;line-height:30px}
+.big .pm{font-size:19px;line-height:25px;gap:9px}
+.big .tag{font-size:18px;height:25px;line-height:25px;padding:0 6px;border-radius:6px}
+.big .pm svg{transform:scale(1.4)}
+
+/* —— 规格 —— */
+table{border-collapse:collapse;width:100%;background:#fff;border-radius:16px;overflow:hidden;font-size:13.5px;line-height:1.65;color:#3a3a3e}
+td{padding:10px 16px;border-top:.5px solid #e2e2e6;vertical-align:top}
+tr:first-child td{border-top:none}
+td:first-child{color:#6b6b70;width:120px;white-space:nowrap}
+</style></head><body>
+
+<h1>帖子分类标识</h1>
+<p class="sub">首页「全部」与搜索结果混排各板块帖子。分类放在元信息行最前面，用低调的灰底小标签显示站点原名；标题行保持不变。<br>
+左右两台是同一组帖子：浅色与深色。样例含长标题、中文作者名、较长的新板块名「AI 与大模型应用」，以及一条没有分类的帖子。</p>
+
+<div class="row">
+  <div id="light"></div>
+  <div id="dark"></div>
+  <div class="notes">
+    <div class="note"><b>标题仍是第一眼</b>标签不进标题行，标题起点、字号和换行与现在完全一致。标签用 12pt、次级文字色、浅灰底，亮度低于标题，也不比作者名更醒目；连续十几条叠在一起时，看到的是一列安静的灰块，而不是一串彩色徽章。</div>
+    <div class="note"><b>想找某类帖子时，沿一条竖线扫</b>标签固定在每条元信息行的最左端，所有分类落在同一个 x 坐标上，向下扫一眼就是一列板块名。</div>
+    <div class="note"><b>与中文作者名分得开</b>同为两三个汉字时，靠「有底 / 无底」和 1pt 字号差区分，不靠颜色。标签和作者之间保留与其他元信息一致的间距。</div>
+    <div class="note"><b>不用颜色区分板块</b>板块有十几个且会新增，无法稳定分配可辨认的颜色；彩色还会和锁帖红、搜索高亮、特别关注高亮抢注意力，也违背 App 黑白主题。新板块直接显示站点原名，无需维护映射。</div>
+    <div class="note"><b>何时出现</b>「全部」、搜索结果显示；进入单一分类 Tab 后省略。<code>nodeName</code> 为空或只有空白时不渲染，元信息行从作者名开始，不留空位。</div>
+  </div>
+</div>
+
+<h3>其他状态</h3>
+<p class="sub">搜索结果、单一分类、窄屏（320pt）和辅助功能大字号。窄屏与大字号演示空间不足时的取舍。</p>
+<div class="row" style="gap:40px">
+  <div><div id="search"></div><div class="cap"><b>搜索结果：显示</b>结果来自不同板块，标签与首页一致；关键词高亮仍只在标题里，两者不在同一行，不互相干扰。</div></div>
+  <div><div id="single"></div><div class="cap"><b>单一分类「交易」：省略</b>每条都是交易帖，标签没有信息量，元信息行与现状完全一致。</div></div>
+</div>
+<div class="row" style="gap:40px;margin-top:44px">
+  <div><div id="narrow"></div><div class="cap" style="width:320px"><b>窄屏 320pt（深色）</b>放不下时，先截断作者名，再隐藏浏览数，最后隐藏作者名；分类、回复数、最近活动时间保持完整。</div></div>
+  <div><div id="big"></div><div class="cap"><b>辅助功能大字号</b>标签随元信息同步放大，仍固定在行首；同样按上面的顺序让位，元信息保持一行，行高不被撑乱。</div></div>
+  <div class="notes" style="margin-top:0">
+    <table>
+      <tr><td>位置</td><td>元信息行第一个元素，在作者名之前；与后续元素间距沿用现有两个空格的宽度（约 7pt）。</td></tr>
+      <tr><td>文字</td><td>站点原始板块名 <code>PostSummary.nodeName</code>，去首尾空白；12pt Medium（元信息 13pt Regular），跟随 AppTypography 与应用内字号设置缩放。颜色 <code>.secondaryLabel</code>。</td></tr>
+      <tr><td>底</td><td>圆角矩形，高度贴合元信息行高，左右内边距 5pt，圆角 5pt。底色 <code>.tertiarySystemFill</code>，深色模式由系统自动调整。</td></tr>
+      <tr><td>长分类名</td><td>完整显示优先；超过约 9.5 个字宽时尾部截断，作为最后手段。</td></tr>
+      <tr><td>空间不足</td><td><ol><li>作者名尾部截断（至少保留约 3 个字）</li><li>隐藏浏览数</li><li>隐藏作者名</li><li>分类名尾部截断</li></ol>回复数与最近活动时间始终完整。</td></tr>
+      <tr><td>已读帖子</td><td>标题变灰，标签不变（本身已是次级色）。</td></tr>
+      <tr><td>点击</td><td>首版不可单独点击，整行进入帖子，避免小目标误触。</td></tr>
+      <tr><td>无障碍</td><td>VoiceOver 读作「分类：交易」，位于标题之后、作者之前；隐藏的元素不朗读。</td></tr>
+      <tr><td>多语言 / RTL</td><td>分类名保留站点原文，不翻译；「分类」朗读前缀走本地化资源。行内顺序使用 leading → trailing，从右到左语言自动镜像。</td></tr>
+    </table>
+  </div>
+</div>
+
+<script>
+const I={
+ eye:'<svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1 5.5C2.6 2.6 4.8 1 7.5 1s4.9 1.6 6.5 4.5C12.4 8.4 10.2 10 7.5 10S2.6 8.4 1 5.5Z"/><circle cx="7.5" cy="5.5" r="2.1"/></svg>',
+ bub:'<svg width="13" height="12" viewBox="0 0 13 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 1h8A1.5 1.5 0 0 1 12 2.5v4.7a1.5 1.5 0 0 1-1.5 1.5H6L3 11V8.7h-.5A1.5 1.5 0 0 1 1 7.2V2.5A1.5 1.5 0 0 1 2.5 1Z"/></svg>',
+ lock:'<svg width="11" height="14" viewBox="0 0 11 14" fill="currentColor"><path d="M2.5 6V4.2a3 3 0 0 1 6 0V6h.3c.9 0 1.7.8 1.7 1.7v4.6c0 .9-.8 1.7-1.7 1.7H2.2C1.3 14 .5 13.2.5 12.3V7.7C.5 6.8 1.3 6 2.2 6Zm1.6 0h2.8V4.2a1.4 1.4 0 0 0-2.8 0Z"/></svg>',
+ mag:'<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6.8" cy="6.8" r="5"/><path d="m10.6 10.6 3.9 3.9"/></svg>',
+ menu:'<svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3h14M8 10h14M8 17h14"/><circle cx="2.5" cy="3" r=".6" fill="currentColor"/><circle cx="2.5" cy="10" r=".6" fill="currentColor"/><circle cx="2.5" cy="17" r=".6" fill="currentColor"/></svg>',
+ sort:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V4M2.5 7.5 6 4l3.5 3.5M14 4v12M10.5 12.5 14 16l3.5-3.5"/></svg>'
+};
+// 同一组帖子，浅色与深色共用
+const P=[
+ {t:'有没有在用 Cloudflare Tunnel 回源家里 NAS 的？晚高峰延迟高、偶尔断流，IPv6 回源也一直没跑通，想请教一下大家的配置',a:'折腾小王',v:749,r:13,ago:'2 分钟前',b:'技术',tone:'#5a4f78'},
+ {t:'【收】迷你主机，打算拿来做软路由',a:'mzxy',v:270,r:14,ago:'19 秒前',b:'交易',tone:'#b98c74'},
+ {t:'本地跑 Qwen3 32B 量化版，M4 Max 实测每秒能出多少 token',a:'夜里不睡觉的程序员',v:1532,r:86,ago:'1 分钟前',b:'AI 与大模型应用',tone:'#4f7fa3'},
+ {t:'ACCK 首发 US 三网各自优化 CN2 9929、CMIN2 NQ 测试',a:'tongshuai',v:171,r:12,ago:'5 秒前',b:'测评',tone:'#3d3d42'},
+ {t:'周末开个小车，还有两个位置',a:'大香蕉哥哥',v:74,r:8,ago:'1 分钟前',b:'拼车',tone:'#7d8a6a',lock:2},
+ {t:'有哥们把反诈送响了',a:'sivn',v:123,r:5,ago:'3 秒前',b:'日常',tone:'#e17099',vis:1},
+ {t:'求推荐一个稳定的流媒体 DNS 解锁服务',a:'陈小鱼',v:58,r:3,ago:'3 分钟前',b:'',tone:'#9aa0a6'},
+ {t:'避坑提醒：某商家跑路前还在群里发年付优惠',a:'路过的吃瓜群众',v:1280,r:64,ago:'5 分钟前',b:'曝光',tone:'#c3a84d'},
+ {t:'Swift 6 严格并发迁移踩坑记录',a:'李雷',v:96,r:4,ago:'6 分钟前',b:'Dev',tone:'#6f8f72'},
+];
+const S=[
+ {t:'【收】迷你主机，打算拿来做<mark>软路由</mark>',a:'mzxy',v:270,r:14,ago:'19 秒前',b:'交易',tone:'#b98c74'},
+ {t:'J4125 做<mark>软路由</mark>还是直接上 N100？功耗和转发性能对比',a:'折腾小王',v:2210,r:57,ago:'3 天前',b:'技术',tone:'#5a4f78'},
+ {t:'iKuai 和 OpenWrt 双<mark>软路由</mark>旁路方案一年使用总结',a:'不会修电脑的网管',v:4890,r:132,ago:'2 周前',b:'日常',tone:'#7d8a6a'},
+ {t:'出一台 R4S <mark>软路由</mark>，带金属壳和电源',a:'二手贩子老周',v:310,r:9,ago:'5 天前',b:'交易',tone:'#a16a8e'},
+ {t:'让 AI 帮我写了一套<mark>软路由</mark>分流规则，效果意外不错',a:'夜里不睡觉的程序员',v:880,r:21,ago:'1 周前',b:'AI 与大模型应用',tone:'#4f7fa3'},
+ {t:'家里<mark>软路由</mark>被运营商限速了怎么办',a:'陈小鱼',v:147,r:6,ago:'3 周前',b:'',tone:'#9aa0a6'},
+];
+const TRADE=P.filter(p=>p.b==='交易').concat([
+ {t:'25 出 euserv 德鸡一只',a:'Cynthia',v:74,r:8,ago:'7 秒前',b:'交易',tone:'#d9a441'},
+ {t:'【400 收】Panstar DEP Special 月付年付都可以，有出的来聊聊',a:'qq82348074',v:107,r:3,ago:'27 秒前',b:'交易',tone:'#c3a84d'},
+ {t:'出闲置 Oracle ARM 4C24G 东京，送 IPv6',a:'老周',v:310,r:18,ago:'4 分钟前',b:'交易',tone:'#a16a8e',lock:1},
+ {t:'收一台 Hetzner 独服 AX41，预算 30 欧',a:'hz',v:133,r:6,ago:'5 分钟前',b:'交易',tone:'#55556b'},
+ {t:'【出】阿里云国际 1C1G 香港 剩余 9 个月',a:'云上的日子',v:96,r:4,ago:'6 分钟前',b:'交易',tone:'#e08a4d',vis:1},
+ {t:'出 RackNerd 年付 10.99 美元 2C2G 圣何塞，可 push',a:'rn_fan',v:221,r:9,ago:'8 分钟前',b:'交易',tone:'#6f8f72'},
+ {t:'【收】HKBN 家宽 NAT，长期稳定',a:'港仔',v:77,r:1,ago:'9 分钟前',b:'交易',tone:'#4d6fa8'},
+]);
+
+function post(p,showTag){
+  const name=(p.b||'').trim();
+  const tag=showTag&&name?`<span class="tag">${name}</span>`:'';
+  const lock=p.lock?`<span class="lock">${I.lock}${p.lock}</span>`:'';
+  return `<div class="post"><div class="av" style="--tone:${p.tone}">${p.a[0].toUpperCase()}</div><div class="tx">
+  <div class="pt${p.vis?' v':''}">${p.t}${lock}</div>
+  <div class="pm">${tag}<span class="au">${p.a}</span><span class="vw">${I.eye}${p.v}</span><span>${I.bub}${p.r}</span><span>${p.ago}</span></div></div></div>`;
+}
+function phone({dark,big,narrow,list=P,cat='全部',search,tags=true,n=9}){
+  const cats=(cat==='全部'?['全部','日常','技术','情报','测评','交易','拼车']:['技术','情报','测评','交易','拼车','推广']).map(c=>`<span class="${c===cat?'on':''}">${c}</span>`).join('');
+  const head=search
+    ?`<div class="search"><div class="field">${I.mag}<span>${search}</span></div><span class="cancel">取消</span></div>`
+    :`<div class="top"><span style="color:var(--label)">${I.menu}</span><div class="cats">${cats}</div></div>`;
+  return `<div class="phone${dark?' dark':''}${big?' big':''}${narrow?' narrow':''}"><div class="island"></div>
+  <div class="status"><span>9:41</span><span style="display:flex;gap:6px;align-items:center"><span style="font-size:.78em">5G</span><span class="bat"></span></span></div>
+  ${head}${list.slice(0,n).map(p=>post(p,tags)).join('')}
+  ${search?'':`<div class="sortb">${I.sort}</div>`}<div class="homeind"></div></div>`;
+}
+const $=id=>document.getElementById(id);
+$('light').innerHTML=phone({});
+$('dark').innerHTML=phone({dark:1});
+$('search').innerHTML=phone({list:S,search:'软路由'});
+$('single').innerHTML=phone({dark:1,list:TRADE,cat:'交易',tags:false,n:10});
+$('narrow').innerHTML=phone({dark:1,narrow:1,n:6});
+$('big').innerHTML=phone({big:1,n:6});
+
+// 空间不足时的让位顺序：作者截断 → 隐藏浏览数 → 隐藏作者 → 分类截断（CSS）
+const AUTHOR_MIN_EM=3.2;
+document.querySelectorAll('.pm').forEach(pm=>{
+  const fits=()=>pm.scrollWidth<=pm.clientWidth+.5;
+  const au=pm.querySelector('.au'),vw=pm.querySelector('.vw');
+  const em=parseFloat(getComputedStyle(pm).fontSize);
+  const authorSqueezed=()=>au.getBoundingClientRect().width<Math.min(au.scrollWidth,AUTHOR_MIN_EM*em)-.5;
+  if(authorSqueezed()||!fits()) vw.classList.add('gone');
+  if(authorSqueezed()||!fits()) au.classList.add('gone');
+  const tag=pm.querySelector('.tag');
+  if(tag&&!fits()) tag.style.flexShrink='1';
+});
+</script>
+</body></html>
