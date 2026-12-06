@@ -164,6 +164,20 @@ struct DetailMarkdownParserTests {
         }
     }
 
+    @Test(arguments: ["---", "***", "_ _ _"])
+    func post1107464RendersParagraphsSeparatedByThematicBreak(marker: String) throws {
+        let first = "标题可能起的不太好 改一下."
+        let last = "怎么感觉公网暴露危险程度堪比裸奔了,NAS是不是不能暴露公网了?"
+        let payload = #"{"postData":{"comments":[{"commentId":1,"blocked":false,"markdown":"\#(first)\n\n\#(marker)\n\n\#(last)"}]}}"#
+        let html = "<p>\(first)</p>\n<hr>\n<p>\(last)</p>\n"
+        let detail = try page(payload: payload, main: html, reply: "")
+        #expect(parser.render(DetailFloorSource(post: detail)) == .native(.init(blocks: [
+            .paragraph([.text(first, [], nil)]), .divider, .paragraph([.text(last, [], nil)])
+        ])))
+        let partial = try page(payload: payload, main: "<p>\(first)</p><hr>", reply: "")
+        #expect(partial.visibleMarkdown == nil)
+    }
+
     @Test func associatesSourceByCommentIDEvenWhenConfigOrderDiffers() throws {
         let payload = #"{"postData":{"comments":[{"commentId":2,"blocked":false,"markdown":"回复"},{"commentId":1,"blocked":false,"markdown":"主帖"}]}}"#
         let detail = try page(payload: payload, main: "<p>主帖</p>", reply: "<p>回复</p>")

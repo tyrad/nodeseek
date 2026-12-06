@@ -533,7 +533,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         guard article.at_xpath("ancestor-or-self::*[\(status) or \(Self.hiddenElement)]") == nil,
               article.at_xpath(".//*[\(status) or \(hiddenContent)]") == nil else { return nil }
         if let visible = text.normalizedNonEmpty, article.at_css(".markdown-alert, a, img, video, pre, table, strong, em, blockquote, ul, ol, del, s, code, br, h1, h2, h3, h4, h5, h6") == nil,
-           markdown.normalizedNonEmpty != visible {
+           markdown.normalizedNonEmpty != visible, !matchesTextWithDividers(markdown, article: article) {
             return nil
         }
         // 原文与网页完全无关时，含链接或强调的状态提示也不能视作正文。
@@ -543,6 +543,19 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
             return nil
         }
         return markdown
+    }
+
+    private func matchesTextWithDividers(_ markdown: String, article: Kanna.XMLElement) -> Bool {
+        guard article.at_css("hr") != nil else { return false }
+        // hr 没有文本节点。比对时保留它的位置，并继续核对两侧的完整正文。
+        let visible = article.xpath(".//text() | .//hr").compactMap { node in
+            node.tagName == "hr" ? "---" : node.text
+        }.joined(separator: " ")
+        let source = markdown.replacingOccurrences(
+            of: #"(?m)^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$"#,
+            with: "---", options: .regularExpression
+        )
+        return source.normalizedNonEmpty == visible.normalizedNonEmpty
     }
 
     private static let displayNoneStyle = "contains(translate(@style,'ABCDEFGHIJKLMNOPQRSTUVWXYZ ','abcdefghijklmnopqrstuvwxyz'),'display:none')"
