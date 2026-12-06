@@ -194,6 +194,29 @@ final class DetailTextKitPrototypeTests: XCTestCase {
         XCTAssertEqual(height, ceil(expected), accuracy: 1)
     }
 
+    func testSpacedDisclosureTogglesItsImage() async throws {
+        let image = URL(string: "https://example.com/details.png")!
+        let markdown = "前言\n::: details ChatGPT回答。\n![image](\(image))\n::: "
+        let html = "<p>前言</p><details><summary>ChatGPT回答。</summary><img src=\"\(image)\"></details>"
+        let page = DetailMarkdownPrototypeController(id: "spaced-details", source: .init(html: html, visibleMarkdown: markdown))
+        let window = try host(page)
+        defer { window.isHidden = true }
+        func toggle() -> UIButton? {
+            descendants(page.view, UIButton.self).first { $0.accessibilityIdentifier == "detail-disclosure-1" }
+        }
+        try await waitFor { toggle() != nil }
+        let button = try XCTUnwrap(toggle())
+        XCTAssertEqual(button.configuration?.attributedTitle.map { String($0.characters) }, "ChatGPT回答。")
+        XCTAssertEqual(button.accessibilityValue, DetailListStrings.text("details-collapsed"))
+        XCTAssertTrue(descendants(page.view, DetailImageBlockView.self).isEmpty)
+        button.sendActions(for: .touchUpInside)
+        try await waitFor { self.descendants(page.view, DetailImageBlockView.self).map(\.url) == [image] }
+        XCTAssertEqual(button.accessibilityValue, DetailListStrings.text("details-expanded"))
+        button.sendActions(for: .touchUpInside)
+        XCTAssertTrue(descendants(page.view, DetailImageBlockView.self).isEmpty)
+        XCTAssertEqual(button.accessibilityValue, DetailListStrings.text("details-collapsed"))
+    }
+
     func testReopeningDisclosureRestoresSelectedTab() async throws {
         let markdown = """
         :::details 更新

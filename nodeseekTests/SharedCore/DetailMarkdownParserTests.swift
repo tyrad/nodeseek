@@ -357,6 +357,50 @@ struct DetailMarkdownParserTests {
         return try KannaNodeSeekParser(baseURL: NodeSeekSite.baseURL).parsePostDetail(html: html, url: NodeSeekSite.postURL(id: "1", page: 1))
     }
 
+    @Test func spacedDetailsInPost1111078KeepsItsImageInsideTheDisclosure() throws {
+        let image = URL(string: "https://cdn.nodeimage.com/i/R9tgCWLuTpVQbX4XlQq1AXGXz7ZOdeKz.png")!
+        let intro = "在写百度网盘的自动签到脚本。\nchatgpt回了一句:"
+        let markdown = "\(intro)\n::: details ChatGPT回答。\n![image](\(image))\n::: "
+        let html = "<p>在写百度网盘的自动签到脚本。<br>\nchatgpt回了一句:</p>\n"
+            + "<details><summary>ChatGPT回答。</summary><p><img src=\"\(image)\" alt=\"image\"></p></details>"
+        let config = ["postData": ["comments": [["commentId": 1, "blocked": false, "markdown": markdown]]]]
+        let payload = try JSONSerialization.data(withJSONObject: config)
+        let detail = try page(payload: String(decoding: payload, as: UTF8.self), main: html, reply: "")
+        let source = DetailFloorSource(post: detail)
+        #expect(source.visibleMarkdown == markdown)
+        #expect(parser.render(source) == .native(.init(blocks: [
+            .paragraph([.text("在写百度网盘的自动签到脚本。", [], nil), .text("\n", [], nil), .text("chatgpt回了一句:", [], nil)]),
+            .details(line: 2, title: "ChatGPT回答。", blocks: [.image(alt: "image", url: image)])
+        ])))
+    }
+
+    @Test func spacedDetailsRespectsContainerBoundaries() throws {
+        #expect(try parse("::: details\n:::details 内层\n内容\n:::\n:::\n后文") == [
+            .details(line: 0, title: "", blocks: [
+                .details(line: 1, title: "内层", blocks: [.paragraph([.text("内容", [], nil)])])
+            ]),
+            .paragraph([.text("后文", [], nil)])
+        ])
+        let example = "::: details 示例\n内容\n:::"
+        #expect(try parse("```\n\(example)\n```") == [.code(language: nil, text: example + "\n")])
+        #expect(try parse("    ::: details 示例") == [.code(language: nil, text: "::: details 示例\n")])
+        for line in ["::: details-extra", ":::: details 示例"] {
+            #expect(try parse(line) == [.paragraph([.text(line, [], nil)])])
+        }
+    }
+
+    @Test(arguments: ["- ", "1. "], ["\n", "\r\n", "\r"])
+    func disclosureExampleInsideListFenceRemainsCode(listMarker: String, newline: String) throws {
+        let indent = String(repeating: " ", count: listMarker.count)
+        let example = "::: details 示例\n内容\n:::"
+        let nested = example.components(separatedBy: "\n").map { indent + $0 }.joined(separator: "\n")
+        let markdown = "\(listMarker)```text\n\(nested)\n\(indent)```\n\n::: details 真正的折叠\n正文\n:::"
+        #expect(try parse(markdown.replacingOccurrences(of: "\n", with: newline)) == [
+            .list(start: listMarker == "- " ? nil : 1, items: [[.code(language: "text", text: example + "\n")]]),
+            .details(line: 6, title: "真正的折叠", blocks: [.paragraph([.text("正文", [], nil)])])
+        ])
+    }
+
     @Test func detailsKeepSiblingAndNestedSectionsAfterUnclosedFence() throws {
         // 1100560 的置顶回复：第一段代码在折叠区末尾被截断，最后一层由文末收尾。
         let markdown = """
@@ -383,13 +427,14 @@ struct DetailMarkdownParserTests {
         ])
     }
 
-    @Test(arguments: [true, false]) func siblingDisclosureKeepsItsOwnCodeFence(withWebpage: Bool) {
+    @Test(arguments: [true, false], [":::details", "::: details"])
+    func siblingDisclosureKeepsItsOwnCodeFence(withWebpage: Bool, siblingMarker: String) {
         let markdown = """
         :::details 预告
         ```
         示例
         :::
-        :::details 更新
+        \(siblingMarker) 更新
         ```swift
         let x = 1
         ```

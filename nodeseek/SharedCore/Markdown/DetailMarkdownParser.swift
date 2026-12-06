@@ -62,7 +62,8 @@ nonisolated struct DetailMarkdownParser: Sendable {
     // 容器外出现站点未识别的 ::: 行（例如外部博客搬运的 :::note）时，以网页正文是否原样保留为依据决定按普通文字解析还是回退网页。
     private func parseContainers(_ markdown: String, html: String) throws -> [Block] {
         guard markdown.contains(":::") else { return try ordinary(markdown) }
-        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        let normalized = markdown.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let lines = normalized.components(separatedBy: "\n")
         var chunks: [[String]] = []
         var index = 0
         var plainHTMLText: String?
@@ -70,6 +71,22 @@ nonisolated struct DetailMarkdownParser: Sendable {
         lazy var webCode = Dictionary(grouping:
             (try? HTML(html: html, encoding: .utf8))?.xpath("//details//pre/code").compactMap(\.text) ?? [],
             by: { $0.filter { $0 == "\n" }.count })
+
+        // 列表标记和围栏可以同处一行。由 CommonMark 判定代码结束行，保留列表缩进和内部的容器示例。
+        lazy var listCodeEnds: [Int: Int] = {
+            var ends: [Int: Int] = [:]
+            func visit(_ node: Markup) {
+                for child in node.children {
+                    if child is OrderedList || child is UnorderedList || child is ListItem {
+                        visit(child)
+                    } else if node is ListItem, child is CodeBlock, let range = child.range {
+                        ends[range.lowerBound.line - 1] = range.upperBound.line
+                    }
+                }
+            }
+            visit(Document(parsing: normalized))
+            return ends
+        }()
 
         func matchesWebCode(from start: Int, to boundary: Int) -> Bool {
             guard let candidates = webCode[boundary - start - 1],
@@ -121,10 +138,14 @@ nonisolated struct DetailMarkdownParser: Sendable {
                         continue
                     }
                 }
+                if marker.contains("```") || marker.contains("~~~"), let end = listCodeEnds[start] {
+                    buffer.append(contentsOf: lines[start..<end])
+                    index = end
+                    continue
+                }
                 if marker == ":::" && (insideDetails || insideTab) { break }
-                if marker == ":::details" || marker.hasPrefix(":::details ") {
+                if let title = Self.detailsTitle(marker) {
                     flush()
-                    let title = marker.dropFirst(":::details".count).trimmingCharacters(in: .whitespaces)
                     result.append(.details(start, title, try section(depth: depth + 1, insideDetails: true)))
                 } else if marker == ":::: tabs" {
                     flush()
@@ -192,7 +213,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
         guard let first = boundaries.first,
               let sibling = lines[(first + 1)..<limit].firstIndex(where: {
                   let token = $0.trimmingCharacters(in: .whitespaces)
-                  return containerBoundary($0) && (token == ":::details" || token.hasPrefix(":::details "))
+                  return containerBoundary($0) && detailsTitle(token) != nil
               }), let boundary = boundaries.last(where: { $0 < sibling }) else { return nil }
         guard let firstClose else { return boundary }
         let length = lines[firstClose].trimmingCharacters(in: .whitespaces).count
@@ -208,6 +229,13 @@ nonisolated struct DetailMarkdownParser: Sendable {
             if closesFence(line, char: char, count: length) { return boundary }
         }
         return nil
+    }
+
+    private static func detailsTitle(_ marker: String) -> String? {
+        guard marker.hasPrefix(":::") else { return nil }
+        let body = marker.dropFirst(3).drop(while: { $0 == " " })
+        guard body == "details" || body.hasPrefix("details ") else { return nil }
+        return body.dropFirst("details".count).trimmingCharacters(in: .whitespaces)
     }
 
     private static func containerBoundary(_ line: String) -> Bool {
