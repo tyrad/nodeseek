@@ -14,14 +14,16 @@ enum BottomToast {
         case success
         case failure
         case progress
+        case info
 
         var image: UIImage? {
+            if self == .info { return UIImage(systemName: "info.circle") }
             if self == .progress { return UIImage(systemName: "hourglass") }
             return UIImage(systemName: self == .success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
         }
 
         var tintColor: UIColor {
-            if self == .progress { return .systemBackground }
+            if self == .progress || self == .info { return .systemBackground }
             return self == .success ? .systemGreen : .systemOrange
         }
     }
@@ -94,6 +96,7 @@ enum BottomToast {
                tabBar.window === window,
                !tabBar.isHidden, tabBar.alpha > 0,
                tabBar.convert(tabBar.bounds, to: window).intersects(window.bounds) {
+                if #available(iOS 27.1, *), tabBar.traitCollection.verticalBarEdge != .unspecified { return nil }
                 return tabBar
             }
             responder = current.next

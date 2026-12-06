@@ -168,12 +168,14 @@ struct CollectionFolderLibraryTests {
 
     // MARK: 与站点同步
 
-    @Test func reconcileRemovesPostsUnfavoritedOnWebAndUpdatesTitles() throws {
+    @Test func siteListUpdatesTitlesButNeverRemovesFolderPosts() throws {
         var library = CollectionFolderLibrary(uid: 1)
         let folder = try library.createFolder(name: "A")
         try library.move([post(1), post(2)], to: folder.id)
-        library.reconcile(withCompleteList: [CollectionFolderPost(postID: 1, title: "新标题"), post(9)])
-        #expect(library.entries(in: folder.id).map(\.postID) == [1])
+        library.updateTitles(from: [CollectionFolderPost(postID: 1, title: "新标题"), post(9)])
+        library.updateTitles(from: [])
+        // 站点列表里没有第 2 篇也不移出分类
+        #expect(library.entries(in: folder.id).map(\.postID) == [1, 2])
         #expect(library.entries(in: folder.id).first?.title == "新标题")
         // 网页端新收藏的帖子不建记录，自然算未分类
         #expect(library.folderID(for: 9) == nil)
@@ -183,17 +185,8 @@ struct CollectionFolderLibraryTests {
         var library = CollectionFolderLibrary(uid: 1)
         let folder = try library.createFolder(name: "A")
         try library.move([post(1)], to: folder.id)
-        library.reconcile(withCompleteList: [CollectionFolderPost(postID: 1, title: "")])
+        library.updateTitles(from: [CollectionFolderPost(postID: 1, title: "")])
         #expect(library.entries(in: folder.id).first?.title == "帖子 1")
-    }
-
-    @Test func recollectedPostAfterWebRemovalIsUncategorized() throws {
-        var library = CollectionFolderLibrary(uid: 1)
-        let folder = try library.createFolder(name: "A")
-        try library.move([post(1)], to: folder.id)
-        library.reconcile(withCompleteList: [])
-        library.reconcile(withCompleteList: [post(1)])
-        #expect(library.folderID(for: 1) == nil)
     }
 
     @Test func removePostsClearsFolderMembership() throws {
@@ -233,41 +226,73 @@ struct CollectionFolderStoreTests {
         #expect(reloaded == library)
     }
 
-    @Test func accountsAreStoredSeparately() throws {
+    @Test func accountsShareFoldersButKeepMembershipOrderAndCountsSeparate() throws {
         let (store, directory) = try makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }
-        var a = CollectionFolderLibrary(uid: 1)
-        try a.createFolder(name: "A 的分类")
-        _ = try store.update(uid: 1) { $0 = a }
-
-        #expect(store.load(uid: 1).activeFolders.map(\.name) == ["A 的分类"])
-        #expect(!store.load(uid: 2).hasFolders)
-        #expect(store.fileURL(uid: 1) != store.fileURL(uid: 2))
+        let posts = [1, 2].map { CollectionFolderPost(postID: $0, title: "A-\($0)") }
+        let first = try store.update(uid: 1) { library in
+            let folder = try library.createFolder(name: "服务器")
+            try library.createFolder(name: "其他")
+            try library.move(posts, to: folder.id)
+            library.cachedTotalCount = 32
+        }
+        let id = try #require(first.activeFolders.first?.id)
+        let other = CollectionFolderStore(directory: directory)
+        let second = other.load(uid: 2)
+        #expect(second.activeFolders.map(\.id) == first.activeFolders.map(\.id))
+        #expect(second.activeFolders.map(\.name) == ["服务器", "其他"])
+        #expect(second.entries.isEmpty && second.cachedTotalCount == nil)
+        _ = try other.update(uid: 2) { library in
+            try library.renameFolder(id: id, to: "主机")
+            library.moveFolder(from: 0, to: 1)
+            try library.move([CollectionFolderPost(postID: 2, title: "B-2")], to: id)
+            library.cachedTotalCount = 7
+        }
+        let refreshed = store.load(uid: 1)
+        #expect(refreshed.activeFolders.map(\.name) == ["其他", "主机"])
+        #expect(refreshed.entries(in: id).map(\.title) == ["A-1", "A-2"])
+        #expect(refreshed.cachedTotalCount == 32)
+        _ = try store.update(uid: 1) { $0.deleteFolder(id: id) }
+        for uid in [1, 2] {
+            let result = other.load(uid: uid)
+            #expect(result.folder(id: id) == nil && result.count(in: id) == 0)
+            let allDeleted = result.entries.allSatisfy(\.isDeleted)
+            #expect(allDeleted)
+            #expect(result.cachedTotalCount == (uid == 1 ? 32 : 7))
+        }
     }
 
-    @Test func unreadableFileIsBackedUpInsteadOfOverwritten() throws {
+    @Test(arguments: ["{ broken", #"{"version":99,"folders":[],"accounts":{}}"#])
+    func unreadableOrUnsupportedDeviceFileIsPreserved(_ contents: String) throws {
         let (store, directory) = try makeStore()
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let original = Data("{ broken".utf8)
-        try original.write(to: store.fileURL(uid: 5))
+        let url = directory.appendingPathComponent("device.json")
+        let original = Data(contents.utf8)
+        try original.write(to: url)
+        #expect(!store.load(uid: 1).hasFolders)
+        #expect(throws: (any Error).self) { try store.update(uid: 1) { _ = try $0.createFolder(name: "新分类") } }
+        #expect(try Data(contentsOf: url) == original)
+    }
+}
 
-        let library = store.load(uid: 5)
-        #expect(!library.hasFolders)
-        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        let backup = try #require(files.first { $0.hasPrefix("5.unreadable-") })
-        #expect(try Data(contentsOf: directory.appendingPathComponent(backup)) == original)
+struct CollectionFolderPaletteTests {
+    @Test func indexIsStableAcrossLaunches() {
+        // 固定值：算法一旦改动，已有分类的颜色会整体变掉，这里提前拦住
+        #expect(CollectionFolderPalette.index(for: "服务器") == 6)
+        #expect(CollectionFolderPalette.index(for: "羊毛") == 2)
+        #expect(CollectionFolderPalette.index(for: "教程") == 1)
+        #expect(CollectionFolderPalette.index(for: "Server") == 2)
     }
 
-    @Test func newerFileVersionIsBackedUpNotDecodedAsCurrent() throws {
-        let (store, directory) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        var library = CollectionFolderLibrary(uid: 5)
-        library.version = CollectionFolderLibrary.currentVersion + 1
-        _ = try store.update(uid: library.uid) { $0 = library }
+    @Test func surroundingWhitespaceDoesNotChangeColor() {
+        #expect(CollectionFolderPalette.index(for: "  服务器\n") == CollectionFolderPalette.index(for: "服务器"))
+    }
 
-        #expect(store.load(uid: 5).version == CollectionFolderLibrary.currentVersion)
-        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        #expect(files.contains { $0.hasPrefix("5.unreadable-") })
+    @Test func everyIndexStaysInsidePalette() {
+        let names = (0..<200).map { "分类 \($0)" } + ["", "🌟", String(repeating: "长", count: 300)]
+        let indexes = Set(names.map(CollectionFolderPalette.index(for:)))
+        #expect(indexes.allSatisfy { (0..<CollectionFolderPalette.count).contains($0) })
+        #expect(indexes.count == CollectionFolderPalette.count)
     }
 }

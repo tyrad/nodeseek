@@ -2,7 +2,7 @@
 //  CollectionFolders.swift
 //  nodeseek
 //
-//  收藏分类只保存在本机，按 NodeSeek 账号分开。
+//  本机共用分类；收藏归属、帖子排序与数量按 NodeSeek 账号分开。
 //  删除只打标记不真正移除，后续接 iCloud 同步时可以按 updatedAt 合并。
 //
 
@@ -36,18 +36,17 @@ nonisolated enum CollectionFolderError: Error, Equatable {
     case folderNotFound
 }
 
-nonisolated struct CollectionFolderLibrary: Codable, Equatable, Sendable {
-    static let currentVersion = 1
+nonisolated struct CollectionFolderLibrary: Equatable, Sendable {
     /// 相邻排序值的差小于这个数时重新编号，避免浮点精度耗尽。
     static let minimumSortGap = 1e-6
 
-    var version: Int
     let uid: Int
+    /// 上一次完整读取的站点总数。还没读完时为 nil，0 表示已确认没有收藏。
+    var cachedTotalCount: Int?
     private(set) var folders: [CollectionFolder]
     private(set) var entries: [CollectionFolderEntry]
 
     init(uid: Int, folders: [CollectionFolder] = [], entries: [CollectionFolderEntry] = []) {
-        self.version = Self.currentVersion
         self.uid = uid
         self.folders = folders
         self.entries = entries
@@ -190,27 +189,23 @@ nonisolated struct CollectionFolderLibrary: Codable, Equatable, Sendable {
 
     /// 取消收藏成功后清掉分类记录。
     mutating func removePosts(_ postIDs: Set<Int>, now: Date = Date()) {
+        if let total = cachedTotalCount { cachedTotalCount = max(0, total - postIDs.count) }
         for i in entries.indices where postIDs.contains(entries[i].postID) && !entries[i].isDeleted {
             entries[i].isDeleted = true
             entries[i].updatedAt = now
         }
     }
 
-    /// 用站点的完整收藏列表校正本地记录：网页端已取消的帖子移出分类，标题跟着站点更新。
-    /// 只能传入完整列表；只拉到部分页时不要调用，否则会误删。
-    mutating func reconcile(withCompleteList posts: [CollectionFolderPost], now: Date = Date()) {
+    /// 用站点返回的帖子更新分类里的标题。
+    /// 站点列表里没有的帖子不移出分类：翻页途中有帖子被取消时后面的帖子会前移，列表可能漏帖，
+    /// 分类只在本机明确操作（取消收藏、移出分类）时删除。
+    mutating func updateTitles(from posts: [CollectionFolderPost], now: Date = Date()) {
         var titles: [Int: String] = [:]
         for post in posts where titles[post.postID] == nil { titles[post.postID] = post.title }
         for i in entries.indices where !entries[i].isDeleted {
-            if let title = titles[entries[i].postID] {
-                if !title.isEmpty, title != entries[i].title {
-                    entries[i].title = title
-                    entries[i].updatedAt = now
-                }
-            } else {
-                entries[i].isDeleted = true
-                entries[i].updatedAt = now
-            }
+            guard let title = titles[entries[i].postID], !title.isEmpty, title != entries[i].title else { continue }
+            entries[i].title = title
+            entries[i].updatedAt = now
         }
     }
 
@@ -267,7 +262,46 @@ nonisolated struct CollectionFolderLibrary: Codable, Equatable, Sendable {
     }
 }
 
-/// 每个账号一个 JSON 文件，原子替换写入。文件读不出时先备份再从空白开始，不覆盖原文件。
+/// 一次原子写入同时保存共享分类和各账号私有的帖子归属。
+private nonisolated struct DeviceCollectionFolders: Codable {
+    struct Account: Codable {
+        var cachedTotalCount: Int?
+        var entries: [CollectionFolderEntry]
+    }
+
+    static let currentVersion = 1
+    var version = currentVersion
+    var folders: [CollectionFolder] = []
+    var accounts: [Int: Account] = [:]
+
+    func library(uid: Int) -> CollectionFolderLibrary {
+        let account = accounts[uid]
+        var library = CollectionFolderLibrary(uid: uid, folders: folders, entries: account?.entries ?? [])
+        library.cachedTotalCount = account?.cachedTotalCount
+        return library
+    }
+
+    mutating func apply(_ next: CollectionFolderLibrary) {
+        let previouslyActive = Set(folders.lazy.filter { !$0.isDeleted }.map(\.id))
+        folders = next.folders
+        accounts[next.uid] = Account(cachedTotalCount: next.cachedTotalCount, entries: next.entries)
+
+        let deleted = folders.filter { $0.isDeleted && previouslyActive.contains($0.id) }
+        guard !deleted.isEmpty else { return }
+        let dates = Dictionary(uniqueKeysWithValues: deleted.map { ($0.id, $0.updatedAt) })
+        for uid in Array(accounts.keys) where uid != next.uid {
+            guard var account = accounts[uid] else { continue }
+            for i in account.entries.indices where !account.entries[i].isDeleted {
+                if let date = dates[account.entries[i].folderID] {
+                    account.entries[i].isDeleted = true
+                    account.entries[i].updatedAt = date
+                }
+            }
+            accounts[uid] = account
+        }
+    }
+}
+
 nonisolated final class CollectionFolderStore: @unchecked Sendable {
     private let directory: URL
     private let fileManager: FileManager
@@ -284,46 +318,42 @@ nonisolated final class CollectionFolderStore: @unchecked Sendable {
         return base.appendingPathComponent("CollectionFolders", isDirectory: true)
     }
 
-    func fileURL(uid: Int) -> URL {
-        directory.appendingPathComponent("\(uid).json", isDirectory: false)
-    }
+    private var deviceFile: URL { directory.appendingPathComponent("device.json") }
 
     func load(uid: Int) -> CollectionFolderLibrary {
-        Self.lock.withLock { (try? read(uid: uid)) ?? CollectionFolderLibrary(uid: uid) }
+        Self.lock.withLock { (try? read().library(uid: uid)) ?? CollectionFolderLibrary(uid: uid) }
     }
 
-    // 各收藏页可持有独立的 Store；读、改、写必须共用同一把锁。
     func update(uid: Int, _ change: (inout CollectionFolderLibrary) throws -> Void) throws -> CollectionFolderLibrary {
         try Self.lock.withLock {
-            let previous = try read(uid: uid)
+            var device = try read()
+            let previous = device.library(uid: uid)
             var next = previous
             try change(&next)
-            if next != previous { try write(next) }
+            if next != previous {
+                device.apply(next)
+                try write(device)
+            }
             return next
         }
     }
 
-    private func read(uid: Int) throws -> CollectionFolderLibrary {
-        let url = fileURL(uid: uid)
+    private func read() throws -> DeviceCollectionFolders {
         let data: Data
         do {
-            data = try Data(contentsOf: url)
+            data = try Data(contentsOf: deviceFile)
         } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
-            return CollectionFolderLibrary(uid: uid)
+            return DeviceCollectionFolders()
         }
-        if let library = try? Self.decoder.decode(CollectionFolderLibrary.self, from: data),
-           library.uid == uid, library.version <= CollectionFolderLibrary.currentVersion {
-            return library
-        }
-        let backup = url.deletingPathExtension().appendingPathExtension("unreadable-\(UUID().uuidString).json")
-        try fileManager.moveItem(at: url, to: backup)
-        return CollectionFolderLibrary(uid: uid)
+        // 新格式不可读时保留原文件，写操作也会在这里停止，避免覆盖现有收藏分类。
+        let device = try Self.decoder.decode(DeviceCollectionFolders.self, from: data)
+        guard device.version == DeviceCollectionFolders.currentVersion else { throw CocoaError(.fileReadCorruptFile) }
+        return device
     }
 
-    private func write(_ library: CollectionFolderLibrary) throws {
+    private func write(_ device: DeviceCollectionFolders) throws {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let data = try Self.encoder.encode(library)
-        try data.write(to: fileURL(uid: library.uid), options: [.atomic])
+        try Self.encoder.encode(device).write(to: deviceFile, options: .atomic)
     }
 
     private static let encoder: JSONEncoder = {

@@ -23,6 +23,7 @@ final class UserContentEmptyView: UIStackView {
         axis = .vertical
         alignment = .center
         spacing = 8
+        isUserInteractionEnabled = false
         isHidden = true
         self.accessibilityIdentifier = accessibilityIdentifier
         translatesAutoresizingMaskIntoConstraints = false
@@ -57,6 +58,20 @@ final class UserContentEmptyView: UIStackView {
 
     required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    private(set) var actionButton: UIButton?
+
+    func addActionButton(_ button: UIButton) {
+        actionButton = button
+        addArrangedSubview(button)
+        isUserInteractionEnabled = true
+    }
+
+    // 只有按钮接收触摸，空态文案和留白上的手势仍交给下方列表。
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard let button = actionButton, !button.isHidden else { return false }
+        return button.point(inside: convert(point, to: button), with: event)
     }
 
     func update(title: String, message: String) {

@@ -24,7 +24,7 @@ final class CollectionMigrationBenchmarkTests: XCTestCase {
             let controller = UserCollectionsViewController(uid: 1, client: client)
             window.rootViewController = controller
             window.isHidden = false
-            let table = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UITableView }.first)
+            let table = controller.tableView
             while table.numberOfRows(inSection: 0) != 60 || table.visibleCells.isEmpty {
                 guard CACurrentMediaTime() - start < 5 else { XCTFail("收藏首屏超时"); return }
                 try await Task.sleep(nanoseconds: 2_000_000)

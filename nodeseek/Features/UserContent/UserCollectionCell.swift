@@ -1,78 +1,117 @@
 import UIKit
 
+/// 通栏收藏行：「全部」视图下在标题下方用极轻色点标出所属分类；自建分类里行首展示极轻等宽序号。
 final class UserCollectionCell: UITableViewCell {
-    private let card = UIView()
-    private let title = UILabel()
-    /// 「全部」视图里标出帖子所在的分类。
-    private let folderLabel = UILabel()
-    private let textStack = UIStackView()
-    private var folderName: String?
-    private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward"))
+    struct Folder {
+        let name: String
+        let color: UIColor
+    }
+
+    private let indexLabel = UILabel()
+    private let titleLabel = UILabel()
+    private let metaDot = CollectionFolderDotView(diameter: 6)
+    private let metaLabel = UILabel()
+    private let metaRow = UIStackView()
+    private let bodyStack = UIStackView()
+    private let rowStack = UIStackView()
+
+    private var currentTitle = ""
+    private var folder: Folder?
+    private var hasIndex = false
+    private lazy var indexWidth = indexLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
     private var appliedOffset: CGFloat?
     private var appliedCategory: UIContentSizeCategory?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        selectionStyle = .none
-        backgroundColor = .clear
-        card.backgroundColor = .secondarySystemGroupedBackground
-        card.layer.cornerRadius = 14
-        card.layer.cornerCurve = .continuous
-        card.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(card)
-        title.textColor = ReadingColors.text
-        title.numberOfLines = 3
-        chevron.tintColor = .tertiaryLabel
-        chevron.setContentHuggingPriority(.required, for: .horizontal)
-        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
-        folderLabel.textColor = .secondaryLabel
-        folderLabel.numberOfLines = 1
-        folderLabel.isHidden = true
-        textStack.axis = .vertical
-        textStack.spacing = 4
-        textStack.addArrangedSubview(title)
-        textStack.addArrangedSubview(folderLabel)
-        textStack.translatesAutoresizingMaskIntoConstraints = false
-        chevron.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(textStack)
-        card.addSubview(chevron)
+        backgroundColor = .systemBackground
+
+        indexLabel.textAlignment = .right
+        indexLabel.textColor = .tertiaryLabel
+        indexLabel.setContentHuggingPriority(.required, for: .horizontal)
+        indexLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        indexLabel.isHidden = true
+
+        titleLabel.textColor = ReadingColors.text
+        titleLabel.numberOfLines = 2
+        titleLabel.lineBreakMode = .byTruncatingTail
+
+        metaLabel.textColor = .secondaryLabel
+        metaLabel.numberOfLines = 1
+        metaLabel.lineBreakMode = .byTruncatingTail
+
+        metaRow.axis = .horizontal
+        metaRow.alignment = .center
+        metaRow.spacing = 5
+        metaRow.addArrangedSubview(metaDot)
+        metaRow.addArrangedSubview(metaLabel)
+        metaRow.isHidden = true
+
+        bodyStack.axis = .vertical
+        bodyStack.alignment = .leading
+        bodyStack.spacing = 5
+        bodyStack.addArrangedSubview(titleLabel)
+        bodyStack.addArrangedSubview(metaRow)
+
+        rowStack.axis = .horizontal
+        rowStack.alignment = .firstBaseline
+        rowStack.spacing = 11
+        rowStack.addArrangedSubview(indexLabel)
+        rowStack.addArrangedSubview(bodyStack)
+        rowStack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(rowStack)
+
         NSLayoutConstraint.activate([
-            card.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-            card.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-            card.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 5),
-            card.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -5),
-            textStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-            textStack.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -10),
-            textStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
-            textStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -14),
-            chevron.centerYAnchor.constraint(equalTo: textStack.centerYAnchor),
-            chevron.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14)
+            rowStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            rowStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            rowStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 13),
+            rowStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -13),
+            indexWidth
         ])
+
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(_ record: UserCollectionRecord, folderName: String? = nil) {
-        title.text = record.title
-        self.folderName = folderName
-        folderLabel.isHidden = folderName == nil
+    /// folder 只在「全部」视图里传；index 只在自建分类里传，从 1 开始。
+    func configure(_ record: UserCollectionRecord, folder: Folder? = nil, index: Int? = nil) {
+        currentTitle = record.title
+        self.folder = folder
+        hasIndex = index != nil
+
+        if let index {
+            indexLabel.text = index < 100 ? String(format: "%02ld", index) : "\(index)"
+            indexLabel.isHidden = false
+        } else {
+            indexLabel.text = nil
+            indexLabel.isHidden = true
+        }
+
+        if let folder {
+            metaDot.backgroundColor = folder.color
+            metaLabel.text = folder.name
+            metaRow.isHidden = false
+        } else {
+            metaLabel.text = nil
+            metaRow.isHidden = true
+        }
+
+        appliedOffset = nil
         applyTypography()
-        applyFolderText()
+        updateSeparatorInset()
         accessibilityIdentifier = "user-collection-post-\(record.postID)"
         accessibilityLabel = record.title
-        accessibilityValue = folderName
-    }
-
-    override func setEditing(_ editing: Bool, animated: Bool) {
-        super.setEditing(editing, animated: animated)
-        chevron.isHidden = editing
+        accessibilityValue = folder?.name
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
-        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory { applyTypography() }
+        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            applyTypography()
+            updateSeparatorInset()
+        }
     }
 
     private func applyTypography() {
@@ -81,39 +120,40 @@ final class UserCollectionCell: UITableViewCell {
         guard appliedOffset != offset || appliedCategory != category else { return }
         appliedOffset = offset
         appliedCategory = category
-        title.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: AppTypography.listTitleFont(pointOffset: offset), compatibleWith: traitCollection)
-        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: AppTypography.listMetadataFont(pointOffset: offset), compatibleWith: traitCollection)
-        folderLabel.font = font
-        applyFolderText()
-        chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: font, scale: .small)
+
+        let titleFont = CollectionFolderStyle.scaledFont(16, weight: .regular, style: .body, traits: traitCollection)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 2.5
+        paragraph.lineBreakMode = .byTruncatingTail
+        titleLabel.attributedText = NSAttributedString(
+            string: currentTitle,
+            attributes: [
+                .font: titleFont,
+                .foregroundColor: ReadingColors.text,
+                .paragraphStyle: paragraph
+            ]
+        )
+
+        let indexFont = CollectionFolderStyle.scaledFont(
+            12,
+            weight: .medium,
+            style: .caption1,
+            traits: traitCollection,
+            monospacedDigits: true
+        )
+        indexLabel.font = indexFont
+        indexWidth.constant = ceil(("00" as NSString).size(withAttributes: [.font: indexFont]).width)
+
+        metaLabel.font = CollectionFolderStyle.scaledFont(12, weight: .medium, style: .caption1, traits: traitCollection)
     }
 
-    private func applyFolderText() {
-        guard let folderName, let font = folderLabel.font else {
-            folderLabel.attributedText = nil
-            return
-        }
-        let symbol = UIImage(systemName: "folder.fill", withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))?
-            .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal)
-        let text = NSMutableAttributedString()
-        if let symbol {
-            text.append(NSAttributedString(attachment: NSTextAttachment(image: symbol)))
-            text.append(NSAttributedString(string: " "))
-        }
-        text.append(NSAttributedString(string: folderName))
-        text.addAttributes([.font: font, .foregroundColor: UIColor.secondaryLabel], range: NSRange(location: 0, length: text.length))
-        folderLabel.attributedText = text
-    }
-
-    override func setHighlighted(_ highlighted: Bool, animated: Bool) {
-        super.setHighlighted(highlighted, animated: animated)
-        card.backgroundColor = highlighted ? .tertiarySystemGroupedBackground : .secondarySystemGroupedBackground
+    private func updateSeparatorInset() {
+        let leading: CGFloat = hasIndex ? (16 + indexWidth.constant + 11) : 16
+        separatorInset = UIEdgeInsets(top: 0, left: leading, bottom: 0, right: 16)
     }
 }
 
-final class UserCollectionSkeletonCell: UserContentSkeletonCell {
-    override var showsCard: Bool { true }
-}
+final class UserCollectionSkeletonCell: UserContentSkeletonCell {}
 
 class UserContentSkeletonCell: UITableViewCell {
     var showsCard: Bool { false }

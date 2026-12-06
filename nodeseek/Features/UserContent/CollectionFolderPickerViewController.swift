@@ -65,11 +65,13 @@ final class CollectionFolderPickerViewController: UITableViewController {
             cell.accessibilityIdentifier = "collection-folder-picker-new"
         } else if indexPath.row == 0 {
             content.text = UserContentL10n.text("未分类")
+            content.image = CollectionFolderStyle.listIcon(color: CollectionFolderStyle.uncategorizedColor, symbolName: "tray.fill")
             if case .some(.none) = currentFolderID { cell.accessoryType = .checkmark }
             cell.accessibilityIdentifier = "collection-folder-picker-uncategorized"
         } else {
             let folder = folders[indexPath.row - 1]
             content.text = folder.name
+            content.image = CollectionFolderStyle.listIcon(color: CollectionFolderStyle.color(forName: folder.name))
             content.secondaryText = library.count(in: folder.id).formatted()
             if case .some(.some(let id)) = currentFolderID, id == folder.id { cell.accessoryType = .checkmark }
             cell.accessibilityIdentifier = "collection-folder-picker-\(indexPath.row - 1)"
@@ -101,36 +103,5 @@ final class CollectionFolderPickerViewController: UITableViewController {
             guard updateLibrary({ id = try $0.createFolder(name: name).id }) != nil, let id else { return }
             finish(with: id)
         }
-    }
-}
-
-/// 新建和改名共用的输入框；名称为空时「保存」不可点。
-enum CollectionFolderNamePrompt {
-    @MainActor
-    static func present(
-        on presenter: UIViewController,
-        title: String,
-        initialName: String?,
-        onSave: @escaping (String) -> Void
-    ) {
-        let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
-        let save = UIAlertAction(title: UserContentL10n.text("保存"), style: .default) { [weak alert] _ in
-            onSave(alert?.textFields?.first?.text ?? "")
-        }
-        alert.addTextField { field in
-            field.text = initialName
-            field.placeholder = UserContentL10n.text("分类名称")
-            field.clearButtonMode = .whileEditing
-            field.returnKeyType = .done
-            field.accessibilityIdentifier = "collection-folder-name-field"
-            field.addAction(UIAction { [weak field] _ in
-                save.isEnabled = !(field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }, for: .editingChanged)
-        }
-        save.isEnabled = !(initialName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        alert.addAction(UIAlertAction(title: UserContentL10n.text("取消"), style: .cancel))
-        alert.addAction(save)
-        alert.preferredAction = save
-        presenter.present(alert, animated: true)
     }
 }

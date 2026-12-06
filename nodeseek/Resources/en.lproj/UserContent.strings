@@ -17,22 +17,37 @@
 "不再关注「%@」？" = "Unfollow %@?";
 
 /* 收藏分类 */
+"全部" = "All";
+"全部收藏" = "All Favorites";
+"分类" = "Folders";
+"管理" = "Manage";
+"%ld 篇" = "Posts: %ld";
+"从未分类导入" = "Import from Uncategorized";
+"导入到「%@」" = "Import into “%@”";
+"确定" = "Confirm";
+"排序" = "Reorder";
+"拖动右侧手柄可调整顺序" = "Drag the handles on the right to reorder posts.";
+"调整顺序" = "Reorder";
+"删除分类" = "Delete Folder";
+"用分类整理收藏" = "Organize Favorites";
+"保存在本机与 iCloud，不上传 NodeSeek" = "Saved on device & iCloud, never uploaded";
+"新建" = "New";
+"标识色随名称自动生成" = "Color is generated from name";
+"分类保存在本机和你的 iCloud，不会上传到 NodeSeek。" = "Folders are saved on this device and in your iCloud, never uploaded to NodeSeek.";
+"关闭" = "Close";
+"本机各账号共用分类，各自整理自己的收藏。分类保存在本机和你的 iCloud，不会上传到 NodeSeek。" = "Accounts on this device share folders. Each account organizes its own favorites. Folders are stored on this device and in your iCloud and are never uploaded to NodeSeek.";
 "%ld 篇帖子" = "Posts: %ld";
 "「%@」还没有帖子" = "No Posts in “%@”";
-"保存" = "Save";
 "全选" = "Select All";
-"全部" = "All";
 "其中 %ld 篇帖子会移到「未分类」，收藏不受影响。" = "Posts in this folder (%ld) will move to Uncategorized. Your favorites stay.";
 "分类保存失败，请稍后再试。" = "Couldn’t save folders. Try again later.";
-"分类只保存在本机，并按当前账号分开。点名称改名，拖动右侧调整顺序。" = "Folders are stored on this device for the current account. Tap a name to rename it; drag to reorder.";
 "分类名称" = "Folder Name";
 "删除" = "Delete";
 "删除「%@」？" = "Delete “%@”?";
 "取消" = "Cancel";
 "取消全选" = "Deselect All";
-"取消收藏 %ld 篇帖子？" = "Unfavorite Selected Posts (%ld)?";
 "固定" = "Fixed";
-"在其他分类里左滑帖子，选择「移动」。" = "Swipe left on a post in another folder and choose Move.";
+"在全部收藏里长按帖子，选择「移至分类」。" = "Long-press a post in All Favorites and choose Move to Folder.";
 "已移至「%@」" = "Moved to “%@”";
 "已选择 %ld 项" = "Selected: %ld";
 "我的分类" = "My Folders";
@@ -44,8 +59,8 @@
 "移动" = "Move";
 "移至分类" = "Move to Folder";
 "管理分类" = "Manage Folders";
-"编辑" = "Edit";
 "轻点改名" = "Tap to rename";
+"批量编辑" = "Batch Edit";
 "选择帖子" = "Select Posts";
 "重命名分类" = "Rename Folder";
 
@@ -107,3 +122,18 @@
 "签到 %ld 天 · 累计 %ld 个" = "%ld d · %ld total";
 "未读取" = "Not loaded";
 "最佳" = "Best";
+
+// 清理已取消的收藏
+"清理已取消的收藏" = "Clean Up Removed Favorites";
+"在网页端或其他设备取消收藏的帖子不会自动移出分类。清理时会重新读取全部收藏，确认后再移出。" = "Posts you unfavorite on the web or another device stay in their categories. Cleanup reloads all your favorites and removes them after you confirm.";
+"正在核对收藏…" = "Checking Favorites…";
+"已读取 %ld 页" = "Pages loaded: %ld";
+"分类都已同步" = "Categories Are Up to Date";
+"没有需要清理的帖子。" = "There are no posts to clean up.";
+"未能完成清理" = "Couldn’t Finish Cleanup";
+"核对期间收藏有变化，请稍后再试。" = "Your favorites changed while checking. Try again later.";
+"等 %ld 篇" = "Total: %ld";
+"移出 %ld 篇已取消的收藏？" = "Remove Unfavorited Posts (%ld)?";
+"移出" = "Remove";
+"已移出 %ld 篇" = "Posts removed: %ld";
+"好" = "OK";

@@ -7,7 +7,7 @@
 
 import Foundation
 
-nonisolated enum CollectionFolderFilter: Equatable, Sendable {
+nonisolated enum CollectionFolderFilter: Hashable, Sendable {
     case all
     case uncategorized
     case folder(String)
