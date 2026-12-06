@@ -30,18 +30,15 @@ struct WebViewUserFollowSubmitter: UserFollowSubmitting {
         let object = try await withHiddenWebViewPageActionLoader(
             logMessage: "准备通过隐藏 WebView 提交\(actionName): path=\(apiPath), referer=\(referer.absoluteString)"
         ) { loader in
-            // 通知标记已读的脚本就是通用的「页面内 POST JSON」，这里直接复用
-            try await loader.runPageAutomationScript(
-                pageURL: referer,
-                source: NotificationMarkViewedAutomationScript.source,
-                arguments: ["apiPath": apiPath, "bodyJSON": bodyJSON],
+            try await WebViewJSONPost.submit(
+                using: loader, pageURL: referer, apiPath: apiPath,
+                bodyJSON: bodyJSON,
                 timeoutInterval: timeoutInterval,
-                actionName: actionName,
-                decodeResult: NotificationMarkViewedAutomationScript.decodeResult
+                actionName: actionName
             )
         }
         let ok = object["ok"] as? Bool ?? false
-        let message = (object["response"] as? [String: Any])?["message"] as? String ?? object["message"] as? String
+        let message = object["message"] as? String ?? (object["response"] as? [String: Any])?["message"] as? String
         let status = (object["statusCode"] as? NSNumber)?.intValue
         AppLog.info(
             .webView,

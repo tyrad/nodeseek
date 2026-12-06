@@ -360,6 +360,25 @@ struct NodeSeekUserContentClientTests {
         #expect(submitter.calls.first?.referer == NodeSeekSite.baseURL)
     }
 
+    @Test func followAndUnfollowDecodeRealWebViewResults() async throws {
+        for follow in [true, false] {
+            let path = follow ? "/api/fans/add" : "/api/fans/del"
+            let successPage = try WebViewJSONPostFixture.page(path: path, body: #"{"success":true}"#)
+            try await NodeSeekUserContentClient(baseURL: successPage).setFollowing(follow, uid: 9)
+
+            let rejections = [(#"{"success":false,"message":"denied"}"#, "denied"), (#"{"message":"added"}"#, "added")]
+            for (rejection, expectedMessage) in rejections {
+                let page = try WebViewJSONPostFixture.page(path: path, body: rejection)
+                do {
+                    try await NodeSeekUserContentClient(baseURL: page).setFollowing(follow, uid: 9)
+                    Issue.record("缺少成功确认时应显示接口提示")
+                } catch UserContentClientError.rejected(let message) {
+                    #expect(message == expectedMessage)
+                }
+            }
+        }
+    }
+
     @Test func followFailureCarriesServerMessage() async throws {
         let submitter = FollowSubmitterStub()
         submitter.error = UserContentClientError.rejected("用户未登录")

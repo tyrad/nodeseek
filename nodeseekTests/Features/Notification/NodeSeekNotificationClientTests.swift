@@ -34,14 +34,9 @@ struct NodeSeekNotificationClientTests {
     }
 
     @Test func markViewedBridgeReturnsCompactJSONAndSubmitsOnce() async throws {
-        let web = WKWebView()
-        let script = """
-        let requests = 0;
-        window.fetch = async () => {
-            window.markViewedRequestCount = ++requests;
-            return new Response(fixture, {status: httpStatus});
-        };
-        """ + "\n" + NotificationMarkViewedAutomationScript.source
+        let channel = HiddenWebViewChannel.isolated(UUID())
+        let loader = HiddenWebViewLoader.loader(for: channel)
+        defer { HiddenWebViewLoader.releaseLoader(for: channel) }
         let cases = [
             (200, #"{"success":true,"unused":""# + String(repeating: "A", count: 8192) + #""}"#, true, "submitted"),
             (200, #"{"success":false,"message":"denied"}"#, false, "server_error"),
@@ -49,22 +44,24 @@ struct NodeSeekNotificationClientTests {
             (503, #"{"error":"unavailable"}"#, false, "server_error")
         ]
         for (status, body, ok, reason) in cases {
-            let result = try await web.callAsyncJavaScript(script, arguments: [
-                "fixture": body, "httpStatus": status, "timeoutMs": 1000, "bodyJSON": "", "apiPath": "/fixture"
-            ], in: nil, contentWorld: .page)
-            let text = try #require(result as? String)
-            #expect(text.utf8.count < 512)
-            let object = try #require(NotificationMarkViewedAutomationScript.decodeResult(text))
+            let page = try WebViewJSONPostFixture.page(path: "/fixture", body: body, status: status)
+            let object = try await WebViewJSONPost.submit(using: loader, pageURL: page, apiPath: "/fixture",
+                                                         bodyJSON: "", timeoutInterval: 5, actionName: "标记已读")
+            let data = try JSONSerialization.data(withJSONObject: object)
+            #expect(data.count < 512)
             let response = NodeSeekNotificationMarkViewedAutomationResponse(object: object)
             #expect(response.ok == ok)
             #expect(response.reason == reason)
             #expect(response.statusCode == status)
             #expect(response.bodyLength == body.utf16.count)
             if status == 503 { #expect(response.message == "unavailable") }
-            let requests = try await web.evaluateJavaScript("window.markViewedRequestCount") as? Int
-            #expect(requests == 1)
+            let count = try await loader.runPageAutomationScript(
+                pageURL: page, source: "return {count: window.requestCount};", arguments: [:],
+                timeoutInterval: 5, actionName: "读取请求次数"
+            )
+            #expect(count["count"] as? Int == 1)
         }
-        #expect(NotificationMarkViewedAutomationScript.decodeResult("invalid JSON") == nil)
+        #expect(WebViewJSONPost.decodeResult("invalid JSON") == nil)
     }
 
     @Test func unsupportedScriptResultIdentifiesTheBridgeInTheToast() {

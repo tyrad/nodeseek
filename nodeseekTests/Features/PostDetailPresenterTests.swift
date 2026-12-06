@@ -1765,24 +1765,34 @@ struct CommentPinTests {
         #expect(!first.comments[index].isPinnedCopy)
     }
 
-    @Test func pinAcknowledgementUsesHTTPStatusAndExplicitSuccessBeforeMessage() throws {
-        try PostDetailInteractor.validatePinResponse([
-            "statusCode": 200, "response": ["success": true, "message": "操作完成"]
-        ], pinned: true)
-        try PostDetailInteractor.validatePinResponse([
-            "statusCode": 200, "body": #"{"message":"removed"}"#
-        ], pinned: false)
-        for response: [String: Any] in [
-            ["statusCode": 200, "response": ["success": false, "message": "added"]],
-            ["statusCode": 403, "response": ["success": true, "message": "added"]],
-            ["statusCode": 200, "response": ["success": true, "message": "removed"]],
-            ["message": "Load failed"]
-        ] {
+    @Test func pinAcknowledgementThroughWebView() async throws {
+        let fallback = DetailListStrings.text("pin-failed")
+        let cases: [(pinned: Bool, status: Int, body: String, errorMessage: String?)] = [
+            (true, 200, #"{"success":true,"message":"操作完成"}"#, nil),
+            (false, 200, #"{"success":true}"#, nil),
+            (true, 200, #"{"message":"added"}"#, nil),
+            (false, 200, #"{"msg":"removed"}"#, nil),
+            (true, 200, #"{"success":false,"message":"added"}"#, fallback),
+            (false, 403, #"{"message":"removed"}"#, fallback),
+            (true, 200, #"{"success":true,"code":200,"message":"removed"}"#, fallback),
+            (false, 200, #"{"message":"added"}"#, fallback),
+            (true, 200, #"{"error":"added"}"#, fallback),
+            (true, 200, #"{"success":1,"message":"added"}"#, fallback),
+            (true, 200, "<html>verification</html>", fallback),
+            (false, 200, "", fallback),
+            (true, 200, #"{"error":"无权置顶","message":"added"}"#, "无权置顶"),
+            (false, 200, #"{"success":false,"message":"无权取消置顶"}"#, "无权取消置顶")
+        ]
+        for item in cases {
+            let page = try WebViewJSONPostFixture.page(path: "/api/content/pin-comment", body: item.body, status: item.status)
+            let post = PostSummary(id: postID, title: "", url: page, authorName: "", nodeName: nil,
+                                   replyCount: 1, lastActivityText: nil)
+            let interactor = PostDetailInteractor(post: post)
             do {
-                try PostDetailInteractor.validatePinResponse(response, pinned: true)
-                Issue.record("失败响应不能确认置顶")
+                try await interactor.setCommentPinned(item.pinned, commentID: 42)
+                #expect(item.errorMessage == nil)
             } catch {
-                #expect(error.localizedDescription == DetailListStrings.text("pin-failed"))
+                #expect(error.localizedDescription == item.errorMessage)
             }
         }
     }

@@ -486,10 +486,9 @@ class PostDetailInteractor: PostDetailInteractorInput {
         let object: [String: Any]
         do {
             object = try await withHiddenWebViewPageActionLoader(logMessage: "提交回复置顶变更") { loader in
-                try await loader.runPageAutomationScript(
-                    pageURL: referer,
-                    source: NotificationMarkViewedAutomationScript.source,
-                    arguments: ["apiPath": "/api/content/pin-comment", "bodyJSON": String(decoding: body, as: UTF8.self)],
+                try await WebViewJSONPost.submit(
+                    using: loader, pageURL: referer, apiPath: "/api/content/pin-comment",
+                    bodyJSON: String(decoding: body, as: UTF8.self),
                     timeoutInterval: 20,
                     actionName: "回复置顶变更"
                 )
@@ -503,16 +502,15 @@ class PostDetailInteractor: PostDetailInteractorInput {
     static func validatePinResponse(_ object: [String: Any], pinned: Bool) throws {
         let fallback = DetailListStrings.text("pin-failed")
         guard let status = object["statusCode"] as? Int else { throw MessageError(message: fallback) }
-        // 脚本遇到缺少 success 的旧式回包时，只返回原始 body。
-        let response = object["response"] as? [String: Any] ?? (object["body"] as? String).flatMap {
-            try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]
-        }
-        let message = ["message", "msg", "error"].compactMap { response?[$0] as? String }.first
+        let response = object["response"] as? [String: Any]
+        let message = response?["message"] as? String
+        let serverError = response?["error"] as? String
         let expectedMessage = pinned ? "added" : "removed"
         let oppositeMessage = pinned ? "removed" : "added"
-        let succeeded = response?["success"] as? Bool ?? (message == expectedMessage)
+        let succeeded = response?["success"] as? Bool ?? (serverError == nil && message == expectedMessage)
         guard (200..<300).contains(status), succeeded, message != oppositeMessage else {
-            let reason = message.flatMap { ["added", "removed", ""].contains($0) ? nil : $0 }
+            let detail = serverError ?? message
+            let reason = detail.flatMap { ["added", "removed", ""].contains($0) ? nil : $0 }
             throw MessageError(message: reason ?? fallback)
         }
     }

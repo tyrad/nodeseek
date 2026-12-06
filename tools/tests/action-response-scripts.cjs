@@ -7,7 +7,7 @@ const names = ['PostCollection', 'PostUpvote', 'PostChickenLeg', 'PostDislike', 
 function source(file, index = 1) {
   return fs.readFileSync(path.join(root, file), 'utf8').split('"""')[index].replaceAll('\\\\', '\\');
 }
-const notification = source('nodeseek/Features/Notification/NotificationMarkViewedAutomationScript.swift');
+const jsonPost = source('nodeseek/AppRuntime/Web/WebViewJSONPost.swift');
 async function run(script, body, status = 200, extra = {}) {
   const post = {getAttribute: () => '123', querySelectorAll: () => []};
   const fetch = async () => ({status, text: async () => body});
@@ -15,12 +15,12 @@ async function run(script, body, status = 200, extra = {}) {
     window: {fetch, setTimeout, clearTimeout}, document: {querySelector: () => post},
     timeoutMs: 100, commentID: 123, postID: 123, action: 'add', apiPath: '/test', bodyJSON: '', ...extra,
   });
-  return script === notification ? JSON.parse(result) : result;
+  return script === jsonPost ? JSON.parse(result) : result;
 }
 (async () => {
   let count = 0;
   const scripts = names.map(name => source('nodeseek/AppRuntime/Web/AutomationScripts/' + name + 'AutomationScript.swift'));
-  scripts.push(notification);
+  scripts.push(jsonPost);
   for (const script of scripts) {
     let timeoutCallback, resolveFetch, calls = 0, cleared = false;
     const pending = run(script, '', 200, {
@@ -66,12 +66,13 @@ async function run(script, body, status = 200, extra = {}) {
     }
     assert.equal((await run(script, '{"message":"denied"}', 403)).response.message, 'denied');
   }
-  const denied = await run(notification, '{"code":42,"message":"Invalid origin"}', 403);
-  assert.equal(denied.response.message, '42 · Invalid origin');
-  const invalid = await run(notification, '{"error":"Session expired"}');
+  const denied = await run(jsonPost, '{"code":42,"message":"Invalid origin"}', 403);
+  assert.equal(denied.message, '42 · Invalid origin');
+  assert.equal(denied.response.message, 'Invalid origin');
+  const invalid = await run(jsonPost, '{"error":"Session expired"}');
   assert.equal(invalid.reason, 'invalid_response');
   assert.equal(invalid.message, 'Session expired');
-  assert.equal((await run(notification, '')).message, 'empty body');
+  assert.equal((await run(jsonPost, '')).message, 'empty body');
   count += 3;
   const discussion = source('nodeseek/AppRuntime/Web/AutomationScripts/NewDiscussionAutomationScript.swift', 3);
   let cleared = false;

@@ -27,16 +27,11 @@ struct WebViewNodeSeekNotificationMarkViewedSubmitter: NodeSeekNotificationMarkV
         let object = try await withHiddenWebViewPageActionLoader(
             logMessage: "准备通过隐藏 WebView 标记通知已读: path=\(request.apiPath), referer=\(referer.absoluteString)"
         ) { loader in
-            try await loader.runPageAutomationScript(
-                pageURL: referer,
-                source: NotificationMarkViewedAutomationScript.source,
-                arguments: [
-                    "apiPath": request.apiPath,
-                    "bodyJSON": request.bodyJSON ?? ""
-                ],
+            try await WebViewJSONPost.submit(
+                using: loader, pageURL: referer, apiPath: request.apiPath,
+                bodyJSON: request.bodyJSON ?? "",
                 timeoutInterval: timeoutInterval,
-                actionName: "通知标记已读",
-                decodeResult: NotificationMarkViewedAutomationScript.decodeResult
+                actionName: "通知标记已读"
             )
         }
 
@@ -115,6 +110,6 @@ struct NodeSeekNotificationMarkViewedAutomationResponse {
         }
         reason = rawReason
         let responseObject = object["response"] as? [String: Any]
-        message = responseObject?["message"] as? String ?? object["message"] as? String
+        message = object["message"] as? String ?? responseObject?["message"] as? String
     }
 }
