@@ -1,0 +1,173 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>帖子板块标识方案</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e9ebee;font-family:-apple-system,"PingFang SC","SF Pro Text",sans-serif;padding:48px 48px 56px;color:#111;width:1446px;-webkit-font-smoothing:antialiased}
+h1{font-size:32px;font-weight:700;letter-spacing:-.5px}
+h3{font-size:22px;font-weight:700;margin:52px 0 6px}
+.sub{color:#6b6b70;font-size:15px;margin:6px 0 22px;line-height:1.6}
+.rules{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:36px}
+.rule{background:#fff;border-radius:16px;padding:14px 16px;font-size:13px;line-height:1.6;color:#48484c}
+.rule b{display:block;color:#111;font-size:14px;margin-bottom:4px}
+.row{display:flex;gap:70px;align-items:flex-start}.cell{width:390px}
+.cap{margin-top:22px;font-size:13.5px;line-height:1.7;color:#3a3a3e}.cap b{display:block;font-size:16px;margin-bottom:4px;color:#111}
+.cap .tagline{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;margin-bottom:6px}
+.rec{background:#111;color:#fff}.alt{background:#d6d6db;color:#3a3a3e}
+.cap ul{padding-left:18px}.cap li{margin:2px 0}
+.phone{--bg:#fff;--label:#000;--label2:rgba(60,60,67,.6);--label3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.12);--fill3:rgba(118,118,128,.12);
+position:relative;width:390px;height:844px;border-radius:55px;background:var(--bg);color:var(--label);overflow:hidden;box-shadow:0 0 0 10px #18181a,0 30px 60px rgba(0,0,0,.25)}
+.phone.dark{--bg:#000;--label:#fff;--label2:rgba(235,235,245,.6);--label3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill3:rgba(118,118,128,.24)}
+svg{display:block;flex:none}
+.status{height:54px;display:flex;align-items:center;justify-content:space-between;padding:8px 36px 0 48px;font-weight:600;font-size:17px}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;border-radius:20px;background:#000;z-index:5}
+.bat{width:25px;height:12px;border:1.5px solid currentColor;border-radius:4px;position:relative}
+.bat::after{content:"";position:absolute;inset:1.5px;width:72%;background:currentColor;border-radius:1.5px}
+.homeind{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:var(--label);z-index:9}
+.top{height:50px;display:flex;align-items:center;padding:0 0 0 12px;gap:14px}
+.cats{flex:1;display:flex;gap:24px;font-size:19px;color:var(--label2);white-space:nowrap;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.cats .on{color:var(--label);font-weight:600;position:relative}
+.cats .on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-9px;width:30px;height:3px;border-radius:2px;background:var(--label)}
+.post{display:flex;gap:10px;padding:8px 12px 8px 16px;position:relative}
+.post+.post::before{content:"";position:absolute;left:0;right:0;top:0;height:.5px;background:var(--sep)}
+.av{width:48px;height:48px;border-radius:9px;flex:none;background:var(--tone);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.92);font-size:18px;font-weight:600;position:relative}
+.tx{flex:1;min-width:0}
+.pt{font-size:17px;line-height:22px;font-weight:500}
+.pt.v{color:var(--label2)}
+.pt .lock{color:#FF3B30;display:inline-flex;align-items:center;gap:2px;vertical-align:-1px}
+.dark .pt .lock{color:#FF453A}
+.pt .pin{display:inline-block;vertical-align:-2px;margin-right:4px;color:var(--label2)}
+.pm{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px;line-height:18px;color:var(--label2);white-space:nowrap;overflow:hidden}
+.pm span{display:flex;align-items:center;gap:3px}
+/* 推荐方案：元信息行首的中性标签 */
+.bt{flex:none;height:18px;padding:0 5px;border-radius:5px;background:var(--fill3);color:var(--label2);font-size:12px;font-weight:500;line-height:18px;letter-spacing:.2px}
+/* 备选 B：标题前缀 */
+.pre{display:inline-block;font-size:13px;font-weight:600;line-height:19px;padding:0 5px;border-radius:5px;margin-right:6px;vertical-align:1px;color:#fff;background:var(--c)}
+/* 备选 C：头像角标 */
+.corner{position:absolute;left:-3px;bottom:-4px;font-size:10px;font-weight:700;line-height:15px;padding:0 4px;border-radius:4px;color:#fff;background:var(--c);box-shadow:0 0 0 2px var(--bg)}
+.sortb{position:absolute;right:0;bottom:270px;width:52px;height:44px;border-radius:22px 0 0 22px;background:#3a3a3c;display:flex;align-items:center;padding-left:15px;color:#fff;opacity:.92}
+.dark .sortb{background:#48484a}
+/* 大字号 */
+.big .pt{font-size:23px;line-height:29px}
+.big .pm{font-size:18px;line-height:23px;flex-wrap:wrap;white-space:normal;row-gap:3px}
+.big .bt{font-size:17px;height:24px;line-height:24px;padding:0 6px;border-radius:6px}
+.big .av{width:48px;height:48px}
+/* 规格放大 */
+.spec{display:flex;gap:40px;align-items:flex-start}
+.zoom{--bg:#fff;--label:#000;--label2:rgba(60,60,67,.6);--sep:rgba(60,60,67,.12);--fill3:rgba(118,118,128,.12);background:#fff;border-radius:20px;padding:28px 32px;width:760px;height:340px;overflow:hidden;color:#000}
+.zoom .z{transform:scale(1.8);transform-origin:left top;width:385px}
+.zoom .z .post{padding-left:0}
+.mk{position:relative}
+.anno{font-size:13px;line-height:1.7;color:#3a3a3e;flex:1}
+.anno table{border-collapse:collapse;width:100%;background:#fff;border-radius:16px;overflow:hidden}
+.anno td{padding:9px 14px;border-top:.5px solid #e2e2e6;vertical-align:top}
+.anno tr:first-child td{border-top:none}
+.anno td:first-child{color:#6b6b70;width:110px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.legend .bt{--fill3:rgba(118,118,128,.12);--label2:rgba(60,60,67,.6)}
+</style></head><body>
+
+<h1>帖子板块标识</h1>
+<p class="sub">首页「全部」混排各板块帖子。目标：读标题时不被打断，想找某类帖子时能沿一条竖线扫到它。<br>数据已就绪：列表解析结果里的 <code>PostSummary.nodeName</code> 就是板块名，无需额外请求。</p>
+
+<div class="rules">
+  <div class="rule"><b>标题优先</b>标识不进标题行，不改变标题起点和换行；标题仍从同一条左边线开始读。</div>
+  <div class="rule"><b>固定位置，竖向可扫</b>标识放在元信息行最前面，每条帖子都在同一个 x 坐标，向下扫一眼就是一列板块名。</div>
+  <div class="rule"><b>黑白主题，不靠颜色</b>16 个板块无法分配可辨认的颜色，也会和站点绿、锁帖红冲突。只用系统灰底和次级文字色，靠文字区分。</div>
+  <div class="rule"><b>只在混排时出现</b>「全部」、搜索结果、收藏等混排列表显示；进入单个板块 Tab 后自动隐藏，避免重复信息。</div>
+</div>
+
+<div class="row" id="row1"></div>
+
+<h3>推荐方案的各种状态</h3>
+<p class="sub">暗黑模式、单板块 Tab 与辅助功能大字号。</p>
+<div class="row" id="row2"></div>
+
+<h3>标签规格</h3>
+<p class="sub">放大 1.8 倍，便于对照尺寸。</p>
+<div class="spec">
+  <div class="zoom"><div class="z" id="zoom"></div></div>
+  <div class="anno">
+    <table>
+      <tr><td>位置</td><td>元信息行第一个元素，位于作者名之前，间距沿用元信息行现有的分隔宽度（约 8pt）。</td></tr>
+      <tr><td>文字</td><td>站点原始板块名（<code>nodeName</code>），12pt Medium，字号比元信息小 1pt，随应用内字号设置和 Dynamic Type 同步缩放。颜色 <code>.secondaryLabel</code>。</td></tr>
+      <tr><td>底</td><td>圆角矩形，高 18pt，左右内边距 5pt，圆角 5pt（与头像 9pt 圆角同一家族）。底色 <code>.tertiarySystemFill</code>，暗黑模式自动加深。</td></tr>
+      <tr><td>已读帖子</td><td>标题变灰，标签不变——标签本身已是次级色，再弱化就难扫到。</td></tr>
+      <tr><td>置顶 / 锁帖</td><td>置顶图钉、锁帖红锁仍留在标题行，与板块标签不在同一行，互不挤占。</td></tr>
+      <tr><td>点击</td><td>首版不可点，整行仍进入帖子，避免小目标误触。后续可评估长按菜单「只看此板块」。</td></tr>
+      <tr><td>窄宽 / 大字号</td><td>元信息行放不下时，优先截断时间，再截断作者名；标签与统计数字保持完整。辅助功能字号下元信息改为换行，标签留在首行。</td></tr>
+      <tr><td>无障碍</td><td>VoiceOver 朗读为「板块 交易」，放在标题之后、作者之前。</td></tr>
+    </table>
+    <div class="legend" id="legend"></div>
+  </div>
+</div>
+
+<script>
+const I={
+ eye:'<svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1 5.5C2.6 2.6 4.8 1 7.5 1s4.9 1.6 6.5 4.5C12.4 8.4 10.2 10 7.5 10S2.6 8.4 1 5.5Z"/><circle cx="7.5" cy="5.5" r="2.1"/></svg>',
+ bub:'<svg width="13" height="12" viewBox="0 0 13 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 1h8A1.5 1.5 0 0 1 12 2.5v4.7a1.5 1.5 0 0 1-1.5 1.5H6L3 11V8.7h-.5A1.5 1.5 0 0 1 1 7.2V2.5A1.5 1.5 0 0 1 2.5 1Z"/></svg>',
+ pin:'<svg class="pin" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" style="display:inline-block"><path d="M10.6 1.2 14.8 5.4l-1.3.6-2.4 2.4.4 3.4-1.2 1.2-2.8-2.8L4 13.7l-1.4.3.3-1.4 3.5-3.5L3.6 6.3l1.2-1.2 3.4.4 2.4-2.4Z"/></svg>',
+ lock:'<svg width="11" height="14" viewBox="0 0 11 14" fill="currentColor"><path d="M2.5 6V4.2a3 3 0 0 1 6 0V6h.3c.9 0 1.7.8 1.7 1.7v4.6c0 .9-.8 1.7-1.7 1.7H2.2C1.3 14 .5 13.2.5 12.3V7.7C.5 6.8 1.3 6 2.2 6Zm1.6 0h2.8V4.2a1.4 1.4 0 0 0-2.8 0Z"/></svg>'
+};
+const COLOR={日常:'#8E8E93',技术:'#007AFF',情报:'#FF9500',测评:'#5856D6',交易:'#34C759',推广:'#FF2D55',Dev:'#30B0C7',拼车:'#AF52DE'};
+const P=[
+ {t:'iLatency 公测，一个新的社区内 Ping 站，邀你共建',a:'酒神',v:195899,r:555,ago:'7h ago',b:'技术',tone:'#8c7ae6',pin:1},
+ {t:'有哥们把反诈逆向了',a:'sivn',v:123,r:5,ago:'3s ago',b:'日常',tone:'#e17099'},
+ {t:'ACCK 首发 US 三网各自优化 CN2 9929 CMIN2 NQ 测试',a:'tongshuai',v:171,r:12,ago:'5s ago',b:'测评',tone:'#3d3d42',vis:1},
+ {t:'25 出 euserv 德鸡一只',a:'Cynthia',v:74,r:8,ago:'7s ago',b:'交易',tone:'#d9a441'},
+ {t:'【抽奖】甲骨文东京免费号 (hotmail 原邮) 1 个',a:'大香蕉哥哥',v:3069,r:629,ago:'13s ago',b:'日常',tone:'#7d8a6a',lock:2},
+ {t:'兄弟们，我强烈建议大家都去让 AI 把自己上网的小鸡做个调优',a:'astom',v:749,r:13,ago:'17s ago',b:'技术',tone:'#5a4f78'},
+ {t:'【收】溢价 2400 求妈咪 GoMa HKG.Pulse.Mini',a:'mzxy',v:270,r:14,ago:'19s ago',b:'交易',tone:'#b98c74'},
+ {t:'日本 8 核 64G 1TSSD 的机器大概多少钱啊？国际互联不错就行。',a:'我有八个肾',v:5,r:0,ago:'24s ago',b:'日常',tone:'#2b2b2e'},
+ {t:'Cloudflare 新出的 Workers 容器到底能不能跑代理',a:'devops',v:412,r:31,ago:'31s ago',b:'Dev',tone:'#4f7fa3'},
+ {t:'【400 收】Panstar DEP Special 月/年 都可以',a:'qq82348074',v:107,r:3,ago:'27s ago',b:'交易',tone:'#c3a84d'},
+];
+const TRADE=[
+ {t:'25 出 euserv 德鸡一只',a:'Cynthia',v:74,r:8,ago:'7s ago',b:'交易',tone:'#d9a441'},
+ {t:'【收】溢价 2400 求妈咪 GoMa HKG.Pulse.Mini',a:'mzxy',v:270,r:14,ago:'19s ago',b:'交易',tone:'#b98c74'},
+ {t:'【400 收】Panstar DEP Special 月/年 都可以 想出的来聊聊',a:'qq82348074',v:107,r:3,ago:'27s ago',b:'交易',tone:'#c3a84d'},
+ {t:'「收」Yuusei 1c1g 小鸡',a:'yuu',v:58,r:2,ago:'40s ago',b:'交易',tone:'#9aa0a6',lock:1},
+ {t:'出 Racknerd 年付 10.99 美元 2C2G 圣何塞，可 push',a:'rn_fan',v:221,r:9,ago:'1m ago',b:'交易',tone:'#6f8f72'},
+ {t:'【出】阿里云国际 1C1G 香港 剩余 9 个月',a:'aliyun',v:96,r:4,ago:'2m ago',b:'交易',tone:'#e08a4d',vis:1},
+ {t:'收一台 Hetzner 独服 AX41，预算 30 欧',a:'hz',v:133,r:6,ago:'3m ago',b:'交易',tone:'#55556b'},
+ {t:'出闲置 Oracle ARM 4C24G 东京，送 IPv6',a:'oci',v:310,r:18,ago:'4m ago',b:'交易',tone:'#a16a8e'},
+ {t:'【收】HKBN 家宽 NAT，长期稳定',a:'hkbn',v:77,r:1,ago:'5m ago',b:'交易',tone:'#4d6fa8'},
+];
+const fmt=n=>n.toString();
+function title(p,mode){
+  let s='';
+  if(p.pin) s+=I.pin;
+  if(mode==='prefix') s+=`<span class="pre" style="--c:${COLOR[p.b]}">${p.b}</span>`;
+  s+=p.t;
+  if(p.lock) s+=` <span class="lock">${I.lock}${p.lock}</span>`;
+  return `<div class="pt${p.vis?' v':''}">${s}</div>`;
+}
+function post(p,mode){
+  const tag = mode==='rec' ? `<span class="bt">${p.b}</span>` : '';
+  const corner = mode==='corner' ? `<span class="corner" style="--c:${COLOR[p.b]}">${p.b}</span>` : '';
+  return `<div class="post"><div class="av" style="--tone:${p.tone}">${p.a[0].toUpperCase()}${corner}</div><div class="tx">${title(p,mode)}
+  <div class="pm">${tag}<span>${p.a}</span><span>${I.eye}${fmt(p.v)}</span><span>${I.bub}${fmt(p.r)}</span><span>${p.ago}</span></div></div></div>`;
+}
+function phone({mode,dark,big,list=P,cat='全部',n=10}){
+  const cats=['全部','日常','技术','情报','测评','交易','拼车'].map(c=>`<span class="${c===cat?'on':''}">${c}</span>`).join('');
+  const menu='<svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3h14M8 10h14M8 17h14"/><circle cx="2.5" cy="3" r=".6" fill="currentColor"/><circle cx="2.5" cy="10" r=".6" fill="currentColor"/><circle cx="2.5" cy="17" r=".6" fill="currentColor"/></svg>';
+  const sort='<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V4M2.5 7.5 6 4l3.5 3.5M14 4v12M10.5 12.5 14 16l3.5-3.5"/></svg>';
+  return `<div class="phone${dark?' dark':''}${big?' big':''}"><div class="island"></div>
+  <div class="status"><span>09:41</span><span style="display:flex;gap:6px;align-items:center"><span style="font-size:13px">5G</span><span class="bat"></span></span></div>
+  <div class="top"><span style="color:var(--label)">${menu}</span><div class="cats">${cats}</div></div>
+  <div style="height:6px"></div>${list.slice(0,n).map(p=>post(p,mode)).join('')}
+  <div class="sortb">${sort}</div><div class="homeind"></div></div>`;
+}
+const cell=(ph,cap)=>`<div class="cell">${ph}<div class="cap">${cap}</div></div>`;
+document.getElementById('row1').innerHTML=
+ cell(phone({mode:'rec'}),`<span class="tagline rec">推荐</span><b>A · 元信息行首的中性标签</b>
+ <ul><li>标题行完全不变，阅读节奏和现在一致。</li><li>所有标签在同一列，竖向一扫就能找到「交易」「测评」。</li><li>灰底次级字，和作者、浏览数同一层级，不抢标题。</li><li>代价：元信息行多占约 40pt，窄屏时时间会先被截断。</li></ul>`)+
+ cell(phone({mode:'prefix'}),`<span class="tagline alt">备选</span><b>B · 标题前缀彩色标签</b>
+ <ul><li>最醒目，扫得最快。</li><li>但标题起点随标签宽度左右跳动，「【收】」类前缀叠在一起更乱，读标题被打断。</li><li>16 个板块要 16 种颜色，和黑白主题、锁帖红、特别关注高亮冲突。</li></ul>`)+
+ cell(phone({mode:'corner'}),`<span class="tagline alt">备选</span><b>C · 头像角标</b>
+ <ul><li>不占文字空间。</li><li>但角标太小，两个汉字 10pt 难读；遮挡头像，用户会误以为是身份徽章。</li><li>依赖颜色记忆，无头像（匿名）帖子没有落点。</li></ul>`);
+document.getElementById('row2').innerHTML=
+ cell(phone({mode:'rec',dark:1}),`<b>暗黑模式</b>底色用 <code>.tertiarySystemFill</code>，在纯黑背景上仍能看出轮廓，但不会比标题更亮。`)+
+ cell(phone({mode:'rec',list:TRADE,cat:'交易',n:9}).replace(/<span class="bt">交易<\/span>/g,''),`<b>单板块 Tab：不显示</b>进入「交易」后每条都是交易帖，标签没有信息量，直接隐藏，元信息行和现在完全一致。`)+
+ cell(phone({mode:'rec',big:1,n:6}),`<b>辅助功能大字号</b>标签随元信息同步放大；一行放不下时元信息换行，标签固定在首行最左侧，仍可竖向扫读。`);
+document.getElementById('zoom').innerHTML=post(P[3],'rec')+post(P[2],'rec');
+document.getElementById('legend').innerHTML=['日常','技术','情报','测评','交易','拼车','推广','生活','Dev','贴图','曝光','内版','无意义','沙盒'].map(b=>`<span class="bt">${b}</span>`).join('');
+</script>
+</body></html>
