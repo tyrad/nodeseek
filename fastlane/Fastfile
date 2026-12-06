@@ -13,7 +13,7 @@ SCHEME = "nodeseek"
 APP_IDENTIFIER = ENV["APP_IDENTIFIER"] || "com.mistj.nodeseek"
 # 桌面小组件扩展，和主 App 一起签名、一起上传。
 WIDGET_IDENTIFIER = "#{APP_IDENTIFIER}.ProbeWidget"
-SIGNED_IDENTIFIERS = [APP_IDENTIFIER, WIDGET_IDENTIFIER].freeze
+SIGNING_TARGETS = { APP_IDENTIFIER => SCHEME, WIDGET_IDENTIFIER => "ProbeWidget" }.freeze
 APP_STORE_CONNECT_APP_ID = ENV["APP_STORE_CONNECT_APP_ID"]
 INFO_PLIST = File.join(ROOT, "nodeseek/Resources/Info.plist")
 BUILD_DIR = File.join(ROOT, "build")
@@ -284,14 +284,6 @@ def write_build_provenance
   File.write(PROVENANCE_PATH, JSON.pretty_generate(provenance))
 end
 
-def app_store_profile_name(identifier = APP_IDENTIFIER)
-  "match AppStore #{identifier}"
-end
-
-def app_store_export_profiles
-  SIGNED_IDENTIFIERS.to_h { |identifier| [identifier, app_store_profile_name(identifier)] }
-end
-
 def fetch_appstore_signing
   match(
     type: "appstore",
@@ -305,14 +297,23 @@ def fetch_appstore_signing
   # App ID 新增能力（如 App Group）后旧描述文件会失效，平时会自动新建；
   # 万一仍拿到旧的，设置 FORCE_PROFILE_REFRESH=1 跑一次强制重新生成。
   force = env_bool("FORCE_PROFILE_REFRESH", default: false)
-  SIGNED_IDENTIFIERS.each do |identifier|
+  SIGNING_TARGETS.to_h do |identifier, target|
     get_provisioning_profile(
       api_key: api_key,
       app_identifier: identifier,
-      provisioning_name: app_store_profile_name(identifier),
-      ignore_profiles_with_different_name: true,
+      provisioning_name: "match AppStore #{identifier}",
       force: force
     )
+    # 旧名称被失效的描述文件占用时，Apple 返回的有效名称可能带后缀。
+    profile_name = lane_context.fetch(:SIGH_NAME)
+    update_code_signing_settings(
+      path: PROJECT,
+      targets: [target],
+      build_configurations: ["Release"],
+      use_automatic_signing: false,
+      profile_name: profile_name
+    )
+    [identifier, profile_name]
   end
 end
 
@@ -330,7 +331,7 @@ platform :ios do
   lane :build do |options|
     setup_ci
     write_build_metadata(options)
-    fetch_appstore_signing
+    profiles = fetch_appstore_signing
     build_app(
       project: PROJECT,
       scheme: SCHEME,
@@ -342,7 +343,7 @@ platform :ios do
       include_symbols: true,
       cloned_source_packages_path: File.join(ROOT, ".build/SourcePackages"),
       export_options: {
-        provisioningProfiles: app_store_export_profiles
+        provisioningProfiles: profiles
       }
     )
     write_build_provenance
@@ -352,7 +353,7 @@ platform :ios do
   lane :beta do |options|
     setup_ci
     write_build_metadata(options)
-    fetch_appstore_signing
+    profiles = fetch_appstore_signing
     build_app(
       project: PROJECT,
       scheme: SCHEME,
@@ -364,7 +365,7 @@ platform :ios do
       include_symbols: true,
       cloned_source_packages_path: File.join(ROOT, ".build/SourcePackages"),
       export_options: {
-        provisioningProfiles: app_store_export_profiles
+        provisioningProfiles: profiles
       }
     )
     verify_ipa_version(options[:version])
