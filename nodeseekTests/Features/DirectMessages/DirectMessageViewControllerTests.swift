@@ -12,6 +12,60 @@ import UIKit
 @Suite(.serialized)
 @MainActor
 struct DirectMessageViewControllerTests {
+    @Test(arguments: ["评论", "示例用户"])
+    func systemNotificationLinksOpenNativePages(label: String) async throws {
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true, profileURL: NodeSeekSite.baseURL.appendingPathComponent("space/31037")))
+        let messages = StubDirectMessageLoader()
+        let history = (1...30).map { id in
+            DirectMessage(id: id, senderID: 5230, receiverID: 31037,
+                          content: "您的 [评论](/post-123-6#60) 被用户 [示例用户](/space/42) 星辰点赞",
+                          createdAt: .now, viewed: 1, isMarkdown: 1)
+        }
+        messages.historyOverride = .init(success: true, peer: .init(id: 5230, name: "系统通知"), messages: history)
+        messages.canFinish = true
+        let conversation = DirectMessageViewController(peerID: 5230, name: "系统通知", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), isForeground: { true })
+        let navigation = UINavigationController(rootViewController: conversation)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        defer {
+            window.rootViewController = nil
+            window.isHidden = true
+        }
+        let table = try #require(conversation.view.firstSubview(of: UITableView.self))
+        try await waitUntil(timeoutNanoseconds: 4_000_000_000) {
+            table.layoutIfNeeded()
+            return table.visibleCells.first?.firstSubview(of: DetailSelectableTextView.self) != nil
+        }
+        // 先回到最早的通知，验证从目标页返回不会跳到最新消息。
+        _ = table.delegate?.scrollViewShouldScrollToTop?(table)
+        table.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
+        table.layoutIfNeeded()
+        let offset = table.contentOffset.y
+        let text = try #require(table.visibleCells.first?.firstSubview(of: DetailSelectableTextView.self))
+        let elements = try #require(text.superview?.accessibilityElements as? [UIAccessibilityElement])
+        let link = try #require(elements.first { $0.accessibilityLabel == label && $0.accessibilityTraits.contains(.link) })
+        #expect(link.accessibilityActivate())
+        if label == "评论" {
+            let detail = try #require(navigation.topViewController as? PostDetailViewController)
+            #expect(detail.sourcePostURL?.path == "/post-123-6")
+            #expect(detail.initialPage == 6)
+            #expect(detail.pendingInitialAnchorID == "60")
+        } else {
+            try #require(navigation.topViewController is UserProfileViewController)
+        }
+        try await waitUntil(timeoutNanoseconds: 3_000_000_000) { navigation.transitionCoordinator == nil }
+        navigation.popViewController(animated: false)
+        #expect(navigation.topViewController === conversation)
+        try await waitUntil { messages.completedLoadCount >= 2 }
+        table.layoutIfNeeded()
+        #expect(abs(table.contentOffset.y - offset) < 1)
+    }
+
     @Test func visibleConversationIsKnownOnlyWhileThePageIsOnScreen() async throws {
         let store = makeCurrentAccountStore()
         await store.save(.init(displayName: "我", isLoggedIn: true,

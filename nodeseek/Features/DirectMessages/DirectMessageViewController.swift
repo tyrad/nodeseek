@@ -1529,7 +1529,16 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
 
     private func openLink(_ url: URL) {
         guard ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil else { return }
-        present(SFSafariViewController(url: url), animated: true)
+        if let uid = UserProfileRouter.nativeUID(for: url) {
+            navigationController?.pushViewController(UserProfileViewController(uid: uid), animated: true)
+        } else if let route = NodeSeekPostRouteResolver.route(for: url, baseURL: NodeSeekSite.baseURL) {
+            let post = PostSummary(id: route.postID, title: "", url: route.url, authorName: "",
+                                   nodeName: nil, replyCount: 0, lastActivityText: nil)
+            let detail = PostDetailRouter.createModule(post: post, page: route.page, initialAnchorID: route.anchorID)
+            navigationController?.pushViewController(detail, animated: true)
+        } else {
+            present(SFSafariViewController(url: url), animated: true)
+        }
     }
 
     private func isSameGroup(_ first: DirectMessage, _ second: DirectMessage) -> Bool {
