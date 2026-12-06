@@ -5,6 +5,7 @@ nonisolated enum AppDeepLink: Equatable, Sendable {
 
     case post(postID: String, page: Int, floor: String?, url: URL)
     case externalWebPage(URL)
+    case hotList(HotListKind)
     case probe(ProbeWidgetLink)
     case user(Int)
     case search(query: String, scope: SearchTarget)
@@ -17,6 +18,10 @@ nonisolated enum AppDeepLink: Equatable, Sendable {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               components.user == nil, components.password == nil, components.port == nil else { return nil }
         switch url.host?.lowercased() {
+        case "hot":
+            guard components.query == nil, components.fragment == nil,
+                  let kind = HotListKind.allCases.first(where: { "/\($0.rawValue)" == components.percentEncodedPath }) else { return nil }
+            return .hotList(kind)
         case "probe":
             return ProbeWidgetLink(url: url).map(Self.probe)
         case "user":

@@ -5,6 +5,7 @@ import WidgetKit
 struct ProbeWidgetBundle: WidgetBundle {
     var body: some Widget {
         ProbeOverviewWidget()
+        HotListWidget()
         ProbeServerWidget()
         ProbeAttentionWidget()
     }

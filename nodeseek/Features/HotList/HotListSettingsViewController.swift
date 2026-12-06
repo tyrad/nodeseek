@@ -286,6 +286,7 @@ final class HotListSettingsViewController: UITableViewController, UITextFieldDel
         guard !isSaving else { return }
         view.endEditing(true)
         settings.resetToDefaults()
+        HotListService.syncWidgetSources()
         loadDrafts()
         tableView.reloadData()
         BottomToast.show(HotListL10n.text("已恢复默认地址"), in: view)
@@ -340,6 +341,7 @@ final class HotListSettingsViewController: UITableViewController, UITextFieldDel
             BottomToast.dismiss(progressToast)
             guard let self, !Task.isCancelled else { return }
             self.settings.setURLs(urls)
+            HotListService.syncWidgetSources()
             self.isSaving = false
             BottomToast.show(HotListL10n.text("已保存"), in: self.view)
             self.navigationController?.popViewController(animated: true)

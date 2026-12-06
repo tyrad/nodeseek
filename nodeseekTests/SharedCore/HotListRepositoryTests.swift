@@ -101,6 +101,39 @@ struct HotListRepositoryTests {
         #expect(state.requests == [HotListKind.realtime.defaultURL, custom])
     }
 
+    @Test func oldSourceFinishingLastPreservesNewSourceCache() async throws {
+        let settings = makeSettings()
+        let oldURL = HotListKind.daily.defaultURL
+        let newURL = URL(string: "https://example.com/new")!
+        let (started, signalStart) = AsyncStream<Void>.makeStream()
+        let (resume, signalResume) = AsyncStream<Void>.makeStream()
+        let repository = HotListRepository(settings: settings) { url in
+            if url == oldURL {
+                signalStart.finish()
+                for await _ in resume {}
+            }
+            return Data(#"{"posts":[]}"#.utf8)
+        }
+        let oldRequest = Task { try await repository.load(.daily) }
+        for await _ in started {}
+        settings.setURLs([.daily: newURL])
+        let current = try await repository.load(.daily)
+        signalResume.finish()
+        await #expect(throws: CancellationError.self) { try await oldRequest.value }
+        #expect(await repository.cachedSnapshot(for: .daily) == current)
+        #expect(await !repository.lastAttemptFailed)
+    }
+
+    @Test func matchingSourceURLsStillReturnTheRequestedRanking() async throws {
+        let state = HotListTestState()
+        let settings = makeSettings()
+        settings.setURLs([.daily: HotListKind.weekly.defaultURL])
+        let repository = makeRepository(state, settings: settings)
+        _ = try await repository.load(.daily)
+        #expect(try await repository.load(.weekly).kind == .weekly)
+        #expect(await repository.cachedSnapshot(for: .daily)?.kind == .daily)
+    }
+
     @Test func settingsStoreOnlyNonDefaultURLs() {
         let settings = makeSettings()
         settings.setURLs([.daily: HotListKind.daily.defaultURL])

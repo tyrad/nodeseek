@@ -17,6 +17,16 @@ struct AppDeepLinkTests {
         return try parse("nsconnect://open?url=\(encoded)")
     }
 
+    @Test(arguments: HotListKind.allCases)
+    func hotWidgetOpensConfiguredRanking(_ kind: HotListKind) throws {
+        #expect(try parse("nsconnect://hot/\(kind.rawValue)") == .hotList(kind))
+    }
+
+    @Test(arguments: ["monthly", "", "weekly/day", "daily?scope=all", "daily#1"])
+    func rejectsInvalidHotWidgetRankings(_ path: String) throws {
+        #expect(try parse("nsconnect://hot/\(path)") == nil)
+    }
+
     @Test func firstPageLinksAreEquivalent() throws {
         let expected = AppDeepLink.post(postID: "893437", page: 1, floor: nil,
                                                     url: NodeSeekSite.postURL(id: "893437", page: 1))

@@ -61,6 +61,10 @@
 		7A2000082FA0000000000001 /* Exceptions for "nodeseek" folder in "ProbeWidget" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppRuntime/Services/HotListHTTPClient.swift,
+				AppRuntime/Storage/HotListWidgetStore.swift,
+				SharedCore/Domain/HotList.swift,
+				SharedCore/Domain/HotListSourceSettings.swift,
 				AppRuntime/Services/Probe/ProbeService.swift,
 				AppRuntime/Services/Probe/ProbeWidgetLoader.swift,
 				AppRuntime/Storage/ProbeInstanceStore.swift,

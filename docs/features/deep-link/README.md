@@ -13,6 +13,7 @@
 | 操作 | 示例 | 行为 |
 | --- | --- | --- |
 | 帖子 | `nsconnect://post/893437-1` | `893437` 是帖子 ID，`1` 是页码，省略页码也打开第一页 |
+| 热榜 | `nsconnect://hot/daily` | 打开对应榜单。支持实时榜（`realtime`）、日榜（`daily`）和周榜（`weekly`） |
 | 指定楼层 | `nsconnect://post/1016685-2?floor=18` | 打开第二页并定位第 18 楼 |
 | 网页 | `nsconnect://open?url=https%3A%2F%2Fwww.nodeseek.com%2Fpost-893437-1` | 接受 HTTP(S)。`nodeseek.com` 和 `www.nodeseek.com` 的帖子及 `/space/<uid>` 进入原生页，其他官方路径忽略，其他域名交给 Safari 浏览控制器 |
 | 用户主页 | `nsconnect://user/12345` | 按正整数 UID 打开原生资料页 |

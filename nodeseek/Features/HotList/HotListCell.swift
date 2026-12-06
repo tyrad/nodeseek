@@ -126,7 +126,7 @@ final class HotListCell: UITableViewCell {
     }
 
     /// 已读标题用次级色，与首页列表一致。
-    func configure(rank: Int, entry: HotListEntry, timeText: String?, isVisited: Bool) {
+    func configure(rank: Int, kind: HotListKind, entry: HotListEntry, timeText: String?, isVisited: Bool) {
         applyFonts()
         representedPostID = String(entry.postID)
         rankLabel.text = "\(rank)"
@@ -150,9 +150,12 @@ final class HotListCell: UITableViewCell {
             HotListL10n.format("回复 %ld", entry.commentCount),
             HotListL10n.format("热度 %ld", Self.scoreValue(entry.score))
         ].compactMap { $0 }.joined(separator: ", ")
-        ImageLoad.url(entry.avatarURL)
-            .toAvatar(requestID: String(entry.postID))
-            .into(avatarImageView)
+        avatarLoader.loadAvatar(into: avatarImageView, postID: String(entry.postID), avatarURL: entry.avatarURL) { [weak self] result in
+            guard case .success = result, rank <= HotListWidgetStore.maxEntries, let id = entry.authorID,
+                  let thumbnail = self?.avatarImageView.image?.preparingThumbnail(of: CGSize(width: 48, height: 48)),
+                  let data = thumbnail.pngData() else { return }
+            HotListWidgetStore.shared.saveAvatar(data, for: id, kind: kind, rank: rank)
+        }
     }
 
     private func applyFonts() {

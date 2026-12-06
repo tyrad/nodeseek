@@ -18,6 +18,27 @@ struct AppDeepLinkRouterTests {
         #expect(nav.viewControllers.count == 2)
     }
 
+    @Test(arguments: [false, true])
+    func hotWidgetSwitchesBetweenAllRankingsWithoutStacking(hasHotTab: Bool) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppNavigationLayoutSettings(userDefaults: defaults)
+        settings.setLayout(hasHotTab ? .tabs : .reading)
+        if hasHotTab { settings.setTabItems([.home, .hot, .me]) }
+        let app = AppRouter(layoutSettings: settings)
+        let nav = try #require(app.makeRootViewController() as? UINavigationController)
+        let router = AppDeepLinkRouter()
+        for kind in [HotListKind.daily, .weekly, .realtime] {
+            let url = try #require(URL(string: "nsconnect://hot/\(kind.rawValue)"))
+            router.open(.hotList(kind), url: url, in: app)
+            let tabs = nav.topViewController as? MainTabBarController
+            let page = try #require((tabs?.selectedViewController ?? nav.topViewController) as? HotListViewController)
+            #expect(page.selectedKind == kind)
+            #expect(nav.viewControllers.count == (hasHotTab ? 1 : 2))
+        }
+    }
+
     @Test func activeLoginKeepsItsNavigationStack() throws {
         let app = AppRouter()
         let nav = try #require(app.makeRootViewController() as? UINavigationController)

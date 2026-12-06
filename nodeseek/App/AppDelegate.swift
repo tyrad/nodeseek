@@ -29,6 +29,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         UNUserNotificationCenter.current().delegate = self
         CrashReportService.configure()
         ProbeSharedStorage.prepareAtLaunch()
+        HotListService.syncWidgetSources()
         if NSClassFromString("XCTestCase") == nil {
             CollectionFolderCloudSync.shared.start()
         }

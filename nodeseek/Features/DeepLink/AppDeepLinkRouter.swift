@@ -23,15 +23,35 @@ final class AppDeepLinkRouter {
         }
         guard nav.presentedViewController == nil, !(top is LoginWebViewController) else { return }
         let visible = (top as? UITabBarController)?.selectedViewController ?? top
-        if case .search = route {
-            // 搜索页常驻 Tab 或允许页内改词，按当前搜索状态去重而不是按实例永久锁死同一地址。
-        } else if visible === lastPage, lastURL == url.absoluteString {
-            return
+        switch route {
+        case .hotList, .search:
+            // 常驻 Tab 内可以切榜或改词，再次打开要按链接恢复目标。
+            break
+        default:
+            if visible === lastPage, lastURL == url.absoluteString { return }
         }
         composeTask?.cancel()
         switch route {
         case let .post(id, page, floor, target):
             app.open(.reply(postID: id, page: page, floor: floor, url: target))
+        case let .hotList(kind):
+            let hot: HotListViewController
+            if let current = visible as? HotListViewController {
+                hot = current
+            } else if let tabs = top as? MainTabBarController, tabs.tabItems.contains(.hot) {
+                tabs.select(.hot)
+                guard let selected = tabs.selectedViewController as? HotListViewController else { return }
+                hot = selected
+            } else {
+                hot = HotListViewController()
+                hot.onSelectPost = { [weak app] post in
+                    app?.push(PostDetailRouter.createModule(post: post, page: 1, initialAnchorID: nil))
+                }
+                app.push(hot)
+            }
+            hot.loadViewIfNeeded()
+            hot.select(kind, animated: false)
+            return
         case let .probe(link):
             app.open(.probe(link))
         case let .externalWebPage(target):

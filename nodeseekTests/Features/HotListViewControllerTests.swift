@@ -61,7 +61,7 @@ struct HotListViewControllerTests {
         _ loader: HotListFakeLoader,
         settings: HotListSourceSettings? = nil,
         visitedStore: HotListFakeVisitedStore? = nil
-    ) -> (HotListViewController, UIWindow) {
+    ) throws -> (HotListViewController, UIWindow) {
         let settings = settings ?? makeSettings()
         let repository = HotListRepository(settings: settings, loader: { try loader.load($0) })
         let viewController = HotListViewController(
@@ -69,7 +69,8 @@ struct HotListViewControllerTests {
             settings: settings,
             visitedStore: visitedStore ?? HotListFakeVisitedStore()
         )
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
         window.rootViewController = UINavigationController(rootViewController: viewController)
         window.makeKeyAndVisible()
         viewController.view.layoutIfNeeded()
@@ -82,7 +83,7 @@ struct HotListViewControllerTests {
 
     @Test func tabsLiveInNavigationBarAndRealtimeLoadsFirst() async throws {
         let loader = HotListFakeLoader()
-        let (viewController, window) = makeViewController(loader)
+        let (viewController, window) = try makeViewController(loader)
         var selected: PostSummary?
         viewController.onSelectPost = { selected = $0 }
 
@@ -107,7 +108,7 @@ struct HotListViewControllerTests {
 
     @Test func tappingTabShowsSeparateListForThatKind() async throws {
         let loader = HotListFakeLoader()
-        let (viewController, window) = makeViewController(loader)
+        let (viewController, window) = try makeViewController(loader)
         try await waitUntil { table(viewController, .realtime)?.numberOfRows(inSection: 0) == 2 }
 
         let weeklyTab = try #require(viewController.navigationItem.titleView?.hotListFirstView(accessibilityIdentifier: "hot-list-tab-weekly") as? UIButton)
@@ -124,7 +125,7 @@ struct HotListViewControllerTests {
         let loader = HotListFakeLoader()
         let settings = makeSettings()
         settings.setKindOrder([.weekly, .realtime, .daily])
-        let (viewController, window) = makeViewController(loader, settings: settings)
+        let (viewController, window) = try makeViewController(loader, settings: settings)
 
         #expect(viewController.selectedKind == .weekly)
         let stack = try #require(viewController.navigationItem.titleView as? UIStackView)
@@ -143,7 +144,7 @@ struct HotListViewControllerTests {
         let loader = HotListFakeLoader()
         // 帖子 11 已在首页读过
         let visitedStore = HotListFakeVisitedStore(visitedIDs: ["11"])
-        let (viewController, window) = makeViewController(loader, visitedStore: visitedStore)
+        let (viewController, window) = try makeViewController(loader, visitedStore: visitedStore)
         try await waitUntil { table(viewController, .realtime)?.numberOfRows(inSection: 0) == 2 }
         let page = try #require(viewController.page(for: .realtime))
         page.tableView.layoutIfNeeded()
@@ -168,7 +169,7 @@ struct HotListViewControllerTests {
     @Test func failureWithoutCacheShowsRetryAndRecovers() async throws {
         let loader = HotListFakeLoader()
         loader.setFails(true)
-        let (viewController, window) = makeViewController(loader)
+        let (viewController, window) = try makeViewController(loader)
 
         try await waitUntil { table(viewController, .realtime)?.backgroundView?.accessibilityIdentifier == "hot-list-error" }
         let tableView = try #require(table(viewController, .realtime))
@@ -184,7 +185,7 @@ struct HotListViewControllerTests {
     @Test func reloadAfterFailureWithoutCacheShowsSkeletonInsteadOfError() async throws {
         let loader = HotListFakeLoader()
         loader.setFails(true)
-        let (viewController, window) = makeViewController(loader)
+        let (viewController, window) = try makeViewController(loader)
 
         try await waitUntil { table(viewController, .realtime)?.backgroundView?.accessibilityIdentifier == "hot-list-error" }
         let page = try #require(viewController.page(for: .realtime))

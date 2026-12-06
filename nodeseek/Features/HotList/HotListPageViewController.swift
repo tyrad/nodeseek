@@ -278,6 +278,7 @@ final class HotListPageViewController: UIViewController, UITableViewDataSource, 
         let entry = entries[indexPath.row]
         (cell as? HotListCell)?.configure(
             rank: indexPath.row + 1,
+            kind: kind,
             entry: entry,
             timeText: entry.postedAt.map(relativeText(for:)),
             isVisited: visitedStore.isVisited(postID: String(entry.postID))
