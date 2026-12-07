@@ -91,8 +91,16 @@ struct AppTextSizeRenderingTests {
         let scaled = AppTypography.appFont(matching: body)
         #expect(scaled.pointSize == body.pointSize + 8)
         #expect(AppTypography.appFont(matching: scaled).pointSize == scaled.pointSize)
-        let custom = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        #expect(AppTypography.appFont(matching: custom) == custom)
+        // 新系统上这些字体的 textStyle 属性是字重用途而非语义样式，也要原样保留
+        let customFonts = [
+            UIFont.monospacedSystemFont(ofSize: 12, weight: .regular),
+            UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .regular),
+            UIFont.systemFont(ofSize: 15, weight: .semibold),
+            UIFont.systemFont(ofSize: 17)
+        ]
+        for custom in customFonts {
+            #expect(AppTypography.appFont(matching: custom) == custom)
+        }
 
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         var content = cell.defaultContentConfiguration()

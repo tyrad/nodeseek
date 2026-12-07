@@ -5,9 +5,18 @@ import UIKit
 /// 系统默认字体都带语义样式，这里按样式换成「默认档字号 + App 偏移」；
 /// 没有语义样式的字体是页面自己指定的，保持不变。重复调用结果一致。
 extension AppTypography {
+    private static let semanticTextStyles: Set<UIFont.TextStyle> = [
+        .largeTitle, .title1, .title2, .title3, .headline, .subheadline,
+        .body, .callout, .footnote, .caption1, .caption2
+    ]
+
     static func appFont(matching font: UIFont) -> UIFont {
-        guard let style = font.fontDescriptor.object(forKey: .textStyle) as? String else { return font }
-        let base = preferredFont(forTextStyle: UIFont.TextStyle(rawValue: style))
+        // 新系统上普通系统字体的 textStyle 属性也有值（如 CTFontRegularUsage、CTFontSystemUIMonospacedRegular），
+        // 只认语义文字样式，否则会把页面指定的字体换成系统兜底字体。
+        guard let raw = font.fontDescriptor.object(forKey: .textStyle) as? String else { return font }
+        let style = UIFont.TextStyle(rawValue: raw)
+        guard semanticTextStyles.contains(style) else { return font }
+        let base = preferredFont(forTextStyle: style)
         let traits = base.fontDescriptor.symbolicTraits.union(font.fontDescriptor.symbolicTraits)
         let descriptor = base.fontDescriptor.withSymbolicTraits(traits) ?? base.fontDescriptor
         return UIFont(descriptor: descriptor, size: AppTextSizeSettings.adjustedPointSize(basePointSize: base.pointSize))
