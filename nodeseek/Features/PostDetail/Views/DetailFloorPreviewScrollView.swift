@@ -62,8 +62,7 @@ final class DetailFloorPreviewScrollView: UIScrollView, UIScrollViewDelegate {
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
-        if traitCollection.hasDifferentColorAppearance(comparedTo: previous)
-            || traitCollection.preferredContentSizeCategory != previous?.preferredContentSizeCategory {
+        if traitCollection.hasDifferentColorAppearance(comparedTo: previous) {
             invalidateContent()
         }
     }

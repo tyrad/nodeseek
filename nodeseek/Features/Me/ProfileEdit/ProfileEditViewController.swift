@@ -171,7 +171,6 @@ final class ProfileEditViewController: UIViewController {
         logoutButton.tintColor = .systemRed
         logoutButton.backgroundColor = .secondarySystemGroupedBackground
         logoutButton.layer.cornerRadius = 12
-        logoutButton.titleLabel?.adjustsFontForContentSizeCategory = true
         updateLogoutFont()
         logoutButton.accessibilityIdentifier = "profile-edit-logout"
         logoutButton.addAction(UIAction { [weak self] _ in self?.confirmLogout() }, for: .touchUpInside)
@@ -186,10 +185,7 @@ final class ProfileEditViewController: UIViewController {
     }
 
     private func updateLogoutFont() {
-        logoutButton.titleLabel?.font = UIFontMetrics(forTextStyle: .body).scaledFont(
-            for: AppTypography.font(basePointSize: 17),
-            compatibleWith: AppTypography.fixedContentSizeTraits()
-        )
+        logoutButton.titleLabel?.font = AppTypography.font(basePointSize: 17)
     }
 
     private func confirmLogout() {

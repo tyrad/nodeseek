@@ -30,13 +30,6 @@ final class DetailVoteView: UIView {
         model.setVisible(window != nil)
     }
 
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            updateContent()
-        }
-    }
-
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.width > 24 else { return }

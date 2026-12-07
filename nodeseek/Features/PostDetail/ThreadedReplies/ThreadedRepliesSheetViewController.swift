@@ -42,7 +42,6 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     private var heights: [String: CGFloat] = [:]
     private var renderGeneration = 0
     private var previousAppearance: DetailTextAppearance?
-    private var previousContentSizeCategory: UIContentSizeCategory?
 
     private let headerView = UIView()
     private let titleLabel = UILabel()
@@ -263,7 +262,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
 
     private func registerTraitUpdates() {
         if #available(iOS 17.0, *) {
-            registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
                 self.refreshAppearanceIfNeeded()
             }
         }
@@ -273,8 +272,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         if #available(iOS 17.0, *) { return }
-        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle
-            || previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle {
             refreshAppearanceIfNeeded()
         }
     }
@@ -291,10 +289,8 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     @objc private func refreshAppearanceIfNeeded() {
         guard collectionView.bounds.width > 0 else { return }
         let appearance = currentAppearance
-        let category = traitCollection.preferredContentSizeCategory
-        guard previousAppearance != appearance || previousContentSizeCategory != category else { return }
-        let sameLayout = previousAppearance?.hasSameLayout(as: appearance) == true && previousContentSizeCategory == category
-        previousContentSizeCategory = category
+        guard previousAppearance != appearance else { return }
+        let sameLayout = previousAppearance?.hasSameLayout(as: appearance) == true
         previousAppearance = appearance
         guard !sameLayout else { return }
         heights.removeAll()

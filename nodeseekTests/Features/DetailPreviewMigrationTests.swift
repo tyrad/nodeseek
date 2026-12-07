@@ -55,7 +55,7 @@ final class DetailPreviewMigrationTests: XCTestCase {
                     XCTAssertTrue(like.accessibilityTraits.contains(.selected))
                     XCTAssertTrue(buttons.allSatisfy { !$0.isUserInteractionEnabled && $0.accessibilityTraits.contains(.staticText) && $0.bounds.height > 0 })
                     let footer = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UIStackView }.first)
-                    XCTAssertEqual(footer.axis, category.isAccessibilityCategory ? .vertical : .horizontal)
+                    XCTAssertEqual(footer.axis, .horizontal)
                 }
                 if controller === editor { XCTAssertGreaterThan(preview.contentSize.height, preview.bounds.height) }
             }

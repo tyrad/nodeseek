@@ -40,21 +40,7 @@ final class StorageAnalysisViewController: UITableViewController {
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 64
         tableView.accessibilityIdentifier = "storage-analysis-table-view"
-        if #available(iOS 17.0, *) {
-            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
-                self.tableView.reloadData()
-            }
-        }
         refreshUsage()
-    }
-
-    @available(iOS, introduced: 2.0, deprecated: 17.0)
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if #available(iOS 17.0, *) { return }
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            tableView.reloadData()
-        }
     }
 
     // MARK: - Data
@@ -145,24 +131,20 @@ final class StorageAnalysisViewController: UITableViewController {
 
     private func usageCell(title: String, detail: String?, size: String, identifier: String) -> UITableViewCell {
         let cell = UITableViewCell()
-        // 辅助功能大字号下右侧放不下大小，改为放在标题下方，避免标题被挤成一字一行。
-        let stacksSize = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         var content = UIListContentConfiguration.subtitleCell()
         content.text = title
         content.textProperties.color = ReadingColors.text
-        content.secondaryText = stacksSize ? [size, detail].compactMap { $0 }.joined(separator: "\n") : detail
+        content.secondaryText = detail
         content.secondaryTextProperties.color = .secondaryLabel
         content.textToSecondaryTextVerticalPadding = 4
         cell.contentConfiguration = content
 
-        if !stacksSize {
-            let sizeLabel = UILabel()
-            sizeLabel.text = size
-            sizeLabel.font = AppTypography.font(.body)
-            sizeLabel.textColor = .secondaryLabel
-            sizeLabel.sizeToFit()
-            cell.accessoryView = sizeLabel
-        }
+        let sizeLabel = UILabel()
+        sizeLabel.text = size
+        sizeLabel.font = AppTypography.font(.body)
+        sizeLabel.textColor = .secondaryLabel
+        sizeLabel.sizeToFit()
+        cell.accessoryView = sizeLabel
         cell.selectionStyle = .none
         cell.accessibilityIdentifier = identifier
         cell.isAccessibilityElement = true

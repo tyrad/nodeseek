@@ -11,6 +11,7 @@ final class DetailEntryHintCell: UICollectionViewCell {
         contentView.backgroundColor = .systemBackground
         card.backgroundColor = .secondarySystemBackground
         card.layer.cornerRadius = 8
+        card.alignment = .center
         card.spacing = 10
         card.isLayoutMarginsRelativeArrangement = true
         card.directionalLayoutMargins = .init(top: 10, leading: 12, bottom: 10, trailing: 12)
@@ -35,9 +36,6 @@ final class DetailEntryHintCell: UICollectionViewCell {
     required init?(coder: NSCoder) { fatalError() }
 
     func configure(page: Int, afterJump: Bool, traits: UITraitCollection) {
-        let stacked = traits.preferredContentSizeCategory.isAccessibilityCategory
-        card.axis = stacked ? .vertical : .horizontal
-        card.alignment = stacked ? .leading : .center
         let font = AppTypography.font(.footnote, compatibleWith: traits)
         message.font = font
         message.text = String.localizedStringWithFormat(

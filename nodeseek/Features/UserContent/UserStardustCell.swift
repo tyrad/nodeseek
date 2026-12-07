@@ -12,9 +12,6 @@ final class UserStardustCell: UITableViewCell {
     private let members = UIStackView()
     private let stack = UIStackView()
     private var equalMemberWidths: NSLayoutConstraint!
-    private var wideMemberWidths: [NSLayoutConstraint] = []
-    private var outgoing = false
-    private var showsPeer = true
     var onSelectUser: ((Int) -> Void)?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -52,7 +49,6 @@ final class UserStardustCell: UITableViewCell {
         members.spacing = 8
         equalMemberWidths = peer.widthAnchor.constraint(equalTo: member.widthAnchor)
         equalMemberWidths.isActive = true
-        wideMemberWidths = [peer.widthAnchor.constraint(equalTo: members.widthAnchor), member.widthAnchor.constraint(equalTo: members.widthAnchor)]
         stack.axis = .vertical
         stack.spacing = 2
         [top, members, bottom].forEach { stack.addArrangedSubview($0) }
@@ -82,36 +78,17 @@ final class UserStardustCell: UITableViewCell {
         changeLabel.text = record.changeText
         balanceLabel.text = "余额 \(record.result)"
         timeLabel.text = Self.timeText(record.createdAt)
-        showsPeer = record.validPeerID != nil
+        let showsPeer = record.validPeerID != nil
         peer.isHidden = !showsPeer
-        arrow.isHidden = peer.isHidden
-        outgoing = record.isOutgoingTransfer
-        updateMemberLayout()
+        arrow.isHidden = !showsPeer
+        equalMemberWidths.isActive = showsPeer
+        let outgoing = record.isOutgoingTransfer
+        arrow.image = UIImage(systemName: outgoing ? "arrow.left" : "arrow.right")
+        arrow.accessibilityLabel = outgoing ? "转给对方用户" : "来自对方用户"
         arrow.isAccessibilityElement = true
         peer.configure(uid: record.validPeerID, name: nil)
         let memberName = profile?.uid == record.memberID ? profile?.name : nil
         member.configure(uid: record.memberID, name: memberName)
-    }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        updateMemberLayout()
-    }
-
-    private func updateMemberLayout() {
-        let vertical = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        equalMemberWidths.isActive = false
-        NSLayoutConstraint.deactivate(wideMemberWidths)
-        members.axis = vertical ? .vertical : .horizontal
-        members.alignment = vertical ? .leading : .center
-        if vertical {
-            wideMemberWidths[1].isActive = true
-            wideMemberWidths[0].isActive = showsPeer
-        } else {
-            equalMemberWidths.isActive = showsPeer
-        }
-        arrow.image = UIImage(systemName: vertical ? (outgoing ? "arrow.up" : "arrow.down") : (outgoing ? "arrow.left" : "arrow.right"))
-        arrow.accessibilityLabel = outgoing ? "转给对方用户" : "来自对方用户"
     }
 
     private static func timeText(_ raw: String) -> String {

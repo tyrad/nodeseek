@@ -360,11 +360,6 @@ class PostDetailViewController: UIViewController {
             updated?.titleLineBreakMode = .byTruncatingTail
             button.configuration = updated
         }
-        if #available(iOS 17.0, *) {
-            button.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: UIButton, _) in
-                button.setNeedsUpdateConfiguration()
-            }
-        }
         button.accessibilityLabel = DetailListStrings.text("comments-end") + ", " + DetailListStrings.text("comments-refresh")
         button.isHidden = true
         button.translatesAutoresizingMaskIntoConstraints = false

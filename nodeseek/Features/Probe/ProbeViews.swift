@@ -68,7 +68,6 @@ enum ProbeStyle {
         label.font = font
         label.textColor = color
         label.numberOfLines = lines
-        label.adjustsFontForContentSizeCategory = false
         return label
     }
 }

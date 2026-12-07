@@ -54,7 +54,6 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     private var batchCheckScheduled = false
     private var generation = 0
     private var previousAppearance: DetailTextAppearance?
-    private var previousContentSizeCategory: UIContentSizeCategory?
     private weak var highlightedFloor: DetailFloorListCell?
     private var pendingAnchorKey: String?
     private var revealCover: UIView?
@@ -113,17 +112,13 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     var isAppInBackground: () -> Bool = { UIApplication.shared.applicationState == .background }
 
     func updateAppearance() {
-        let category = view.traitCollection.preferredContentSizeCategory
-        // 正文只用 App 字号，楼层头部和操作栏仍需在系统字号变化后重新测高。
         let next = appearance
-        guard view.bounds.width > 0, !isAppInBackground(),
-              previousAppearance != next || previousContentSizeCategory != category else { return }
-        let layoutUnchanged = previousAppearance?.hasSameLayout(as: next) == true && previousContentSizeCategory == category
-        let fontChanged = previousAppearance?.pointSize != next.pointSize || previousContentSizeCategory != category
+        guard view.bounds.width > 0, !isAppInBackground(), previousAppearance != next else { return }
+        let layoutUnchanged = previousAppearance?.hasSameLayout(as: next) == true
+        let fontChanged = previousAppearance?.pointSize != next.pointSize
         let widthChanged = previousAppearance.map { $0.width != next.width } ?? false
         let anchor = widthChanged && !fontChanged ? visibleReadingAnchor() : nil
         previousAppearance = next
-        previousContentSizeCategory = category
         // 正文视图自行换色。只有影响尺寸的变化才需要重建楼层。
         guard !layoutUnchanged else { return }
         if fontChanged { heights.removeAll() }
@@ -780,7 +775,7 @@ private final class DetailCollectionView: UICollectionView {
     override init(frame: CGRect, collectionViewLayout layout: UICollectionViewLayout) {
         super.init(frame: frame, collectionViewLayout: layout)
         if #available(iOS 17.0, *) {
-            registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) { (view: Self, _: UITraitCollection) in
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _: UITraitCollection) in
                 view.onAppearanceChange?()
             }
         }
@@ -794,8 +789,7 @@ private final class DetailCollectionView: UICollectionView {
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         if #available(iOS 17.0, *) { return }
-        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle ||
-            previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle {
             onAppearanceChange?()
         }
     }

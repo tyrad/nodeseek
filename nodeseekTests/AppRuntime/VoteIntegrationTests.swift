@@ -207,7 +207,7 @@ final class VoteIntegrationTests: XCTestCase {
         XCTAssertFalse(visibleCard.model.canSubmit)
     }
 
-    func testAccessibilityTextSizeIncreasesCardHeight() async throws {
+    func testSystemTextSizeKeepsCardHeight() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("字体环境覆盖需要 iOS 17") }
         let controller = VoteViewController(voteID: 3108, service: VoteTestService())
         let window = makeWindow(controller: controller)
@@ -221,7 +221,8 @@ final class VoteIntegrationTests: XCTestCase {
         controller.view.layoutIfNeeded()
         card.layoutIfNeeded()
         controller.view.layoutIfNeeded()
-        XCTAssertGreaterThan(card.bounds.height, height)
+        // 字号只跟随 App 设置，系统文字大小变化不影响投票卡片。
+        XCTAssertEqual(card.bounds.height, height)
         try saveSnapshot(window, name: "vote-large-text")
     }
 

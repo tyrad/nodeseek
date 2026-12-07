@@ -1345,7 +1345,7 @@ final class DetailCollectionTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(text.selectedTextRange).isEmpty)
     }
 
-    func testFloorBodyFollowsOnlyAppTextSizeButSystemSizeStillRemeasuresFloors() async throws {
+    func testFloorsRebuildOnlyForAppTextSize() async throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("需要 traitOverrides 模拟系统字号") }
         let settings = AppTextSizeSettings.shared
         let previousOffset = settings.pointOffset
@@ -1372,15 +1372,15 @@ final class DetailCollectionTests: XCTestCase {
         let installed = try await waitForRequests(newerThan: -1)
         XCTAssertTrue(installed.allSatisfy { $0.appearance.pointSize == 17 })
 
-        // 系统字号变化：正文仍用 App 字号，但楼层头部和操作栏会变高，必须重新测高。
+        // 系统字号变化：整页字号都不变，不重排楼层。
         window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraLarge
         collection.updateAppearance()
-        let afterSystem = try await waitForRequests(newerThan: installed.map(\.version).max() ?? 0)
-        XCTAssertTrue(afterSystem.allSatisfy { $0.appearance.pointSize == 17 })
+        window.layoutIfNeeded()
+        XCTAssertEqual(requests().map(\.version), installed.map(\.version))
 
         // App 内字号变化：正文跟着变大。
         settings.setPointOffset(4)
-        let afterApp = try await waitForRequests(newerThan: afterSystem.map(\.version).max() ?? 0)
+        let afterApp = try await waitForRequests(newerThan: installed.map(\.version).max() ?? 0)
         XCTAssertTrue(afterApp.allSatisfy { $0.appearance.pointSize == 21 })
     }
 }

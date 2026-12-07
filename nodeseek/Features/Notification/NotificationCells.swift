@@ -110,7 +110,6 @@ final class NotificationMentionCell: UITableViewCell {
         profileButton.accessibilityLabel = "打开用户主页"
         profileButton.addTarget(self, action: #selector(profileTapped), for: .touchUpInside)
 
-        nameButton.titleLabel?.adjustsFontForContentSizeCategory = false
         nameButton.contentHorizontalAlignment = .leading
         nameButton.setTitleColor(ReadingColors.text, for: .normal)
         nameButton.addTarget(self, action: #selector(profileTapped), for: .touchUpInside)
@@ -118,15 +117,12 @@ final class NotificationMentionCell: UITableViewCell {
         nameButton.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
 
         actionLabel.textColor = .secondaryLabel
-        actionLabel.adjustsFontForContentSizeCategory = false
         actionLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         titleLabel.textColor = ReadingColors.text
-        titleLabel.adjustsFontForContentSizeCategory = false
         titleLabel.numberOfLines = 2
 
         timeLabel.textColor = .secondaryLabel
-        timeLabel.adjustsFontForContentSizeCategory = false
 
         let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
         markReadButton.translatesAutoresizingMaskIntoConstraints = false
@@ -276,14 +272,11 @@ final class NotificationMessageCell: UITableViewCell {
         unreadDotView.isHidden = true
 
         nameLabel.textColor = ReadingColors.text
-        nameLabel.adjustsFontForContentSizeCategory = false
 
         contentLabel.textColor = .secondaryLabel
-        contentLabel.adjustsFontForContentSizeCategory = false
         contentLabel.numberOfLines = 2
 
         timeLabel.textColor = .secondaryLabel
-        timeLabel.adjustsFontForContentSizeCategory = false
 
         let textStack = UIStackView(arrangedSubviews: [nameLabel, contentLabel, timeLabel])
         textStack.translatesAutoresizingMaskIntoConstraints = false
