@@ -778,6 +778,7 @@ final class UserProfileStatView: UIControl {
     }
 
     private let valueLabel = UILabel()
+    private let titleLabel = UILabel()
 
     init(value: String, title: String, action: (() -> Void)? = nil) {
         self.title = title
@@ -785,15 +786,12 @@ final class UserProfileStatView: UIControl {
         super.init(frame: .zero)
 
         setValue(value)
-        valueLabel.font = .monospacedDigitSystemFont(ofSize: 20, weight: .bold)
         valueLabel.textColor = ReadingColors.text
         valueLabel.textAlignment = .center
         valueLabel.adjustsFontSizeToFitWidth = true
         valueLabel.minimumScaleFactor = 0.7
 
-        let titleLabel = UILabel()
         titleLabel.text = title
-        titleLabel.font = .systemFont(ofSize: 12)
         titleLabel.textColor = .secondaryLabel
 
         let titleRow = UIStackView(arrangedSubviews: [titleLabel])
@@ -841,6 +839,12 @@ final class UserProfileStatView: UIControl {
         if action != nil {
             addTarget(self, action: #selector(tapped), for: .touchUpInside)
         }
+        updateTextSize()
+    }
+
+    func updateTextSize() {
+        valueLabel.font = AppTypography.monospacedDigitFont(basePointSize: 20, weight: .bold)
+        titleLabel.font = AppTypography.font(basePointSize: 12)
     }
 
     required init?(coder: NSCoder) {
@@ -1026,6 +1030,10 @@ final class UserTodayProgressRowsView: UIStackView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    func updateTextSize() {
+        [checkInRow, postRow, commentRow, freeLikeRow].forEach { $0.updateTextSize() }
+    }
+
     func configure(today: UserTodayProgressRecord) {
         if let gain = today.checkInGain {
             checkInRow.configure(fraction: 1, value: "+\(gain) ✓", isDone: true)
@@ -1040,7 +1048,11 @@ final class UserTodayProgressRowsView: UIStackView {
 
 private final class UserProfileProgressRow: UIStackView {
     private let bar: UserProfileProgressBar
+    private let titleLabel = UILabel()
     private let valueLabel = UILabel()
+    private var isDone = false
+    private lazy var titleWidth = titleLabel.widthAnchor.constraint(equalToConstant: 64)
+    private lazy var valueWidth = valueLabel.widthAnchor.constraint(equalToConstant: 58)
 
     init(title: String, color: UIColor) {
         bar = UserProfileProgressBar(color: color)
@@ -1049,12 +1061,9 @@ private final class UserProfileProgressRow: UIStackView {
         alignment = .center
         spacing = 12
 
-        let titleLabel = UILabel()
         titleLabel.text = title
-        titleLabel.font = .systemFont(ofSize: 15)
         titleLabel.textColor = ReadingColors.text
 
-        valueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         valueLabel.textColor = .secondaryLabel
         valueLabel.textAlignment = .right
 
@@ -1062,10 +1071,20 @@ private final class UserProfileProgressRow: UIStackView {
         addArrangedSubview(bar)
         addArrangedSubview(valueLabel)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 40),
-            titleLabel.widthAnchor.constraint(equalToConstant: 64),
-            valueLabel.widthAnchor.constraint(equalToConstant: 58)
+            heightAnchor.constraint(greaterThanOrEqualToConstant: 40),
+            titleWidth,
+            valueWidth
         ])
+        updateTextSize()
+    }
+
+    /// 标题列和数值列宽度按默认字号下的 64 / 58 等比放大，四行的进度条保持左右对齐。
+    func updateTextSize() {
+        let titleFont = AppTypography.font(basePointSize: 15)
+        titleLabel.font = titleFont
+        titleWidth.constant = ceil(64 * titleFont.pointSize / 15)
+        valueLabel.font = AppTypography.monospacedDigitFont(basePointSize: 13, weight: isDone ? .semibold : .regular)
+        valueWidth.constant = ceil(58 * valueLabel.font.pointSize / 13)
     }
 
     required init(coder: NSCoder) {
@@ -1081,7 +1100,8 @@ private final class UserProfileProgressRow: UIStackView {
         bar.fraction = fraction
         valueLabel.text = value
         valueLabel.textColor = isDone ? .label : .secondaryLabel
-        valueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: isDone ? .semibold : .regular)
+        self.isDone = isDone
+        valueLabel.font = AppTypography.monospacedDigitFont(basePointSize: 13, weight: isDone ? .semibold : .regular)
     }
 }
 

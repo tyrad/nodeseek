@@ -86,6 +86,27 @@ nonisolated enum AppTypography {
         UIFont.preferredFont(forTextStyle: style, compatibleWith: fixedContentSizeTraits(traits))
     }
 
+    /// 语义字体：保留系统默认档的字号和字重，再叠加 App 字号偏移。
+    static func font(
+        _ style: UIFont.TextStyle,
+        compatibleWith traits: UITraitCollection? = nil,
+        pointOffset: CGFloat = AppTextSizeSettings.shared.pointOffset
+    ) -> UIFont {
+        let base = preferredFont(forTextStyle: style, compatibleWith: traits)
+        return base.withSize(AppTextSizeSettings.adjustedPointSize(basePointSize: base.pointSize, pointOffset: pointOffset))
+    }
+
+    static func monospacedDigitFont(
+        basePointSize: CGFloat,
+        weight: UIFont.Weight = .regular,
+        pointOffset: CGFloat = AppTextSizeSettings.shared.pointOffset
+    ) -> UIFont {
+        UIFont.monospacedDigitSystemFont(
+            ofSize: AppTextSizeSettings.adjustedPointSize(basePointSize: basePointSize, pointOffset: pointOffset),
+            weight: weight
+        )
+    }
+
     static func font(
         basePointSize: CGFloat,
         weight: UIFont.Weight = .regular,

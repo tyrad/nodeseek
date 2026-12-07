@@ -24,10 +24,8 @@ final class AccountSwitchIconButton: UIButton {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 9)
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
-                for: .systemFont(ofSize: 12, weight: .medium),
-                maximumPointSize: 15
-            )
+            // 读当前 App 字号；字号变化后由所在页面调用 setNeedsUpdateConfiguration 刷新。
+            outgoing.font = AppTypography.font(basePointSize: 12, weight: .medium)
             return outgoing
         }
         var background = UIBackgroundConfiguration.clear()
