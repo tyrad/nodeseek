@@ -157,7 +157,7 @@ final class RecentVisitedPostsViewController: UITableViewController {
 
         let label = UILabel()
         label.text = "暂无最近浏览"
-        label.font = .preferredFont(forTextStyle: .body)
+        label.font = AppTypography.preferredFont(forTextStyle: .body)
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.accessibilityIdentifier = "recent-visited-posts-empty-label"

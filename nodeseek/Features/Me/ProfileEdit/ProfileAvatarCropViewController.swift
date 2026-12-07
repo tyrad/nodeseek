@@ -60,7 +60,7 @@ final class ProfileAvatarCropViewController: UIViewController, UIScrollViewDeleg
 
         let titleLabel = UILabel()
         titleLabel.text = NSLocalizedString("移动和缩放", tableName: "Me", comment: "")
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .label
         titleLabel.translatesAutoresizingMaskIntoConstraints = false

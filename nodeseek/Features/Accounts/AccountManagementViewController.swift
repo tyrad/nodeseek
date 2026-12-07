@@ -108,7 +108,7 @@ final class AccountManagementViewController: UITableViewController {
                 let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
                 cell.textLabel?.text = AccountsL10n.text("尚未保存任何账号")
                 cell.textLabel?.textColor = .secondaryLabel
-                cell.textLabel?.font = .preferredFont(forTextStyle: .subheadline)
+                cell.textLabel?.font = AppTypography.preferredFont(forTextStyle: .subheadline)
                 cell.textLabel?.adjustsFontForContentSizeCategory = true
                 cell.selectionStyle = .none
                 return cell
@@ -122,7 +122,7 @@ final class AccountManagementViewController: UITableViewController {
             let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.text = AccountsL10n.text("添加账号")
             cell.textLabel?.textColor = ReadingColors.text
-            cell.textLabel?.font = .preferredFont(forTextStyle: .body)
+            cell.textLabel?.font = AppTypography.preferredFont(forTextStyle: .body)
             cell.textLabel?.adjustsFontForContentSizeCategory = true
             cell.imageView?.image = UIImage(systemName: "plus.circle")
             cell.imageView?.tintColor = .label
@@ -134,7 +134,7 @@ final class AccountManagementViewController: UITableViewController {
             cell.textLabel?.text = AccountsL10n.text("退出当前账号")
             cell.textLabel?.textColor = .systemRed
             cell.textLabel?.textAlignment = .center
-            cell.textLabel?.font = .preferredFont(forTextStyle: .body)
+            cell.textLabel?.font = AppTypography.preferredFont(forTextStyle: .body)
             cell.textLabel?.adjustsFontForContentSizeCategory = true
             cell.accessibilityIdentifier = "account-management-logout-cell"
             return cell

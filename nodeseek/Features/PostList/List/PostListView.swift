@@ -67,7 +67,7 @@ final class PostListView: UIView {
     private let errorTitleLabel: UILabel = {
         let label = UILabel()
         label.text = NSLocalizedString("加载失败", tableName: "Search", comment: "")
-        label.font = .preferredFont(forTextStyle: .headline)
+        label.font = AppTypography.preferredFont(forTextStyle: .headline)
         label.textColor = .label
         label.textAlignment = .center
         label.adjustsFontForContentSizeCategory = true
@@ -76,7 +76,7 @@ final class PostListView: UIView {
 
     private let errorMessageLabel: UILabel = {
         let label = UILabel()
-        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.numberOfLines = 0

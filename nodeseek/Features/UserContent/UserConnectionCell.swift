@@ -26,11 +26,11 @@ final class UserConnectionCell: UITableViewCell {
             avatar.widthAnchor.constraint(equalToConstant: 44),
             avatar.heightAnchor.constraint(equalToConstant: 44)
         ])
-        nameLabel.font = .preferredFont(forTextStyle: .headline)
+        nameLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         nameLabel.textColor = ReadingColors.text
-        bioLabel.font = .preferredFont(forTextStyle: .footnote)
+        bioLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         bioLabel.textColor = .secondaryLabel
-        statsLabel.font = .preferredFont(forTextStyle: .caption1)
+        statsLabel.font = AppTypography.preferredFont(forTextStyle: .caption1)
         statsLabel.textColor = .secondaryLabel
         [nameLabel, bioLabel, statsLabel].forEach {
             $0.numberOfLines = 0
@@ -111,7 +111,7 @@ extension UIButton {
         configuration.imagePadding = 3
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
-            attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 13.5, weight: .semibold))
+            attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 13.5, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
             return attributes
         }
         configuration.baseForegroundColor = followed ? .secondaryLabel : .systemBackground

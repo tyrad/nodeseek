@@ -49,7 +49,7 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
         field.clearButtonMode = .whileEditing
         field.returnKeyType = .done
         field.adjustsFontForContentSizeCategory = true
-        field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: AppTypography.font(basePointSize: 16.5))
+        field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: AppTypography.font(basePointSize: 16.5), compatibleWith: AppTypography.fixedContentSizeTraits())
         field.accessibilityIdentifier = "collection-folder-name-field"
         field.delegate = self
         field.addAction(UIAction { [weak self] _ in self?.nameDidChange() }, for: .editingChanged)
@@ -62,7 +62,7 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
         fieldBackground.addSubview(fieldRow)
 
         paletteLabel.text = UserContentL10n.text("标识色随名称自动生成")
-        paletteLabel.font = UIFont.preferredFont(forTextStyle: .caption1)
+        paletteLabel.font = AppTypography.preferredFont(forTextStyle: .caption1)
         paletteLabel.adjustsFontForContentSizeCategory = true
         paletteLabel.textColor = .secondaryLabel
         paletteLabel.numberOfLines = 0
@@ -86,7 +86,7 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
         paletteRow.distribution = .equalSpacing
         paletteRow.spacing = 8
 
-        let noteFont = UIFont.preferredFont(forTextStyle: .caption1)
+        let noteFont = AppTypography.preferredFont(forTextStyle: .caption1)
         note.attributedText = Self.storageNote(font: noteFont)
         note.adjustsFontForContentSizeCategory = true
         note.numberOfLines = 0
@@ -141,7 +141,7 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
             updatePaletteHighlight()
         }
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            note.attributedText = Self.storageNote(font: UIFont.preferredFont(forTextStyle: .caption1))
+            note.attributedText = Self.storageNote(font: AppTypography.preferredFont(forTextStyle: .caption1))
         }
     }
 

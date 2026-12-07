@@ -26,7 +26,7 @@ final class CollectionBatchEditViewController: UIViewController, UITableViewData
         label.textAlignment = .center
         label.numberOfLines = 0
         label.textColor = .secondaryLabel
-        label.font = .preferredFont(forTextStyle: .body)
+        label.font = AppTypography.preferredFont(forTextStyle: .body)
         label.adjustsFontForContentSizeCategory = true
         label.isUserInteractionEnabled = false
         return label

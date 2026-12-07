@@ -118,7 +118,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
 
         let descLabel = UILabel()
         descLabel.text = SeekMailL10n.text("用 seek.li 控制台里创建的 API Key 在 App 里收发邮件、看验证码。Key 只保存在本机钥匙串。")
-        descLabel.font = .preferredFont(forTextStyle: .subheadline)
+        descLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         descLabel.adjustsFontForContentSizeCategory = true
         descLabel.textColor = .secondaryLabel
         descLabel.numberOfLines = 0
@@ -126,7 +126,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         // 实测 OpenAPI 的已发送列表为空、按发信 id 也查不到，提前说明免得用户以为是 bug
         let sentNoteLabel = UILabel()
         sentNoteLabel.text = SeekMailL10n.text("目前 seek.li 接口查不到已发送的邮件，App 里只能收信和写信，看不到发件记录。")
-        sentNoteLabel.font = .preferredFont(forTextStyle: .footnote)
+        sentNoteLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         sentNoteLabel.adjustsFontForContentSizeCategory = true
         sentNoteLabel.textColor = .secondaryLabel
         sentNoteLabel.numberOfLines = 0
@@ -165,7 +165,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         let fieldCard = Self.makeCard(containing: fieldRow, insets: UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 10))
         fieldRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
 
-        errorLabel.font = .preferredFont(forTextStyle: .footnote)
+        errorLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         errorLabel.adjustsFontForContentSizeCategory = true
         errorLabel.textColor = .systemRed
         errorLabel.numberOfLines = 0
@@ -316,7 +316,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
     private static func makeSectionHeader(_ text: String) -> UILabel {
         let label = UILabel()
         label.text = text
-        label.font = .preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .secondaryLabel
         return label
@@ -439,7 +439,7 @@ final class SeekMailKeyHelpViewController: UITableViewController {
             content = .cell()
             content.text = SeekMailL10n.text("打开 seek.li 开发者页面")
             content.textProperties.color = .label
-            content.textProperties.font = .preferredFont(forTextStyle: .headline)
+            content.textProperties.font = AppTypography.preferredFont(forTextStyle: .headline)
             content.image = UIImage(systemName: "safari")
             content.imageProperties.tintColor = .label
             cell.accessoryType = .disclosureIndicator

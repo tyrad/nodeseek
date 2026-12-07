@@ -38,7 +38,7 @@ final class DetailEntryHintCell: UICollectionViewCell {
         let stacked = traits.preferredContentSizeCategory.isAccessibilityCategory
         card.axis = stacked ? .vertical : .horizontal
         card.alignment = stacked ? .leading : .center
-        let font = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
+        let font = AppTypography.preferredFont(forTextStyle: .footnote, compatibleWith: traits)
         message.font = font
         message.text = String.localizedStringWithFormat(
             DetailListStrings.text(afterJump ? "entry-starts-at-page" : "entry-opened-on-page"), page

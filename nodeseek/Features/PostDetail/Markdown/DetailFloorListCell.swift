@@ -108,8 +108,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
             stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -inset),
             topInset
         ])
-        heading.font = .preferredFont(forTextStyle: .headline)
-        metadata.font = .preferredFont(forTextStyle: .subheadline)
+        heading.font = AppTypography.preferredFont(forTextStyle: .headline)
+        metadata.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         metadata.textColor = .secondaryLabel
         for label in [heading, metadata, floorNumber, timestamp] {
             label.numberOfLines = 0
@@ -749,7 +749,7 @@ final class DetailRiskWarningView: UIView {
         icon.tintColor = .systemOrange
         icon.isAccessibilityElement = false
         label.text = Self.message
-        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .label
         label.numberOfLines = 0

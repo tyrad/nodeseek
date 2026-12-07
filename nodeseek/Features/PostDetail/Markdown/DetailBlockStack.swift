@@ -502,7 +502,7 @@ final class DetailBlockStack: UIStackView {
         let hasSource = source.visibleMarkdown?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         let label = UILabel()
         label.text = DetailListStrings.text(hasSource ? "debug-markdown-unsupported" : "debug-markdown-unavailable")
-        label.font = .preferredFont(forTextStyle: .caption1)
+        label.font = AppTypography.preferredFont(forTextStyle: .caption1)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .systemRed
         label.numberOfLines = 0

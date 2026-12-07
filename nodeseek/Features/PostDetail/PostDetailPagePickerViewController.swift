@@ -87,7 +87,7 @@ final class PostDetailPagePickerViewController: UIViewController {
 
     private func configureLabels() {
         titleLabel.text = "跳到第几页"
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.textColor = .label
 
         var subtitle = "共 \(totalPages) 页 · 当前第 \(currentPage) 页"
@@ -95,7 +95,7 @@ final class PostDetailPagePickerViewController: UIViewController {
             subtitle += " · 跳页后退出只看楼主"
         }
         subtitleLabel.text = subtitle
-        subtitleLabel.font = .preferredFont(forTextStyle: .footnote)
+        subtitleLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         subtitleLabel.textColor = .secondaryLabel
         subtitleLabel.numberOfLines = 0
     }

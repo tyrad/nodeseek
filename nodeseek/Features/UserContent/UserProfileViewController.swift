@@ -461,7 +461,7 @@ final class UserProfileViewController: UIViewController {
         configuration.title = title
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
-            attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 13.5, weight: .semibold))
+            attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 13.5, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
             return attributes
         }
         configuration.baseForegroundColor = .label

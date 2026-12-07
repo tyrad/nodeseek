@@ -63,9 +63,9 @@ final class LinkSelectionSheetViewController: UITableViewController {
         var configuration = UIListContentConfiguration.subtitleCell()
         configuration.text = candidate.title
         configuration.secondaryText = candidate.subtitle
-        configuration.textProperties.font = .preferredFont(forTextStyle: .body)
+        configuration.textProperties.font = AppTypography.preferredFont(forTextStyle: .body)
         configuration.textProperties.color = .label
-        configuration.secondaryTextProperties.font = .preferredFont(forTextStyle: .caption1)
+        configuration.secondaryTextProperties.font = AppTypography.preferredFont(forTextStyle: .caption1)
         configuration.secondaryTextProperties.color = .secondaryLabel
         configuration.secondaryTextProperties.numberOfLines = 2
         configuration.image = UIImage(systemName: "link")
@@ -91,14 +91,14 @@ final class LinkSelectionSheetViewController: UITableViewController {
 
         let titleLabel = UILabel()
         titleLabel.text = "选择链接"
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.textColor = .label
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let subtitleLabel = UILabel()
         subtitleLabel.text = "签名档里有多个可点击链接"
-        subtitleLabel.font = .preferredFont(forTextStyle: .subheadline)
+        subtitleLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         subtitleLabel.textColor = .secondaryLabel
         subtitleLabel.adjustsFontForContentSizeCategory = true
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false

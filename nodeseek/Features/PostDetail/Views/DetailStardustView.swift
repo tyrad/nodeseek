@@ -24,7 +24,7 @@ final class DetailStardustView: UIStackView {
         footer.titleLabel?.numberOfLines = 0
         footer.titleLabel?.textAlignment = .center
         footer.titleLabel?.adjustsFontForContentSizeCategory = true
-        footer.titleLabel?.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .italicSystemFont(ofSize: 12))
+        footer.titleLabel?.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .italicSystemFont(ofSize: 12), compatibleWith: AppTypography.fixedContentSizeTraits())
         footer.setTitleColor(.secondaryLabel, for: .normal)
         footer.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -42,7 +42,7 @@ final class DetailStardustView: UIStackView {
         let label = UILabel()
         label.text = text
         label.textColor = .white
-        label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size, weight: weight))
+        label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size, weight: weight), compatibleWith: AppTypography.fixedContentSizeTraits())
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 0
         return label
@@ -77,7 +77,7 @@ final class DetailStardustView: UIStackView {
         amountRow.alignment = .center
         amountRow.spacing = 2
         amount.setContentHuggingPriority(.required, for: .horizontal)
-        symbol.widthAnchor.constraint(equalToConstant: UIFontMetrics(forTextStyle: .body).scaledValue(for: 22)).isActive = true
+        symbol.widthAnchor.constraint(equalToConstant: UIFontMetrics(forTextStyle: .body).scaledValue(for: 22, compatibleWith: AppTypography.fixedContentSizeTraits())).isActive = true
         symbol.heightAnchor.constraint(equalTo: symbol.widthAnchor).isActive = true
         let reference = label("Ref ID \(receipt.referenceID)", size: 10, weight: .medium)
         reference.textAlignment = .right

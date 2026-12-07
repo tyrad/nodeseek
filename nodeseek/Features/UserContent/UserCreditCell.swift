@@ -12,10 +12,10 @@ final class UserCreditCell: UITableViewCell {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
         backgroundColor = .secondarySystemGroupedBackground
-        reasonLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold))
-        changeLabel.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .monospacedDigitSystemFont(ofSize: 20, weight: .semibold))
+        reasonLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 16, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
+        changeLabel.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .monospacedDigitSystemFont(ofSize: 20, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
         [timeLabel, balanceLabel].forEach {
-            $0.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12))
+            $0.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12), compatibleWith: AppTypography.fixedContentSizeTraits())
             $0.textColor = .secondaryLabel
         }
         [reasonLabel, changeLabel].forEach { $0.textColor = ReadingColors.text }

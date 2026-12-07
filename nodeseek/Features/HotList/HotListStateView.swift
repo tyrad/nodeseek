@@ -19,8 +19,8 @@ enum HotListStateView {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .light)
         ))
         imageView.tintColor = .tertiaryLabel
-        let titleLabel = makeLabel(title, font: .preferredFont(forTextStyle: .headline), color: .label)
-        let bodyLabel = makeLabel(body, font: .preferredFont(forTextStyle: .subheadline), color: .secondaryLabel)
+        let titleLabel = makeLabel(title, font: AppTypography.preferredFont(forTextStyle: .headline), color: .label)
+        let bodyLabel = makeLabel(body, font: AppTypography.preferredFont(forTextStyle: .subheadline), color: .secondaryLabel)
         let stack = UIStackView(arrangedSubviews: [imageView, titleLabel, bodyLabel])
         stack.axis = .vertical
         stack.spacing = 10

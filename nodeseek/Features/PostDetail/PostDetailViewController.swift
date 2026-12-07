@@ -338,9 +338,9 @@ class PostDetailViewController: UIViewController {
         button.configuration = configuration
         // 「已经到底了」是状态，用更浅的颜色；「刷新」才是操作，颜色和字重稍强。
         button.configurationUpdateHandler = { button in
-            let font = UIFont.preferredFont(forTextStyle: .footnote)
+            let font = AppTypography.preferredFont(forTextStyle: .footnote)
             let actionFont = UIFontMetrics(forTextStyle: .footnote)
-                .scaledFont(for: .systemFont(ofSize: 13, weight: .medium))
+                .scaledFont(for: .systemFont(ofSize: 13, weight: .medium), compatibleWith: AppTypography.fixedContentSizeTraits())
             let title = NSMutableAttributedString(
                 string: DetailListStrings.text("comments-end") + " · ",
                 attributes: [.font: font, .foregroundColor: UIColor.tertiaryLabel]
@@ -485,7 +485,7 @@ class PostDetailViewController: UIViewController {
 
     let replyTextView: UITextView = {
         let textView = UITextView()
-        textView.font = .preferredFont(forTextStyle: .body)
+        textView.font = AppTypography.preferredFont(forTextStyle: .body)
         textView.adjustsFontForContentSizeCategory = true
         textView.backgroundColor = .secondarySystemBackground
         textView.layer.cornerRadius = 12
@@ -620,7 +620,7 @@ class PostDetailViewController: UIViewController {
 
     let toastLabel: UILabel = {
         let label = UILabel()
-        label.font = .preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
         label.textColor = .systemBackground
         label.backgroundColor = .clear
         label.textAlignment = .natural

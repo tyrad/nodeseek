@@ -167,7 +167,7 @@ final class PostDetailReplyBarView: UIView {
         contentView.addSubview(collapsedIconView)
         contentView.addLayoutGuide(collapsedIconGuide)
 
-        titleLabel.font = .preferredFont(forTextStyle: .subheadline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .secondaryLabel
         titleLabel.lineBreakMode = .byTruncatingTail

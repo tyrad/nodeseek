@@ -48,7 +48,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
     }
 
     static func height(for traits: UITraitCollection) -> CGFloat {
-        let line = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight
+        let line = AppTypography.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight
         return max(44, ceil(line) + 12) + 2 * verticalPadding
     }
 
@@ -62,7 +62,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
         let available = max(0, contentView.bounds.width - 2 * inset)
         let full = fullControls()
         let fullWidth = rowWidth(full)
-        summaryLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13), compatibleWith: traitCollection)
+        summaryLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
         summaryLabel.attributedText = summaryText()
         let labelWidth = ceil(summaryLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: bounds.height)).width)
 
@@ -115,7 +115,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
     }
 
     private var chipFont: UIFont {
-        let base = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
+        let base = AppTypography.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
         return .monospacedDigitSystemFont(ofSize: base.pointSize, weight: .regular)
     }
 
@@ -147,7 +147,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
         let text = NSMutableAttributedString(string: plain, attributes: [.foregroundColor: UIColor.secondaryLabel])
         let range = (plain as NSString).range(of: marker)
         if range.location != NSNotFound {
-            let bold = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold), compatibleWith: traitCollection)
+            let bold = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
             text.replaceCharacters(in: range, with: NSAttributedString(string: startPage.formatted(),
                                                                        attributes: [.font: bold, .foregroundColor: UIColor.label]))
         }

@@ -69,7 +69,7 @@ final class BlockedMembersViewController: UIViewController, UITableViewDataSourc
     private func updateEmptyState() {
         guard members.isEmpty else { return table.backgroundView = nil }
         let label = UILabel()
-        label.font = .preferredFont(forTextStyle: .body)
+        label.font = AppTypography.preferredFont(forTextStyle: .body)
         label.adjustsFontForContentSizeCategory = true
         label.textAlignment = .center
         label.textColor = .secondaryLabel

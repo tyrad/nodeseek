@@ -74,6 +74,18 @@ nonisolated final class AppTextSizeSettings {
 }
 
 nonisolated enum AppTypography {
+    /// App 字号只由 App 内设置决定：语义字体和 UIFontMetrics 一律按系统默认档取值，不随系统文字大小变化。
+    /// 保留传入的其他特征（如粗体文本），只固定字号档。
+    static func fixedContentSizeTraits(_ traits: UITraitCollection? = nil) -> UITraitCollection {
+        let fixed = UITraitCollection(preferredContentSizeCategory: .large)
+        guard let traits else { return fixed }
+        return UITraitCollection(traitsFrom: [traits, fixed])
+    }
+
+    static func preferredFont(forTextStyle style: UIFont.TextStyle, compatibleWith traits: UITraitCollection? = nil) -> UIFont {
+        UIFont.preferredFont(forTextStyle: style, compatibleWith: fixedContentSizeTraits(traits))
+    }
+
     static func font(
         basePointSize: CGFloat,
         weight: UIFont.Weight = .regular,

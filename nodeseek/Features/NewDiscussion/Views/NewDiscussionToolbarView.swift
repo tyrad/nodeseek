@@ -141,7 +141,7 @@ final class NewDiscussionToolbarView: UIView {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10)
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var updated = attributes
-            updated.font = UIFont.preferredFont(forTextStyle: .subheadline)
+            updated.font = AppTypography.preferredFont(forTextStyle: .subheadline)
             return updated
         }
         let button = UIButton(configuration: configuration)

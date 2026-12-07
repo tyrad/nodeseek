@@ -78,7 +78,7 @@ final class PostListSideMenuViewController: UIViewController {
     private let nameLabel: UILabel = {
         let label = UILabel()
         label.text = "未登录"
-        label.font = .preferredFont(forTextStyle: .headline)
+        label.font = AppTypography.preferredFont(forTextStyle: .headline)
         label.textColor = ReadingColors.text
         label.numberOfLines = 1
         label.lineBreakMode = .byTruncatingTail
@@ -90,7 +90,7 @@ final class PostListSideMenuViewController: UIViewController {
     private let statsLabel: UILabel = {
         let label = UILabel()
         label.text = "登录后同步账号信息"
-        label.font = .preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
         label.textColor = .secondaryLabel
         label.numberOfLines = 2
         label.lineBreakMode = .byTruncatingTail
@@ -290,7 +290,7 @@ final class PostListSideMenuViewController: UIViewController {
         configuration.title = label
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = .preferredFont(forTextStyle: .caption2)
+            outgoing.font = AppTypography.preferredFont(forTextStyle: .caption2)
             return outgoing
         }
         configuration.baseForegroundColor = .secondaryLabel

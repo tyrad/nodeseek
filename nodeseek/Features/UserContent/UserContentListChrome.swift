@@ -37,14 +37,14 @@ final class UserContentEmptyView: UIStackView {
         imageView.isAccessibilityElement = false
 
         titleLabel.text = title
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.textColor = .label
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
         titleLabel.adjustsFontForContentSizeCategory = true
 
         messageLabel.text = message
-        messageLabel.font = .preferredFont(forTextStyle: .subheadline)
+        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
@@ -103,11 +103,11 @@ final class UserContentErrorView: UIStackView {
 
         let titleLabel = UILabel()
         titleLabel.text = UserContentL10n.text("加载失败")
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.textColor = ReadingColors.text
         titleLabel.adjustsFontForContentSizeCategory = true
 
-        messageLabel.font = .preferredFont(forTextStyle: .subheadline)
+        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0

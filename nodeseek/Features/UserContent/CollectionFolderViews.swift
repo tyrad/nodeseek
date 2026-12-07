@@ -35,7 +35,7 @@ enum CollectionFolderStyle {
         let font = monospacedDigits
             ? UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
             : UIFont.systemFont(ofSize: size, weight: weight)
-        return UIFontMetrics(forTextStyle: style).scaledFont(for: font, compatibleWith: traits)
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: font, compatibleWith: AppTypography.fixedContentSizeTraits(traits))
     }
 
     /// 列表与面板里的小图标：轻柔半透明彩底 + 分类色符号，深浅色下都保持通透。

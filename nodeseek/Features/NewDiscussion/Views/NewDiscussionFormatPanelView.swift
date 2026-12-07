@@ -94,7 +94,7 @@ final class NewDiscussionFormatPanelView: UIInputView {
     ) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         var attributes = AttributeContainer()
-        attributes.font = font ?? .preferredFont(forTextStyle: .subheadline)
+        attributes.font = font ?? AppTypography.preferredFont(forTextStyle: .subheadline)
         if strikethrough {
             attributes.strikethroughStyle = .single
         }

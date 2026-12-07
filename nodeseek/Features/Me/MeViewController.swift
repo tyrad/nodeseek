@@ -476,7 +476,7 @@ final class MeViewController: UIViewController {
     private static func makeSectionHeader(_ title: String) -> UIView {
         let label = UILabel()
         label.text = title
-        label.font = .preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
         label.textColor = .secondaryLabel
         let container = UIView()
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -918,7 +918,7 @@ private final class MeListRowView: UIControl {
         iconView.contentMode = .center
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
         titleLabel.text = title
-        titleLabel.font = .preferredFont(forTextStyle: .body)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .body)
         titleLabel.textColor = ReadingColors.text
         valueLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .regular)
         valueLabel.textColor = .secondaryLabel

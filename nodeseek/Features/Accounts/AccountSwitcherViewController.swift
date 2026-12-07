@@ -102,7 +102,7 @@ final class AccountSwitcherViewController: UITableViewController {
                 let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
                 cell.textLabel?.text = AccountsL10n.text("尚未保存任何账号")
                 cell.textLabel?.textColor = .secondaryLabel
-                cell.textLabel?.font = .preferredFont(forTextStyle: .subheadline)
+                cell.textLabel?.font = AppTypography.preferredFont(forTextStyle: .subheadline)
                 cell.textLabel?.adjustsFontForContentSizeCategory = true
                 cell.selectionStyle = .none
                 return cell
@@ -115,7 +115,7 @@ final class AccountSwitcherViewController: UITableViewController {
         case .actions:
             let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.textColor = ReadingColors.text
-            cell.textLabel?.font = .preferredFont(forTextStyle: .body)
+            cell.textLabel?.font = AppTypography.preferredFont(forTextStyle: .body)
             cell.textLabel?.adjustsFontForContentSizeCategory = true
             switch ActionRow(rawValue: indexPath.row) {
             case .addAccount:

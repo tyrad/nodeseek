@@ -643,9 +643,9 @@ final class ProfileEditStatusView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.adjustsFontForContentSizeCategory = true
-        messageLabel.font = .preferredFont(forTextStyle: .subheadline)
+        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         messageLabel.adjustsFontForContentSizeCategory = true
         messageLabel.textColor = .secondaryLabel
         [titleLabel, messageLabel].forEach {

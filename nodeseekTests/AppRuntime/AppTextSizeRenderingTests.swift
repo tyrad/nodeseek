@@ -64,6 +64,22 @@ struct AppTextSizeRenderingTests {
         #expect(cell.heading.font.pointSize == AppTypography.detailTitleFont().pointSize)
     }
 
+    /// 其他界面的语义字体和 UIFontMetrics 也只按系统默认档取值，系统辅助功能字号不放大。
+    @Test func semanticFontsIgnoreSystemTextSize() {
+        let large = UITraitCollection(preferredContentSizeCategory: .large)
+        let huge = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        for style: UIFont.TextStyle in [.body, .headline, .footnote, .caption1, .title1] {
+            let expected = UIFont.preferredFont(forTextStyle: style, compatibleWith: large).pointSize
+            #expect(AppTypography.preferredFont(forTextStyle: style, compatibleWith: huge).pointSize == expected)
+            #expect(AppTypography.preferredFont(forTextStyle: style).pointSize == expected)
+        }
+        let scaled = UIFontMetrics(forTextStyle: .body)
+            .scaledFont(for: .systemFont(ofSize: 15), compatibleWith: AppTypography.fixedContentSizeTraits(huge))
+        #expect(scaled.pointSize == 15)
+        let bold = UITraitCollection(traitsFrom: [huge, UITraitCollection(legibilityWeight: .bold)])
+        #expect(AppTypography.fixedContentSizeTraits(bold).legibilityWeight == .bold)
+    }
+
     private func renderedFont(in blocks: [RenderedContentBlock], matching text: String) -> UIFont? {
         for block in blocks {
             switch block {

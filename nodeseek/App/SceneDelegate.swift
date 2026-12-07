@@ -19,6 +19,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let window = UIWindow(windowScene: windowScene)
         window.overrideUserInterfaceStyle = AppAppearance.saved().interfaceStyle
+        // 字号只跟随 App 内设置：窗口内统一按系统默认档解析，自动缩放的标签和 SwiftUI 也不再随系统文字大小变化。
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .large }
         self.window = window
         let appDelegate = UIApplication.shared.delegate as? AppDelegate
         if let preparation = appDelegate?.accountLaunchPreparation ?? appDelegate?.logoutCleanup {

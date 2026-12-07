@@ -83,13 +83,13 @@ final class UserCreditViewController: UIViewController, UITableViewDataSource, U
 
         let caption = UILabel()
         caption.text = "鸡腿余额"
-        caption.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12))
+        caption.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12), compatibleWith: AppTypography.fixedContentSizeTraits())
         caption.textColor = .secondaryLabel
         caption.adjustsFontForContentSizeCategory = true
-        balanceLabel.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 28, weight: .bold))
+        balanceLabel.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 28, weight: .bold), compatibleWith: AppTypography.fixedContentSizeTraits())
         balanceLabel.textColor = ReadingColors.text
         balanceLabel.accessibilityIdentifier = "credit-balance"
-        ownerLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12))
+        ownerLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12), compatibleWith: AppTypography.fixedContentSizeTraits())
         ownerLabel.textColor = .secondaryLabel
         [balanceLabel, ownerLabel].forEach {
             $0.adjustsFontForContentSizeCategory = true
@@ -135,7 +135,7 @@ final class UserCreditViewController: UIViewController, UITableViewDataSource, U
 
     private func setupFooter() {
         let footer = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 64))
-        footerButton.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
+        footerButton.titleLabel?.font = AppTypography.preferredFont(forTextStyle: .footnote)
         footerButton.titleLabel?.adjustsFontForContentSizeCategory = true
         footerButton.tintColor = .secondaryLabel
         footerButton.translatesAutoresizingMaskIntoConstraints = false
@@ -195,7 +195,7 @@ final class UserCreditViewController: UIViewController, UITableViewDataSource, U
         let container = UIView()
         let label = UILabel()
         label.text = model.errorMessage ?? "暂无鸡腿记录"
-        label.font = .preferredFont(forTextStyle: .body)
+        label.font = AppTypography.preferredFont(forTextStyle: .body)
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.numberOfLines = 0

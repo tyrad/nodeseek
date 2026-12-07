@@ -47,10 +47,11 @@
 - 状态视图、空态视图（如 tableView.backgroundView）需单独登记背景，替换时移除旧登记；验证无结果和出错状态下空白可收起，重试按钮正常。不遍历 WebView 内部输入控件。
 
 ### 动态字号
-- 阅读类文字（帖子列表、热榜、详情标题与正文、楼层预览）只跟随 App 内字号设置，直接用 AppTypography，不再套 UIFontMetrics 随系统 Dynamic Type 缩放，保证各 Tab 与详情同字号一致。
-- 其他界面文本优先复用 AppTypography 和项目字号设置；需要跟随系统 Dynamic Type 时使用语义字体或 UIFontMetrics，并按控件需要启用 adjustsFontForContentSizeCategory。避免重复缩放。
+- 全 App 文字只跟随 App 内字号设置，不随系统文字大小（Dynamic Type）变化。窗口已固定为系统默认字号档（iOS 17+）。
+- 阅读类文字（帖子列表、热榜、详情标题与正文、楼层预览）直接用 AppTypography 的字号，不套 UIFontMetrics。
+- 其他界面需要语义字体时用 `AppTypography.preferredFont(forTextStyle:)`，不要直接调用 `UIFont.preferredFont`；用 UIFontMetrics 时 `compatibleWith` 传 `AppTypography.fixedContentSizeTraits(...)`。
 - 字号变化后同步刷新字体和布局，避免固定高度导致大字号截断、重叠或按钮不可点；必要时允许换行和滚动。
-- 新增或修改文本布局时，验证默认字号、大字号及系统辅助功能字号，兼顾应用内字号设置；图标与点击区域不得随文字缩小到不可用。
+- 新增或修改文本布局时，验证 App 字号「标准」和最大档；图标与点击区域不得随文字缩小到不可用。
 
 ### 多语言
 - 新增用户可见文案必须使用项目既有本地化资源与模块约定，补齐项目支持的语言；包含占位符、错误提示、菜单和无障碍标签。

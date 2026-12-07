@@ -1887,7 +1887,7 @@ private final class DirectMessageDebugRefreshLabel: UIView {
         isHidden = true
 
         label.font = UIFontMetrics(forTextStyle: .caption2)
-            .scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .medium))
+            .scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .medium), compatibleWith: AppTypography.fixedContentSizeTraits())
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .secondaryLabel
         label.numberOfLines = 0

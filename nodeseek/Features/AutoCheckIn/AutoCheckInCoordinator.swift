@@ -90,14 +90,14 @@ final class DefaultAutoCheckInToastPresenter: AutoCheckInToastPresenting {
 
         let titleLabel = UILabel()
         titleLabel.text = toast.title
-        titleLabel.font = UIFontMetrics.default.scaledFont(for: .systemFont(ofSize: 15, weight: .semibold))
+        titleLabel.font = UIFontMetrics.default.scaledFont(for: .systemFont(ofSize: 15, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
         titleLabel.textColor = .systemBackground
         titleLabel.numberOfLines = 1
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let messageLabel = UILabel()
         messageLabel.text = toast.message
-        messageLabel.font = .preferredFont(forTextStyle: .footnote)
+        messageLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         messageLabel.textColor = UIColor.systemBackground.withAlphaComponent(0.84)
         messageLabel.numberOfLines = 2
         messageLabel.translatesAutoresizingMaskIntoConstraints = false

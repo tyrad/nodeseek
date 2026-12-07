@@ -152,7 +152,7 @@ final class StorageAnalysisViewController: UITableViewController {
         if !stacksSize {
             let sizeLabel = UILabel()
             sizeLabel.text = size
-            sizeLabel.font = .preferredFont(forTextStyle: .body)
+            sizeLabel.font = AppTypography.preferredFont(forTextStyle: .body)
             sizeLabel.adjustsFontForContentSizeCategory = true
             sizeLabel.textColor = .secondaryLabel
             sizeLabel.sizeToFit()

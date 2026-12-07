@@ -274,7 +274,8 @@ extension ListRequestIsolationTests {
             #expect(title.frame.height >= title.font.lineHeight - 1)
             sizes.append(title.font.pointSize)
         }
-        #expect(sizes[1] > sizes[0])
+        // 字号只跟随 App 内设置，系统辅助功能字号不再放大标题。
+        #expect(sizes[1] == sizes[0])
         var selected: String?
         controller.onSelectPost = { post, page, anchor in
             selected = post.id

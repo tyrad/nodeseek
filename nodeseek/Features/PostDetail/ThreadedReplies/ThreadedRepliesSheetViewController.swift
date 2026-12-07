@@ -919,9 +919,9 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         avatarLeadingConstraint.constant = Metrics.outerInset + CGFloat(clampedDepth) * Metrics.indentStep
 
         let metrics = UIFontMetrics(forTextStyle: .subheadline)
-        let smallFont = metrics.scaledFont(for: AppTypography.commentMetadataFont(), compatibleWith: traitCollection)
-        let badgeFont = metrics.scaledFont(for: AppTypography.commentBadgeFont(), compatibleWith: traitCollection)
-        let authorFont = metrics.scaledFont(for: AppTypography.commentAuthorFont(), compatibleWith: traitCollection)
+        let smallFont = metrics.scaledFont(for: AppTypography.commentMetadataFont(), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
+        let badgeFont = metrics.scaledFont(for: AppTypography.commentBadgeFont(), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
+        let authorFont = metrics.scaledFont(for: AppTypography.commentAuthorFont(), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
 
         authorLabel.font = authorFont
         authorLabel.text = comment.authorName

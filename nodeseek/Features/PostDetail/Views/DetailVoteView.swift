@@ -55,7 +55,7 @@ final class DetailVoteView: UIView {
     private func label(_ text: String, style: UIFont.TextStyle, color: UIColor = .label) -> UILabel {
         let label = UILabel()
         label.text = text
-        label.font = .preferredFont(forTextStyle: style, compatibleWith: traitCollection)
+        label.font = AppTypography.preferredFont(forTextStyle: style, compatibleWith: traitCollection)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = color
         label.numberOfLines = 0
@@ -68,7 +68,7 @@ final class DetailVoteView: UIView {
         config.title = title
         config.titleLineBreakMode = .byWordWrapping
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8)
-        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        let font = AppTypography.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
             outgoing.font = font

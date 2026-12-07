@@ -140,7 +140,7 @@ final class TabBarCustomizeViewController: UIViewController {
     private func makeHeaderView() -> UIView {
         let leadLabel = UILabel()
         leadLabel.numberOfLines = 0
-        leadLabel.font = .preferredFont(forTextStyle: .subheadline)
+        leadLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         leadLabel.textColor = .secondaryLabel
         leadLabel.adjustsFontForContentSizeCategory = true
         let lead = "选出最常用的入口，放到底部一点即达。"
@@ -417,11 +417,11 @@ private final class TabItemCell: UITableViewCell {
         iconView.contentMode = .center
         iconView.tintColor = .label
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
-        titleLabel.font = .preferredFont(forTextStyle: .body)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .body)
         titleLabel.adjustsFontForContentSizeCategory = true
 
         fixedLabel.text = "固定"
-        fixedLabel.font = .preferredFont(forTextStyle: .caption1)
+        fixedLabel.font = AppTypography.preferredFont(forTextStyle: .caption1)
         fixedLabel.textColor = .secondaryLabel
         fixedLabel.backgroundColor = .tertiarySystemFill
         fixedLabel.layer.cornerRadius = 6

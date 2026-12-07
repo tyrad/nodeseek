@@ -224,7 +224,7 @@ final class NotificationViewController: UIViewController {
     }
 
     private func configureEmptyLabel() {
-        emptyLabel.font = .preferredFont(forTextStyle: .subheadline)
+        emptyLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         emptyLabel.textColor = .secondaryLabel
         emptyLabel.textAlignment = .center
         emptyLabel.adjustsFontForContentSizeCategory = true
@@ -889,7 +889,7 @@ private final class NotificationLoadingView: UIView {
         backgroundColor = UIColor.systemBackground
 
         label.text = "加载中"
-        label.font = .preferredFont(forTextStyle: .subheadline)
+        label.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         label.textColor = .secondaryLabel
         label.adjustsFontForContentSizeCategory = true
 
@@ -938,13 +938,13 @@ private final class NotificationLoginPromptView: UIStackView {
 
         let titleLabel = UILabel()
         titleLabel.text = "登录后查看通知"
-        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.textColor = ReadingColors.text
         titleLabel.adjustsFontForContentSizeCategory = true
 
         let messageLabel = UILabel()
         messageLabel.text = "@我、回复和私信都需要登录"
-        messageLabel.font = .preferredFont(forTextStyle: .subheadline)
+        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0

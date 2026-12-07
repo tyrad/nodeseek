@@ -41,13 +41,13 @@ final class UserCommentGroupCell: UITableViewCell {
         openPost = onOpenPost
         title.accessibilityLabel = group.title
         postTitleLabel.text = group.title
-        postTitleLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: PostListCellStyle.Typography.titleFont, compatibleWith: traitCollection)
+        postTitleLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: PostListCellStyle.Typography.titleFont, compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
         for record in group.comments {
             let row = UIButton(type: .system)
             let text = UILabel()
             text.text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
             text.numberOfLines = 2
-            text.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: PostListCellStyle.Typography.metadataFont, compatibleWith: traitCollection)
+            text.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: PostListCellStyle.Typography.metadataFont, compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
             text.adjustsFontForContentSizeCategory = true
             text.textColor = .secondaryLabel
             let icon = UIImageView(image: UIImage(systemName: "text.bubble"))

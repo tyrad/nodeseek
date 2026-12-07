@@ -505,11 +505,11 @@ final class ProbeTextFieldCell: UITableViewCell {
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
-        titleLabel.font = .preferredFont(forTextStyle: .body)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .body)
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.numberOfLines = 0
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
-        textField.font = .preferredFont(forTextStyle: .body)
+        textField.font = AppTypography.preferredFont(forTextStyle: .body)
         textField.adjustsFontForContentSizeCategory = true
         textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField.clearButtonMode = .whileEditing

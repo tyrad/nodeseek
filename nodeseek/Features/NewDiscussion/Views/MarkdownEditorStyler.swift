@@ -13,7 +13,7 @@ enum MarkdownEditorStyler {
     }
 
     static func baseFont(compatibleWith traits: UITraitCollection? = nil) -> UIFont {
-        UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits)
+        AppTypography.preferredFont(forTextStyle: .body, compatibleWith: traits)
     }
 
     static func baseAttributes(compatibleWith traits: UITraitCollection? = nil) -> [NSAttributedString.Key: Any] {

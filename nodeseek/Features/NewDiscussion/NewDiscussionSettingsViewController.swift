@@ -97,7 +97,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
     private func setupUI() {
         let titleLabel = UILabel()
         titleLabel.text = isCategoryLocked ? "帖子设置" : "发布到"
-        titleLabel.font = .preferredFont(forTextStyle: .title3).withSymbolicTraits(.traitBold)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .title3).withSymbolicTraits(.traitBold)
         titleLabel.adjustsFontForContentSizeCategory = true
 
         var doneConfiguration = UIButton.Configuration.plain()
@@ -105,7 +105,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
         doneConfiguration.baseForegroundColor = .label
         doneConfiguration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var updated = attributes
-            updated.font = .preferredFont(forTextStyle: .body).withSymbolicTraits(.traitBold)
+            updated.font = AppTypography.preferredFont(forTextStyle: .body).withSymbolicTraits(.traitBold)
             return updated
         }
         let doneButton = UIButton(configuration: doneConfiguration)
@@ -120,7 +120,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
             pill.addAction(UIAction { [weak self] _ in self?.select(category) }, for: .touchUpInside)
             categoryPills[category] = pill
         }
-        feeLabel.font = .preferredFont(forTextStyle: .footnote)
+        feeLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         feeLabel.adjustsFontForContentSizeCategory = true
         feeLabel.textColor = .systemOrange
         feeLabel.numberOfLines = 0
@@ -135,7 +135,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
             feeLabel.text = "内版用于敏感话题，发帖收取 \(DiscussionCategory.inside.chickenLegFee ?? 0) 鸡腿"
         }
 
-        rankHintLabel.font = .preferredFont(forTextStyle: .footnote)
+        rankHintLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         rankHintLabel.adjustsFontForContentSizeCategory = true
         rankHintLabel.textColor = MarkdownEditorStyler.secondaryTextColor
         rankHintLabel.numberOfLines = 0
@@ -179,7 +179,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
     }
 
     private func setupRankStatusRow() {
-        rankStatusLabel.font = .preferredFont(forTextStyle: .subheadline)
+        rankStatusLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         rankStatusLabel.adjustsFontForContentSizeCategory = true
         rankStatusLabel.textColor = .secondaryLabel
         rankStatusLabel.numberOfLines = 0
@@ -199,7 +199,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
     private func sectionLabel(_ text: String) -> UILabel {
         let label = UILabel()
         label.text = text
-        label.font = .preferredFont(forTextStyle: .subheadline).withSymbolicTraits(.traitBold)
+        label.font = AppTypography.preferredFont(forTextStyle: .subheadline).withSymbolicTraits(.traitBold)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .secondaryLabel
         return label
@@ -278,7 +278,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
             rankHintLabel.text = hint
             return
         }
-        let font = UIFont.preferredFont(forTextStyle: .footnote)
+        let font = AppTypography.preferredFont(forTextStyle: .footnote)
         let text = NSMutableAttributedString(string: hint, attributes: [.font: font, .foregroundColor: MarkdownEditorStyler.secondaryTextColor])
         text.append(NSAttributedString(
             string: "\n最高只能选到你当前的等级 Lv\(level)",
@@ -398,7 +398,7 @@ private final class SettingsPill: UIControl {
         super.init(frame: .zero)
         titleLabel.text = title
         // 选中前后字重保持一致，胶囊宽度不变。
-        titleLabel.font = .preferredFont(forTextStyle: .subheadline).withSymbolicTraits(.traitBold)
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline).withSymbolicTraits(.traitBold)
         titleLabel.adjustsFontForContentSizeCategory = true
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
         iconView.image = symbolName.flatMap { UIImage(systemName: $0) }

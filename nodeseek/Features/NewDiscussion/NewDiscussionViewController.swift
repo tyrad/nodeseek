@@ -158,7 +158,7 @@ final class NewDiscussionViewController: UIViewController {
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(contentStack)
 
-        feeNoticeLabel.font = .preferredFont(forTextStyle: .footnote)
+        feeNoticeLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         feeNoticeLabel.adjustsFontForContentSizeCategory = true
         feeNoticeLabel.textColor = .systemOrange
         feeNoticeLabel.textAlignment = .center
@@ -173,7 +173,7 @@ final class NewDiscussionViewController: UIViewController {
         let separatorContainer = UIView()
         separator.translatesAutoresizingMaskIntoConstraints = false
         separatorContainer.addSubview(separator)
-        statusLabel.font = .preferredFont(forTextStyle: .caption2)
+        statusLabel.font = AppTypography.preferredFont(forTextStyle: .caption2)
         statusLabel.adjustsFontForContentSizeCategory = true
         statusLabel.textColor = MarkdownEditorStyler.secondaryTextColor
         statusLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -192,7 +192,7 @@ final class NewDiscussionViewController: UIViewController {
 
         setupBody()
 
-        postingAccountLabel.font = .preferredFont(forTextStyle: .footnote)
+        postingAccountLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
         postingAccountLabel.adjustsFontForContentSizeCategory = true
         postingAccountLabel.textColor = .secondaryLabel
         postingAccountLabel.numberOfLines = 1
@@ -260,7 +260,7 @@ final class NewDiscussionViewController: UIViewController {
     }
 
     private func setupTitle() {
-        titleTextView.font = .preferredFont(forTextStyle: .title2).withWeight(.bold)
+        titleTextView.font = AppTypography.preferredFont(forTextStyle: .title2).withWeight(.bold)
         titleTextView.adjustsFontForContentSizeCategory = true
         titleTextView.textColor = .label
         titleTextView.backgroundColor = .clear
@@ -883,9 +883,9 @@ final class NewDiscussionViewController: UIViewController {
     private func settingsTitle(for state: NewDiscussionViewState) -> AttributedString {
         var result = AttributedString()
         var primary = AttributeContainer()
-        primary.font = UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
+        primary.font = AppTypography.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
         var secondary = AttributeContainer()
-        secondary.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        secondary.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         secondary.foregroundColor = .secondaryLabel
 
         guard let category = state.category else {
@@ -933,9 +933,9 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
         if let floor = state.editingCommentFloor {
             // 评论没有板块和阅读限制，中间只标出在编辑哪一楼。
             var title = AttributedString("编辑评论")
-            title.font = UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
+            title.font = AppTypography.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
             var floorText = AttributedString("  #\(floor)")
-            floorText.font = UIFont.preferredFont(forTextStyle: .subheadline)
+            floorText.font = AppTypography.preferredFont(forTextStyle: .subheadline)
             floorText.foregroundColor = MarkdownEditorStyler.secondaryTextColor
             settingsConfiguration?.attributedTitle = title + floorText
             settingsConfiguration?.image = nil
@@ -943,7 +943,7 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
         }
         if let fieldTitle = state.fieldTitle {
             var title = AttributedString(fieldTitle)
-            title.font = UIFont.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
+            title.font = AppTypography.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
             settingsConfiguration?.attributedTitle = title
             settingsConfiguration?.image = nil
             settingsConfiguration?.background.backgroundColor = .clear

@@ -188,7 +188,7 @@ private final class StickerCell: UICollectionViewCell {
         imageView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(imageView)
 
-        fallbackLabel.font = .preferredFont(forTextStyle: .caption2)
+        fallbackLabel.font = AppTypography.preferredFont(forTextStyle: .caption2)
         fallbackLabel.textAlignment = .center
         fallbackLabel.textColor = .tertiaryLabel
         fallbackLabel.adjustsFontSizeToFitWidth = true

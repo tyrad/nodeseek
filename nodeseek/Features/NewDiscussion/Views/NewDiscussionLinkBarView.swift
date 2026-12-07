@@ -51,7 +51,7 @@ final class NewDiscussionLinkBarView: UIView {
         background.translatesAutoresizingMaskIntoConstraints = false
         addSubview(background)
 
-        titleLabel.font = .preferredFont(forTextStyle: .subheadline).withBoldTrait()
+        titleLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline).withBoldTrait()
         titleLabel.adjustsFontForContentSizeCategory = true
 
         var cancelConfiguration = UIButton.Configuration.plain()
@@ -120,7 +120,7 @@ final class NewDiscussionLinkBarView: UIView {
     private func configure(_ field: UITextField, label: String, placeholder: String) {
         let prefix = UILabel()
         prefix.text = label
-        prefix.font = .preferredFont(forTextStyle: .subheadline)
+        prefix.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         prefix.textColor = .secondaryLabel
         prefix.sizeToFit()
         // leftView 会按内在尺寸排版，包一层固定宽度的容器才能和输入内容留出间距。
@@ -129,7 +129,7 @@ final class NewDiscussionLinkBarView: UIView {
         field.leftView = container
         field.leftViewMode = .always
         field.placeholder = placeholder
-        field.font = .preferredFont(forTextStyle: .subheadline)
+        field.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         field.clearButtonMode = .whileEditing
         field.tintColor = .label
     }
@@ -144,7 +144,7 @@ final class NewDiscussionLinkBarView: UIView {
         var configuration = confirmButton.configuration
         configuration?.attributedTitle = AttributedString(
             isEditingExisting ? "保存" : "插入",
-            attributes: AttributeContainer([.font: UIFont.preferredFont(forTextStyle: .subheadline).withBoldTrait()])
+            attributes: AttributeContainer([.font: AppTypography.preferredFont(forTextStyle: .subheadline).withBoldTrait()])
         )
         confirmButton.configuration = configuration
         confirmButton.isEnabled = !(urlField.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty

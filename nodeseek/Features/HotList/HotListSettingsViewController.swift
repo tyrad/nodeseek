@@ -363,7 +363,7 @@ final class HotListURLFieldCell: UITableViewCell {
 
     private let titleLabel: UILabel = {
         let label = UILabel()
-        label.font = .preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .secondaryLabel
         return label
@@ -372,7 +372,7 @@ final class HotListURLFieldCell: UITableViewCell {
     let textField: UITextField = {
         let field = UITextField()
         field.font = UIFontMetrics(forTextStyle: .subheadline)
-            .scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular))
+            .scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular), compatibleWith: AppTypography.fixedContentSizeTraits())
         field.adjustsFontForContentSizeCategory = true
         field.textColor = .label
         field.keyboardType = .URL
