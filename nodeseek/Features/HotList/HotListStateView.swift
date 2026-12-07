@@ -19,8 +19,8 @@ enum HotListStateView {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .light)
         ))
         imageView.tintColor = .tertiaryLabel
-        let titleLabel = makeLabel(title, font: AppTypography.preferredFont(forTextStyle: .headline), color: .label)
-        let bodyLabel = makeLabel(body, font: AppTypography.preferredFont(forTextStyle: .subheadline), color: .secondaryLabel)
+        let titleLabel = makeLabel(title, font: AppTypography.font(.headline), color: .label)
+        let bodyLabel = makeLabel(body, font: AppTypography.font(.subheadline), color: .secondaryLabel)
         let stack = UIStackView(arrangedSubviews: [imageView, titleLabel, bodyLabel])
         stack.axis = .vertical
         stack.spacing = 10
@@ -32,8 +32,12 @@ enum HotListStateView {
             configuration.baseForegroundColor = .systemBackground
             configuration.cornerStyle = .capsule
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 11, leading: 26, bottom: 11, trailing: 26)
+            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var outgoing = incoming
+                outgoing.font = AppTypography.font(.body)
+                return outgoing
+            }
             let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in onRetry() })
-            button.titleLabel?.adjustsFontForContentSizeCategory = true
             button.accessibilityIdentifier = "hot-list-retry-button"
             stack.setCustomSpacing(18, after: bodyLabel)
             stack.addArrangedSubview(button)
@@ -45,7 +49,6 @@ enum HotListStateView {
         let label = UILabel()
         label.text = text
         label.font = font
-        label.adjustsFontForContentSizeCategory = true
         label.textColor = color
         label.textAlignment = .center
         label.numberOfLines = 0

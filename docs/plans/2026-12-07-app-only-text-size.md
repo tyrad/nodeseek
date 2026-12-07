@@ -46,8 +46,8 @@
 | 4 | 设置及子页 ✅ `3e9367f` | `Settings/*`、`Layout/*`、`HotList/HotListSettingsViewController.swift`、`AutoCheckIn/AutoCheckInSettingsViewController.swift`、`Mail/SeekMailSettingsViewController.swift` | 设置列表行、外观、排序、分类、关注词、推送、存储分析、日志、布局选择、Tab 自定义 |
 | 5 | 详情辅助 ✅ `20c9e56` | `PostDetail/` 下回复栏、分页、跳页、复制、链接选择、投票、星辰、楼中楼、入口提示、只看楼主横幅、导航作者标题 | 正文以外的详情页文字；跳页面板的格子、快捷按钮和标题区高度随字号增减，分页条按 App 字号判断是否重建按钮 |
 | 6 | 私信 ✅ `c08857d` | `DirectMessages/*` | 气泡、时间、骨架、输入区原已按 App 字号，补上顶部对方名字与调试刷新条，去掉恒等的 UIFontMetrics 与系统字号档监听 |
-| 7 | 用户空间 ✅ `fcbee6d` `567508e` `ce5dcb5` | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组；共用错误态随通知页一起刷新 |
-| 8 | 最近浏览、搜索、热榜状态 | `RecentVisited/*`、`Search/*`、`HotList/HotListStateView.swift`、`HotListCell.swift` | 列表外的状态文字与用户搜索结果 |
+| 7 | 用户空间 ✅ `fcbee6d` `567508e` `ce5dcb5` `adc26b3` | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组；共用错误态随通知页一起刷新 |
+| 8 | 最近浏览、搜索、热榜状态 ✅ | `RecentVisited/*`、`Search/*`、`HotList/HotListStateView.swift`、`HotListCell.swift` | 列表外的状态文字与用户搜索结果 |
 | 9 | 发帖 | `NewDiscussion/*` | 标题、正文编辑、格式面板、链接栏、草稿条、发帖设置 |
 | 10 | 邮箱 | `Mail/*` | 绑定页、邮件字体 |
 | 11 | 账号与签到 | `Accounts/*`、`AutoCheckIn/*`、`CheckInStatistics/*`（SwiftUI） | 账号管理与切换、签到统计与折线图 |

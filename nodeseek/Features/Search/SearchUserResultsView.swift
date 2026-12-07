@@ -55,11 +55,10 @@ final class SearchUserResultsView: UIView, UITableViewDataSource, UITableViewDel
         tableView.accessibilityIdentifier = "search-user-results-table"
         tableView.translatesAutoresizingMaskIntoConstraints = false
 
-        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
+        messageLabel.font = AppTypography.font(.subheadline)
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
-        messageLabel.adjustsFontForContentSizeCategory = true
         messageLabel.accessibilityIdentifier = "search-user-results-message"
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
 

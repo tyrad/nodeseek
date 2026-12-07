@@ -119,12 +119,6 @@ final class HotListCell: UITableViewCell {
         avatarImageView.image = UIImage(systemName: "person.crop.square.fill")
     }
 
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        guard previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory else { return }
-        applyMetaRowAxis()
-    }
-
     /// 已读标题用次级色，与首页列表一致。
     func configure(rank: Int, kind: HotListKind, entry: HotListEntry, timeText: String?, isVisited: Bool) {
         applyFonts()
@@ -162,14 +156,6 @@ final class HotListCell: UITableViewCell {
         titleLabel.font = AppTypography.listTitleFont()
         metaLabel.font = AppTypography.listMetadataFont()
         statsLabel.font = metaLabel.font
-        applyMetaRowAxis()
-    }
-
-    /// 辅助功能大字号下信息行放不下，改为上下排列，避免截断统计数字。
-    private func applyMetaRowAxis() {
-        let isAccessibilitySize = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        metaRow.axis = isAccessibilitySize ? .vertical : .horizontal
-        metaRow.alignment = isAccessibilitySize ? .leading : .center
     }
 
     /// 自定义接口的热度可能超出整数范围，直接转换会崩溃。

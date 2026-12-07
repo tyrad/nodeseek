@@ -41,7 +41,7 @@ final class RecentVisitedPostCell: UITableViewCell {
 
     private let visitedLabel: UILabel = {
         let label = UILabel()
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.font(.footnote)
         label.textColor = .secondaryLabel
         label.numberOfLines = 1
         label.translatesAutoresizingMaskIntoConstraints = false

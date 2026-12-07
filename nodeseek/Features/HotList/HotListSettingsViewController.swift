@@ -130,6 +130,12 @@ final class HotListSettingsViewController: UITableViewController, UITextFieldDel
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section) {
         case .order:
             let kind = kindOrder[indexPath.row]
@@ -363,17 +369,14 @@ final class HotListURLFieldCell: UITableViewCell {
 
     private let titleLabel: UILabel = {
         let label = UILabel()
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.footnote)
         label.textColor = .secondaryLabel
         return label
     }()
 
     let textField: UITextField = {
         let field = UITextField()
-        field.font = UIFontMetrics(forTextStyle: .subheadline)
-            .scaledFont(for: .monospacedSystemFont(ofSize: 14, weight: .regular), compatibleWith: AppTypography.fixedContentSizeTraits())
-        field.adjustsFontForContentSizeCategory = true
+        field.font = AppTypography.monospacedFont(basePointSize: 14)
         field.textColor = .label
         field.keyboardType = .URL
         field.textContentType = .URL
