@@ -22,7 +22,7 @@ async function checkDraft(report) {
     const content = 'new-discussion-body';
     let lastPID;
     async function coldOpenComposer() {
-      const launch = simctl('launch', '--terminate-running-process', env.SIMULATOR_ID, bundle);
+      const launch = simctl('launch', '--terminate-running-process', env.SIMULATOR_ID, bundle, '-appNavigationLayout.layout', 'reading');
       const pid = Number(launch.split(': ').at(-1));
       assert.ok(pid > 0 && pid !== lastPID, '需要在新进程中验证草稿');
       lastPID = pid;

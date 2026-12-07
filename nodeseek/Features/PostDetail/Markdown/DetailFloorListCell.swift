@@ -118,6 +118,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         floorNumber.textColor = .tertiaryLabel
         floorNumber.textAlignment = .natural
         floorNumber.setContentHuggingPriority(.required, for: .horizontal)
+        timestamp.accessibilityIdentifier = "detail-floor-metadata"
         timestamp.textColor = .secondaryLabel
         // 把菜单装在正文的同级视图上，文字和媒体的触摸不会进入菜单的识别器。
         menuSurface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -241,6 +242,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
                                              attributes: [.font: authorFont, .foregroundColor: UIColor.secondaryLabel]))
         }
         metadata.accessibilityLabel = nil
+        metadata.accessibilityValue = !isReply && badges.isEmpty ? time : nil
         metadata.attributedText = author
         metadata.isHidden = author.length == 0
         posterBadge.font = badgeFont
@@ -556,7 +558,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         button.minimumWidth.constant = (displayedCount ?? 0) > 0 ? PostDetailContentLayout.reactionActionMinWidth : PostDetailContentLayout.reactionIconOnlyWidth
         button.accessibilityLabel = DetailListStrings.text(label ?? key)
         button.accessibilityIdentifier = identifier
-        button.accessibilityValue = displayedCount.map { String($0) }
+        button.accessibilityValue = (key == "like" ? count : displayedCount).map { String($0) }
         button.tintColor = selected ? (key == "chicken" || key == "favorite" ? .systemOrange : .systemRed) : UIColor.secondaryLabel.withAlphaComponent(PostDetailContentLayout.inactiveReactionAlpha)
     }
 

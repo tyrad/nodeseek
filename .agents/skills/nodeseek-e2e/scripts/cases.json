@@ -270,7 +270,9 @@
   },
   "deeplink-page-header": {
     "title": "直达帖子第二页显示标题、楼主及第 11 楼",
-    "profiles": ["daily"],
+    "profiles": [
+      "daily"
+    ],
     "setup": "阅读模式，公开帖 893437；只读"
   },
   "deeplink-floor": {
@@ -314,5 +316,96 @@
       "daily"
     ],
     "setup": "已登录阅读布局；需要至少两篇已有收藏，临时隔离本机分类文件并在结束时恢复，不修改站点收藏"
+  },
+  "follow-sync": {
+    "title": "核对关注和取消关注提示、重开的用户页与关注列表，恢复原关系",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风和缭雾两个测试账号，仅修改这对账号的关系"
+  },
+  "comment-pin-sync": {
+    "title": "在沙盒帖置顶指定回复，核对反馈与重读结果并取消",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风的 1102663 号沙盒帖；单跑一次置顶消耗 5 鸡腿，取消不会返还"
+  },
+  "mail-self-send": {
+    "title": "回风使用测试 Key 授权的发件邮箱给同一地址发信并检查实际送达",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "仅单跑；回风的 memberEnvFile 需有 E2E_SEEKMAIL_API_KEY 和可发件邮箱；留下带唯一标记的自发自收邮件"
+  },
+  "sandbox-publish-edit": {
+    "title": "核对沙盒版块，真实发帖并编辑，从我的帖子重读同一主题",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风；只写沙盒，保留唯一标记和阶段，重启先查已有主题以免重复发帖"
+  },
+  "block-sync": {
+    "title": "拉黑与解除拉黑后重新读取目标用户状态",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "仅在两个测试账号之间操作；恢复初始屏蔽状态"
+  },
+  "notice-read-one": {
+    "title": "点击一条未读通知的已读按钮，重开核对同一通知",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风需要未读回复或提及通知；无样本跳过"
+  },
+  "notice-read-all": {
+    "title": "点击全部已读，重开核对服务端未读数",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风需要未读通知；会清除该账号未读标记"
+  },
+  "comment-like-reopen": {
+    "title": "冷启动重开已点赞的沙盒评论，分别核对点赞数和选中态（#39）",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "只读；回风已点赞沙盒帖 1102663 中缭雾的评论 14687658，可独立单跑"
+  },
+  "sandbox-comment-like": {
+    "title": "沙盒回复点赞后核对提示及重读状态",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风；只对缭雾的固定沙盒评论操作"
+  },
+  "sandbox-comment-chicken": {
+    "title": "向沙盒回复投一个鸡腿并重读状态",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风；每次首投花费 1 鸡腿，目标已投放时跳过"
+  },
+  "account-switch-restore": {
+    "title": "切换两个已保存的测试账号，重开后核对 UID 并恢复回风",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风、缭雾需在同一设备上已有有效会话；缺少条件时跳过"
+  },
+  "mail-read-star": {
+    "title": "在自发自收的同一封邮件上验证已读、未读和星标，恢复初始状态",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "先完成 mail-self-send，只修改本轮唯一标记的测试邮件"
+  },
+  "collection-folders-sandbox": {
+    "title": "用回风的两篇沙盒主题验证收藏分类并恢复收藏",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "只按编号单跑，需已有 sandbox-publish-edit 的沙盒主题，临时收藏操作后恢复"
   }
 }

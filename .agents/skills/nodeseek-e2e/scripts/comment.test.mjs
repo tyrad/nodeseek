@@ -7,8 +7,7 @@ import { caseTest } from './cases.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { agentFromWebDriverAgent } from './ios-agent.mjs';
 
-const target = 'https://www.nodeseek.com/post-1016685-1';
-const postID = '1016685';
+import { actionPostURL, assertSandboxHeader } from './action-post.mjs';
 const bundle = 'com.mistj.nodeseek';
 const { SIMULATOR_ID: device, MIDSCENE_RUN_DIR: out, E2E_MEMBER_USERNAME: account } = process.env;
 const sim = (...args) => execFileSync('xcrun', ['simctl', ...args], { encoding: 'utf8' }).trim();
@@ -25,6 +24,7 @@ async function wait(check, message, timeout = 40000) {
 
 caseTest('real-comment', { timeout: 600000 }, async () => {
   assert.ok(account, '需要已配置的测试账号');
+  const { url: target, id: postID } = actionPostURL();
   const pending = join(out, '..', 'comment-' + postID + '-' + device + '.json');
   const previous = existsSync(pending) && JSON.parse(readFileSync(pending, 'utf8'));
   const state = previous && previous.phase !== 'complete' ? previous : {
@@ -69,16 +69,17 @@ caseTest('real-comment', { timeout: 600000 }, async () => {
   const log = join(sim('get_app_container', device, bundle, 'data'), 'Library/Caches/Logs/nodeseek.log');
   const readLog = () => existsSync(log) ? readFileSync(log, 'utf8') : '';
   async function openPost(url = target) {
-    assert.match(url, /^https:\/\/www\.nodeseek\.com\/post-1016685-\d+(?:#\d+)?$/);
+    const page = new URL(url);
+    assert.equal(page.origin, new URL(target).origin);
+    assert.match(page.pathname, new RegExp('^/post-' + postID + '-[1-9][0-9]*$'));
     execFileSync('xcrun', ['simctl', 'launch', '--terminate-running-process', device, bundle,
-      '-nodeSeekDebug.fileLoggingEnabled', 'YES'], { env: { ...process.env, SIMCTL_CHILD_NODESEEK_E2E_DETAIL_URL: url } });
+      '-nodeSeekDebug.fileLoggingEnabled', 'YES', '-appNavigationLayout.layout', 'reading'], { env: { ...process.env, SIMCTL_CHILD_NODESEEK_E2E_DETAIL_URL: url } });
     await tap('post-list-menu-button');
     const identity = await get('post-list-side-menu-name-label');
     await wait(async () => await attr(identity, 'label') === account, '当前账号与测试账号不符', 8000);
-    await tap('post-list-side-menu-settings-button');
-    await tap('settings-debug-cell');
     const offset = readLog().length;
-    await tap('settings-detail-test-cell');
+    sim('openurl', device, 'nsconnect://post/' + postID + '-' + page.pathname.split('-').at(-1) +
+      (page.hash ? '?floor=' + page.hash.slice(1) : ''));
     await wait(() => readLog().slice(offset).includes('帖子详情加载成功，postID=' + postID + ','), '未能确认从固定链接加载指定帖子');
   }
   async function swipe() {
@@ -128,7 +129,13 @@ caseTest('real-comment', { timeout: 600000 }, async () => {
     const status = await wda('/status');
     assert.ok(status.sessionId);
     session = '/session/' + status.sessionId;
-    await openPost(state.url);
+    if (account === '回风') {
+      await openPost();
+      await assertSandboxHeader(session, postID);
+      if (state.url) await openPost(state.url);
+    } else {
+      await openPost(state.url);
+    }
     if (state.phase === 'ready') {
       const reply = await wait(async () => (await find('post-detail-floating-reply-button')) || await find('post-detail-reply-button'), '缺少回复入口');
       await press(reply);

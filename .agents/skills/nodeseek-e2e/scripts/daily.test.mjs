@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { caseTest } from './cases.mjs';
 import { agentFromWebDriverAgent } from './ios-agent.mjs';
 import { assertSidebarAccount, nativeControls, request, simctl, waitFor } from './simulator.mjs';
+import { blockSync, notificationRead, commentLikeReopen, sandboxReaction, switchAccounts, followSync, openActionPost, withSandboxFavorites, pinSync, sandboxPublishEdit } from './member-actions.mjs';
+import { selfMail, mailFlags } from './mail-actions.mjs';
+import { actionPostURL, assertSandboxHeader } from './action-post.mjs';
 import { prepareLogin } from './login-form.mjs';
 import { parseEnv } from 'node:util';
 
@@ -55,7 +58,8 @@ function daily(id, run, launchArgs = []) {
       }
       await run({ t, agent, ui, wda, ids, click, attr, log, start, sidebar, fixture, scroll });
     } catch (error) {
-      simctl('io', device, 'screenshot', join(out, id + '-failure.png'));
+      // 邮箱绑定页可能仍显示凭据。
+      if (!id.startsWith('mail-')) simctl('io', device, 'screenshot', join(out, id + '-failure.png'));
       throw error;
     } finally {
       await agent.destroy();
@@ -190,14 +194,18 @@ daily('inbox-reply', async ({ agent, ui, ids, click, attr, start, sidebar, t, lo
   t.diagnostic(wasUnread ? '已验证未读变已读' : '样本原本已读，仅验证跳转和已读保持');
 });
 
-daily('favorite-sync', async ({ ui, agent, fixture, start, sidebar, log, t }) => {
+daily('favorite-sync', async ctx => {
+  const { ui, agent, start, sidebar, log, t } = ctx;
+  const { id: postID } = actionPostURL();
   const button = 'post-detail-favorite';
-  const row = 'user-collection-post-' + testPost;
+  const row = 'user-collection-post-' + postID;
   const collected = async () => (await ui.element(button, '/selected')) === true;
   async function toggleAndWait(action) {
     const offset = log().length;
     await ui.tap(button);
-    await waitFor(() => log().slice(offset).includes(action + '帖子成功，postID=' + testPost), action + '请求未成功');
+    await waitFor(async () => (await ui.element('post-detail-toast-label', '/attribute/label')) === '已' + action,
+      action + '后没有出现成功提示');
+    await waitFor(() => log().slice(offset).includes(action + '帖子成功，postID=' + postID), action + '请求未成功');
   }
   async function list() {
     await start();
@@ -205,7 +213,7 @@ daily('favorite-sync', async ({ ui, agent, fixture, start, sidebar, log, t }) =>
     await ui.tap('post-list-side-menu-extension-favorites-button');
     await agent.aiWaitFor('我的收藏已加载，显示帖子列表或明确的空列表，页面没有错误。');
   }
-  await fixture(testPost);
+  await openActionPost(ctx);
   await ui.get(button);
   if (await collected()) { t.skip('固定样本原本已收藏，保留用户原有收藏'); return; }
   try {
@@ -213,17 +221,17 @@ daily('favorite-sync', async ({ ui, agent, fixture, start, sidebar, log, t }) =>
     await list();
     const offset = log().length;
     await ui.tap(row);
-    await waitFor(() => log().slice(offset).includes('帖子详情加载成功，postID=' + testPost + ','), '收藏行打开了错误的帖子');
+    await waitFor(() => log().slice(offset).includes('帖子详情加载成功，postID=' + postID + ','), '收藏行打开了错误的帖子');
     assert.equal(await collected(), true);
   } finally {
-    await fixture(testPost);
+    await openActionPost(ctx);
     if (await collected()) {
       await toggleAndWait('取消收藏');
       await waitFor(async () => !await collected(), '取消收藏未生效');
     }
     await list();
     assert.ok(!await ui.find(row), '取消后我的收藏中仍出现测试帖');
-    await fixture(testPost);
+    await openActionPost(ctx);
     assert.equal(await collected(), false, '服务器重读后收藏状态未恢复');
   }
 });
@@ -646,8 +654,15 @@ daily('textkit-guest-hidden-post', async ({ ui, ids, click, log, start, t }) => 
 const votePost = process.env.E2E_VOTE_POST || '917518';
 const voteHint = '请先登录后再投票。';
 
-async function openVoteCard({ fixture, ids, attr, scroll }, publicPost, post = votePost) {
-  await fixture(post, 1, undefined, { publicPost });
+async function openVoteCard({ start, sidebar, ui, ids, attr, scroll }, publicPost, post = votePost) {
+  assert.match(post, /^[1-9]\d*$/);
+  await start();
+  if (!publicPost) await sidebar();
+  simctl('openurl', device, 'nsconnect://post/' + post + '-1');
+  await ui.get('post-' + post);
+  if (process.env.E2E_MEMBER_USERNAME === '回风' && process.env.E2E_VOTE_SUBMIT === '1') {
+    await assertSandboxHeader(ui.session, post);
+  }
   return readVoteCard({ ids, attr, scroll });
 }
 
@@ -700,10 +715,15 @@ daily('vote-member-open', async ctx => {
 daily('vote-login-return', async ctx => {
   const { ui, ids, attr, click, wda, t } = ctx;
   const post = votePost;
-  const config = JSON.parse(readFileSync(join(process.env.HOME, '.config/nodeseek/e2e.json'), 'utf8'));
+  const configPath = process.env.E2E_CONFIG_FILE || join(process.env.HOME, '.config/nodeseek/e2e.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
   const { E2E_MEMBER_USERNAME: username, E2E_MEMBER_PASSWORD: password } =
     parseEnv(readFileSync(process.env.E2E_MEMBER_ENV_FILE || config.memberEnvFile, 'utf8'));
   assert.ok(username?.trim() && password, 'memberEnvFile 需要提供测试用户名和密码');
+  if (username === '回风' && process.env.E2E_VOTE_SUBMIT === '1') {
+    assert.ok(/^[1-9]\d*$/.test(post) && String(config.sandboxVotePostID) === post,
+      '回风真实投票仅允许配置中已核实的 sandboxVotePostID');
+  }
   const guest = await openVoteCard(ctx, true, post);
   assert.equal(guest.status, voteHint, '前置条件不满足：请用未登录的模拟器运行');
   const logPath = join(simctl('get_app_container', device, bundle, 'data'), 'Library/Caches/Logs/nodeseek.log');
@@ -909,7 +929,7 @@ daily('deeplink-user-compose', async ({ ui, start }) => {
   await ui.get('user-profile-name');
 });
 
-daily('collection-folders', async ({ ui, agent, wda, click, start, sidebar }) => {
+async function collectionFolders({ ui, agent, wda, click, start, sidebar }) {
   const folder = 'E2E 收藏';
   const renamed = 'E2E 教程';
   const other = 'E2E 工具';
@@ -1118,4 +1138,28 @@ daily('collection-folders', async ({ ui, agent, wda, click, start, sidebar }) =>
     rmSync(directory, { recursive: true, force: true });
     if (hadLibrary) renameSync(backup, directory);
   }
-}, ['-AppleLanguages', '(zh-Hans)', '-AppleLocale', 'zh_CN']);
+}
+
+const chineseLayout = ['-AppleLanguages', '(zh-Hans)', '-AppleLocale', 'zh_CN'];
+daily('collection-folders', collectionFolders, chineseLayout);
+
+// 专项操作可能改变测试账号状态或消耗鸡腿，仅按编号单跑。
+const memberActions = {
+  'follow-sync': followSync,
+  'comment-pin-sync': pinSync,
+  'mail-self-send': selfMail,
+  'mail-read-star': mailFlags,
+  'sandbox-publish-edit': sandboxPublishEdit,
+  'block-sync': blockSync,
+  'account-switch-restore': switchAccounts,
+  'notice-read-one': ctx => notificationRead(ctx, false),
+  'notice-read-all': ctx => notificationRead(ctx, true),
+  'comment-like-reopen': commentLikeReopen,
+  'sandbox-comment-like': ctx => sandboxReaction(ctx, 'like'),
+  'sandbox-comment-chicken': ctx => sandboxReaction(ctx, 'chicken'),
+};
+if (process.env.E2E_SELECTED_CASE === 'collection-folders-sandbox') {
+  daily('collection-folders-sandbox', ctx => withSandboxFavorites(ctx, collectionFolders), chineseLayout);
+}
+const selectedAction = process.env.E2E_SELECTED_CASE;
+if (Object.hasOwn(memberActions, selectedAction)) daily(selectedAction, memberActions[selectedAction]);

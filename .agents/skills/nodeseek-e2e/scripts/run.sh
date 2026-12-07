@@ -105,9 +105,11 @@ if [[ $device_profile == member || $profile == logout ]]; then
     ' "$member_env_file")
   fi
   export E2E_MEMBER_USERNAME
+  E2E_ACTION_POST_URL=${E2E_ACTION_POST_URL:-$(jq -r '.actionTestPostURL // empty' <<<"$settings")}
+  export E2E_ACTION_POST_URL
   if [[ $profile == logout ]]; then device_name="NodeSeek E2E Profile"; fi
-  if [[ $profile == login || $profile == logout ]]; then
-    [[ -r "$member_env_file" ]] || { echo "登录测试需要可读的 memberEnvFile" >&2; exit 2; }
+  if [[ $profile == login || $profile == logout || ${E2E_SELECTED_CASE:-} == mail-* ]]; then
+    [[ -r "$member_env_file" ]] || { echo "该用例需要可读的 memberEnvFile" >&2; exit 2; }
     export E2E_MEMBER_ENV_FILE="$member_env_file"
   fi
 else

@@ -41,6 +41,22 @@ description: 为 NodeSeek iOS 客户端编写和无人值守运行 Midscene 发�
 
 本机的 `memberEnvFile` 指向 `~/.config/nodeseek/account.env`，其中保存 `E2E_MEMBER_USERNAME` 和 `E2E_MEMBER_PASSWORD`，权限为 `600`。回归默认取文件中的用户名核对侧栏账号；显示名与登录名不同时填写 `memberDisplayName`。密码供首次登录或会话续期时使用。
 
+### 本机测试 Key 的位置
+
+| 用途 | 变量 | 本机配置入口 |
+| --- | --- | --- |
+| Midscene 模型 | `OPENAI_API_KEY` | `~/.config/nodeseek/e2e.json` 或 `e2e-secondary.json` 的 `envFile` |
+| Komari 探针 | `E2E_KOMARI_API_KEY` | 同一份 `envFile` |
+| SeekMail 自发自收 | `E2E_SEEKMAIL_API_KEY` | 回风的 `~/.config/nodeseek/e2e-secondary.json` → `memberEnvFile` → `~/.config/nodeseek/account-secondary.env`（权限 `600`） |
+
+本机两个配置的 `envFile` 当前都指向 `~/Documents/Codex/2026-11-18/openai-developers-setup-users-mistj-codex/.env.local`。新 worktree 复用这些仓库外的文件。运行 `jq -r '.envFile, .memberEnvFile' ~/.config/nodeseek/e2e-secondary.json` 可查看当前路径。更新 Key 时改对应 dotenv 文件，技能、提交和测试报告只记录变量名与位置。
+
+运行 `E2E_CONFIG_FILE="$HOME/.config/nodeseek/e2e-secondary.json" make e2e-case CASE=mail-self-send`。用例核对回风的登录状态，用该 Key 读取授权邮箱列表；遇到绑定页时自动绑定，再将本轮邮件从一个可发件地址寄给同一地址。用例同时核对 App 的「已提交发送」提示和收件箱里的实际收发地址、主题、正文。若提交中断，重跑按原主题查收。
+
+用 `E2E_CONFIG_FILE="$HOME/.config/nodeseek/e2e-secondary.json" make e2e-case CASE=comment-like-reopen` 复测 [#39](https://github.com/tyrad/nodeseek/issues/39)。回风已经给沙盒帖 1102663 中缭雾的评论 14687658 点过赞。用例只读该评论，冷启动后分别检查总数和当前账号的选中态。
+
+回风实站发帖、回帖和评论互动限定在固定沙盒样本。需要验证实际投票时，将经核实的沙盒投票帖号填入回风配置的 `sandboxVotePostID`，再将 `E2E_VOTE_POST` 设为同一帖号。
+
 首次使用或会话过期时，执行 `make e2e-login`。账号会话由该设备上的 App 保存。运行器复用会话，模型无需接触密码。游客设备继续保持未登录。
 
 ```sh
@@ -85,11 +101,11 @@ E2E_PROFILE=member make e2e-smoke
 
 ## 指定帖真实回帖与编辑
 
-在阅读布局、已登录的 member 设备执行 `make e2e-comment`。用例固定使用 [1016685 号帖](https://www.nodeseek.com/post-1016685-1)。每次完整新跑会公开留下一条带唯一标记的评论，并编辑同一楼。
+在阅读布局、已登录的 member 设备执行 `make e2e-comment`。回风使用 `e2e-secondary.json` 的 `actionTestPostURL`，对应 [1102663 号沙盒帖](https://www.nodeseek.com/post-1102663-1)。缭雾沿用 [1016685 号帖](https://www.nodeseek.com/post-1016685-1)。每次完整新跑会公开留下一条带唯一标记的评论，并编辑同一楼。
 
-[回帖用例](scripts/comment.test.mjs) 从侧栏核对测试账号，经设置里的「详情测试」打开指定链接，确认加载的帖子 ID 后发送。冷启动重开帖子，读取自己的评论原文，匹配本轮标记后才保存修改。再次冷启动后，按同一楼层及评论 ID 读取修改后的原文，由 Midscene 验证详情画面。报告目录内的 `comment.json` 记录进度和楼层链接，`junit.xml` 记录断言结果。
+[回帖用例](scripts/comment.test.mjs) 从侧栏核对测试账号，通过 App 深链打开指定帖子，确认加载的帖子 ID 后发送。冷启动重开帖子，读取自己的评论原文，匹配本轮标记后才保存修改。再次冷启动后，按同一楼层及评论 ID 读取修改后的原文，由 Midscene 验证详情画面。报告目录内的 `comment.json` 记录进度和楼层链接，`junit.xml` 记录断言结果。
 
-若提交结果未知，保留 `.build/midscene/comment-1016685-<设备 UDID>.json`，在同一设备重跑该命令会按标记续验。若站点明确拒绝，先检查站点提示及发帖记录，人工确认未产生评论后再归档该状态文件、启动新一轮。
+若提交结果未知，保留 `.build/midscene/comment-<帖号>-<设备 UDID>.json`，在同一设备重跑该命令会按标记续验。若站点明确拒绝，先检查站点提示及发帖记录，人工确认未产生评论后再归档该状态文件、启动新一轮。
 
 ## 发帖草稿保存、恢复与放弃
 
@@ -120,7 +136,9 @@ make e2e-case CASE=push-cold
 
 [常用功能脚本](scripts/daily.test.mjs) 中，`home-paging` 核对首页刷新、排序和第二页加载；`quote-cancel` 在固定评论取消引用并逐字读回自己的输入；`photo-return` 用帖子 703863 的配图验证长按出现分享和保存选项，收起菜单后可返回原帖；`last-page-filter` 检查只看楼主、恢复全部和末页导航；`inbox-reply` 从通知记录取得帖子及楼层，重开核对已读；`favorite-sync` 临时收藏帖子 1016685，从「我的收藏」重开并恢复初始状态。有站内通知时优先使用未读样本；全部已读时单独注明。无通知或固定帖已被用户收藏时，报告中的跳过项不计入通过数。
 
-用 `make e2e-case CASE=collection-folders` 验证收藏分类。已登录的专用模拟器至少需要两篇收藏。用例临时隔离该设备的本地分类，验证新建、改名、多选移动、手动拖动、冷启动恢复和删除最后一个分类，再还原原目录。失败时先看 `collection-folders-before-cleanup.png`。
+回风可单跑 `collection-folders-sandbox`。该用例复用固定沙盒帖和 `sandbox-publish-edit` 留下的第二篇主题，临时补齐两篇收藏，每次先在主楼核对沙盒版块和楼主权限，结束时恢复原收藏。
+
+用 `make e2e-case CASE=collection-folders` 验证已有收藏的账号。已登录的专用模拟器至少需要两篇收藏。用例临时隔离该设备的本地分类，验证新建、改名、多选移动、手动拖动、冷启动恢复和删除最后一个分类，再还原原目录。失败时先看 `collection-folders-before-cleanup.png`。
 
 ## 外部深链
 
