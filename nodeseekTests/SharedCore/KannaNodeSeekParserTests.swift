@@ -738,7 +738,8 @@ struct KannaNodeSeekParserTests {
                 "floorIndex": 0,
                 "likeCount": 1,
                 "dislikeCount": 0,
-                "upvoteCount": 1
+                "upvoteCount": 1,
+                "upvoted": true
               }
             ]
           }
@@ -765,6 +766,7 @@ struct KannaNodeSeekParserTests {
         let detail = try parser.parsePostDetail(html: html, url: URL(string: "https://www.nodeseek.com/post-1-1")!)
 
         #expect(detail.likeCount == 2)
+        #expect(!detail.isLikeClicked)
         #expect(detail.chickenLegCount == 1)
         #expect(detail.favoriteCount == 10)
     }
@@ -782,6 +784,7 @@ struct KannaNodeSeekParserTests {
                 "floorIndex": 0,
                 "likeCount": 12,
                 "dislikeCount": 2,
+                "upvoted": false,
                 "upvoteCount": 15
               },
               {
@@ -789,6 +792,8 @@ struct KannaNodeSeekParserTests {
                 "floorIndex": 1,
                 "likeCount": 7,
                 "dislikeCount": 1,
+                "upvoted": true,
+                "liked": false,
                 "upvoteCount": 9
               }
             ]
@@ -818,6 +823,7 @@ struct KannaNodeSeekParserTests {
         let detail = try parser.parsePostDetail(html: html, url: URL(string: "https://www.nodeseek.com/post-1-1")!)
 
         #expect(detail.likeCount == 15)
+        #expect(!detail.isLikeClicked)
         #expect(detail.opposeCount == 2)
         #expect(detail.chickenLegCount == 12)
         #expect(detail.favoriteCount == 17)
@@ -825,6 +831,7 @@ struct KannaNodeSeekParserTests {
 
         let comment = try #require(detail.comments.first)
         #expect(comment.likeCount == 9)
+        #expect(comment.isLikeClicked)
         #expect(comment.opposeCount == 1)
         #expect(comment.chickenLegCount == 7)
     }

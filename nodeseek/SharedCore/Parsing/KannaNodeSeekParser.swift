@@ -429,7 +429,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
             visibleMarkdown: visibleMarkdown(in: bodyItem, sources: commentSources, pageRestricted: restrictedNotice != nil),
             signatureHTML: signatureHTML,
             likeCount: bodyLikeCount,
-            isLikeClicked: bodyItem.map { parseReactionClicked(in: $0, kind: .like) } ?? false,
+            isLikeClicked: bodyItem.map { parseReactionClicked(in: $0, kind: .like, configured: bodyReactionConfiguration?.upvoted) } ?? false,
             chickenLegCount: bodyChickenLegCount,
             isChickenLegClicked: bodyItem.map { parseReactionClicked(in: $0, kind: .chickenLeg) } ?? false,
             opposeCount: bodyOpposeCount,
@@ -804,7 +804,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
             isPinnedCopy: isPinnedCopy,
             isHot: item.at_xpath(XPathRules.contentHotBadge) != nil,
             likeCount: likeCount,
-            isLikeClicked: parseReactionClicked(in: item, kind: .like),
+            isLikeClicked: parseReactionClicked(in: item, kind: .like, configured: commentReactionConfiguration?.upvoted),
             chickenLegCount: chickenLegCount,
             isChickenLegClicked: parseReactionClicked(in: item, kind: .chickenLeg),
             opposeCount: opposeCount,
@@ -937,8 +937,9 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         return nil
     }
 
-    private func parseReactionClicked(in item: Kanna.XMLElement, kind: ReactionKind) -> Bool {
-        item.xpath(".//*[contains(concat(' ', normalize-space(@class), ' '), ' clicked ')]" + Self.outsidePostText).contains { node in
+    private func parseReactionClicked(in item: Kanna.XMLElement, kind: ReactionKind, configured: Bool? = nil) -> Bool {
+        if let configured, !hasRenderedReactionMenu(in: item) { return configured }
+        return item.xpath(".//*[contains(concat(' ', normalize-space(@class), ' '), ' clicked ')]" + Self.outsidePostText).contains { node in
             node.matchesReaction(kind)
         }
     }
@@ -973,6 +974,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
     private struct CommentReactionConfiguration {
         let commentID: String?
         let floorIndex: Int?
+        let upvoted: Bool?
         let likeCount: Int?
         let chickenLegCount: Int?
         let opposeCount: Int?
@@ -1050,6 +1052,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
             commentID: stringValue(in: comment, keys: ["commentId", "commentID", "id"])
                 ?? intValue(in: comment, keys: ["commentId", "commentID", "id"]).map(String.init),
             floorIndex: intValue(in: comment, keys: ["floorIndex", "floor"]),
+            upvoted: boolValue(in: comment, keys: ["upvoted"]),
             likeCount: intValue(in: comment, keys: ["upvoteCount"]),
             chickenLegCount: intValue(in: comment, keys: ["likeCount"]),
             opposeCount: intValue(in: comment, keys: ["dislikeCount"])
