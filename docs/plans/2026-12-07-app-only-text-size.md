@@ -49,8 +49,8 @@
 | 7 | 用户空间 ✅ `fcbee6d` `567508e` `ce5dcb5` `adc26b3` | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组；共用错误态随通知页一起刷新 |
 | 8 | 最近浏览、搜索、热榜状态 ✅ `bd07cfb` | `RecentVisited/*`、`Search/*`、`HotList/HotListStateView.swift`、`HotListCell.swift` | 列表外的状态文字与用户搜索结果 |
 | 9 | 发帖 ✅ `69059d3` | `NewDiscussion/*` | 标题、正文编辑、格式面板、链接栏、草稿条、发帖设置；导航栏的板块胶囊、发布按钮和编辑工具栏的「预览」保持系统默认字号 |
-| 10 | 邮箱 ✅ | `Mail/SeekMailBindViewController.swift` | 绑定页与「获取 API Key」说明页；收件箱、详情、写信原已通过 `SeekMailFont` 跟随 |
-| 11 | 账号与签到 | `Accounts/*`、`AutoCheckIn/*`、`CheckInStatistics/*`（SwiftUI） | 账号管理与切换、签到统计与折线图 |
+| 10 | 邮箱 ✅ `3ef7d81` | `Mail/SeekMailBindViewController.swift` | 绑定页与「获取 API Key」说明页；收件箱、详情、写信原已通过 `SeekMailFont` 跟随 |
+| 11 | 账号与签到 ✅ `f063cc0` `f686dde` | `Accounts/*`、`AutoCheckIn/AutoCheckInCoordinator.swift`、`CheckInStatistics/CheckInStatisticsViewController.swift`（SwiftUI） | 切换账号面板、添加账号提示、自动签到完成提示；签到统计原已按 App 字号，去掉恒等的 `@ScaledMetric` 与无障碍档两列分支，补上未登录提示；折线图坐标文字属于图形，保持固定 |
 | 12 | 探针 | `Probe/*` | 监控列表、服务器详情、地球视图、搜索栏、编辑页 |
 | 13 | 运行时公共视图与收尾 | `AppRuntime/UI/BottomToast.swift`、`AppRuntime/Web/*`、`AppRuntime/Images/*` | 底部提示、网页页提示、图片占位；删去不再使用的固定字号接口，更新 AGENTS.md |
 

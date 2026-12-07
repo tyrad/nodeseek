@@ -28,7 +28,7 @@ struct CheckInStatisticsRoot: View {
                         .font(.largeTitle)
                         .foregroundStyle(.tertiary)
                     Text(UserContentL10n.text("登录后可查看签到统计"))
-                        .font(.subheadline)
+                        .font(.system(size: AppTextSizeSettings.adjustedPointSize(basePointSize: 15)))
                         .foregroundStyle(.secondary)
                 }
                 .padding(24)
@@ -62,14 +62,12 @@ struct CheckInStatisticsScreen: View {
     @State private var anchor = Date()
     @State private var selectedPoint: CheckInChartPoint?
     @State private var cachedSnapshot: (key: SnapshotKey, snapshot: CheckInPeriodSnapshot)?
-    @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.colorScheme) private var colorScheme
     @State private var pointOffset = AppTextSizeSettings.shared.pointOffset
-    @ScaledMetric(relativeTo: .body) private var fontScale: CGFloat = 1
     private let calendar = CheckInLedger.calendar
 
     private func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: AppTextSizeSettings.adjustedPointSize(basePointSize: size, pointOffset: pointOffset) * fontScale, weight: weight)
+        .system(size: AppTextSizeSettings.adjustedPointSize(basePointSize: size, pointOffset: pointOffset), weight: weight)
     }
 
     var body: some View {
@@ -350,7 +348,7 @@ struct CheckInStatisticsScreen: View {
                     highlightDate: highlight,
                     selectedPoint: $selectedPoint
                 )
-                .frame(height: sizeCategory.isAccessibilityCategory ? 200 : 146)
+                .frame(height: 146)
             }
 
             Divider()
@@ -457,8 +455,7 @@ struct CheckInStatisticsScreen: View {
     }
 
     private func footerMetricStrip(summary: CheckInPeriodSummary) -> some View {
-        let columnCount = sizeCategory.isAccessibilityCategory ? 2 : 4
-        let columns = Array(repeating: GridItem(.flexible(), alignment: .leading), count: columnCount)
+        let columns = Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4)
         let positiveGreen = colorScheme == .dark ? Color(red: 0.19, green: 0.82, blue: 0.35) : Color(red: 0.11, green: 0.54, blue: 0.26)
 
         return LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
@@ -518,8 +515,7 @@ struct CheckInStatisticsScreen: View {
             ("<5", dist.belowBaselineDays, Color(uiColor: colorScheme == .dark ? .systemGray4 : .systemGray5))
         ]
         let nonZero = segments.filter { $0.count > 0 }
-        let columnCount = sizeCategory.isAccessibilityCategory ? 2 : 4
-        let columns = Array(repeating: GridItem(.flexible(), alignment: .leading), count: columnCount)
+        let columns = Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4)
 
         return VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .firstTextBaseline) {
