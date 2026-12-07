@@ -312,10 +312,6 @@ final class PostListView: UIView {
     }
 
     private func setupUI() {
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(appTextSizeDidChange(_:)),
-            name: UIContentSizeCategory.didChangeNotification, object: nil
-        )
         PostSummaryText.prewarmSymbolImages()
         updateErrorTextSize()
         tableView.dataSource = self
