@@ -13,6 +13,35 @@ import WebKit
 @MainActor
 @Suite(.serialized)
 struct NodeSeekNotificationClientTests {
+    @Test func notificationDatesPreservePrecisionOffsetsAndLegacyParsing() {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        for value in [
+            "2024-02-29T23:59:59.000Z", "2026-12-31T23:59:59Z",
+            "2026-12-01T01:02:03.123456Z", "2026-12-01T09:02:03.123+08:00",
+            "2024-03-01T07:59:59+08:00", "invalid", ""
+        ] {
+            let expected = fractional.date(from: value) ?? plain.date(from: value)
+            #expect(NodeSeekNotificationDateParser.date(from: value) == expected)
+        }
+    }
+
+    @Test func notificationDisplayTextFollowsTimeZoneChanges() throws {
+        let date = try #require(NodeSeekNotificationDateParser.date(from: "2026-06-06T03:05:09.000Z"))
+        let utc = try #require(TimeZone(secondsFromGMT: 0))
+        let shanghai = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+        #expect(NodeSeekNotificationDateParser.displayText(from: date, timeZone: utc) == "2026/6/6 03:05:09")
+        #expect(NodeSeekNotificationDateParser.displayText(from: date, timeZone: shanghai) == "2026/6/6 11:05:09")
+
+        let expected = DateFormatter()
+        expected.locale = Locale(identifier: "zh_CN")
+        expected.timeZone = .current
+        expected.dateFormat = "yyyy/M/d HH:mm:ss"
+        #expect(NodeSeekNotificationDateParser.displayText(from: date) == expected.string(from: date))
+    }
+
     @Test func markViewedFailureShowsServerReason() {
         // 服务端 200 + success:false 时，把原因带进提示
         #expect(NotificationMarkViewedFailureMessage.make(

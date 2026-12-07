@@ -302,23 +302,44 @@ enum NodeSeekNotificationURLBuilder {
 }
 
 enum NodeSeekNotificationDateParser {
-    nonisolated static func date(from value: String) -> Date? {
-        let fractionalFormatter = ISO8601DateFormatter()
-        fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractionalFormatter.date(from: value) {
-            return date
+    // 通知列表可以同时解码；两个解析器只配置一次，并在同一把锁内使用。
+    private nonisolated final class WireDates: @unchecked Sendable {
+        private let lock = NSLock()
+        private let fractional = ISO8601DateFormatter()
+        private let wholeSeconds = ISO8601DateFormatter()
+
+        init() {
+            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            wholeSeconds.formatOptions = [.withInternetDateTime]
         }
 
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: value)
+        func date(from value: String) -> Date? {
+            lock.withLock {
+                fractional.date(from: value) ?? wholeSeconds.date(from: value)
+            }
+        }
     }
 
-    nonisolated static func displayText(from date: Date) -> String {
+    private nonisolated static let wireDates = WireDates()
+
+    nonisolated static func date(from value: String) -> Date? {
+        wireDates.date(from: value)
+    }
+
+    @MainActor private static let displayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.timeZone = .current
         formatter.dateFormat = "yyyy/M/d HH:mm:ss"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    @MainActor static func displayText(from date: Date) -> String {
+        displayText(from: date, timeZone: .current)
+    }
+
+    @MainActor static func displayText(from date: Date, timeZone: TimeZone) -> String {
+        if displayFormatter.timeZone != timeZone { displayFormatter.timeZone = timeZone }
+        return displayFormatter.string(from: date)
     }
 }
