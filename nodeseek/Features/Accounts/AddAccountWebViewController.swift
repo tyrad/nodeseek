@@ -43,8 +43,7 @@ final class AddAccountWebViewController: UIViewController, WKNavigationDelegate,
     private let hintLabel: UILabel = {
         let label = UILabel()
         label.text = AccountsL10n.text("在独立会话中登录新账号，取消不会影响当前登录状态")
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.footnote)
         label.textColor = .label
         label.numberOfLines = 0
         label.textAlignment = .natural
