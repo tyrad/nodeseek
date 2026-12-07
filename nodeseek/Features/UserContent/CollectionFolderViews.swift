@@ -23,21 +23,6 @@ enum CollectionFolderStyle {
 
     static let uncategorizedColor = UIColor.systemGray
 
-    /// 跟随应用内字号设置，再按系统动态字号缩放；数字可选等宽，便于上下对齐。
-    static func scaledFont(
-        _ base: CGFloat,
-        weight: UIFont.Weight,
-        style: UIFont.TextStyle,
-        traits: UITraitCollection,
-        monospacedDigits: Bool = false
-    ) -> UIFont {
-        let size = AppTextSizeSettings.adjustedPointSize(basePointSize: base)
-        let font = monospacedDigits
-            ? UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-            : UIFont.systemFont(ofSize: size, weight: weight)
-        return UIFontMetrics(forTextStyle: style).scaledFont(for: font, compatibleWith: AppTypography.fixedContentSizeTraits(traits))
-    }
-
     /// 列表与面板里的小图标：轻柔半透明彩底 + 分类色符号，深浅色下都保持通透。
     static func listIcon(color: UIColor, symbolName: String = "folder.fill") -> UIImage? {
         let side: CGFloat = 28
@@ -143,7 +128,6 @@ final class CollectionFolderTabStrip: UIView, UIScrollViewDelegate {
     private var items: [Item] = []
     private var selectedFilter: CollectionFolderFilter = .all
     private var renderedPointOffset: CGFloat?
-    private var renderedSizeCategory: UIContentSizeCategory?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -200,14 +184,11 @@ final class CollectionFolderTabStrip: UIView, UIScrollViewDelegate {
 
     func configure(items: [Item], selected: CollectionFolderFilter, animatedSelectionScroll: Bool = false) {
         let pointOffset = AppTextSizeSettings.shared.pointOffset
-        let category = traitCollection.preferredContentSizeCategory
-        if self.items == items, selectedFilter == selected,
-           renderedPointOffset == pointOffset, renderedSizeCategory == category {
+        if self.items == items, selectedFilter == selected, renderedPointOffset == pointOffset {
             if animatedSelectionScroll { scrollSelectedTabIntoView(animated: true) }
             return
         }
         renderedPointOffset = pointOffset
-        renderedSizeCategory = category
         let previousOffset = scrollView.contentOffset
         self.items = items
         self.selectedFilter = selected
@@ -221,8 +202,7 @@ final class CollectionFolderTabStrip: UIView, UIScrollViewDelegate {
                 countText: item.countText,
                 reservesCountWidth: item.folderID == nil,
                 dotColor: dotColor,
-                isSelected: item.filter == selected,
-                traits: traitCollection
+                isSelected: item.filter == selected
             )
             button.accessibilityIdentifier = item.accessibilityIdentifier
             button.addAction(UIAction { [weak self] _ in
@@ -284,9 +264,6 @@ final class CollectionFolderTabStrip: UIView, UIScrollViewDelegate {
         if traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
             updateFadeAppearance()
         }
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            configure(items: items, selected: selectedFilter)
-        }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -321,7 +298,7 @@ private final class CollectionFolderTabButton: UIControl {
     private let underline = UIView()
     private var contextMenuProvider: (() -> UIMenu)?
 
-    init(title: String, countText: String?, reservesCountWidth: Bool, dotColor: UIColor?, isSelected: Bool, traits: UITraitCollection) {
+    init(title: String, countText: String?, reservesCountWidth: Bool, dotColor: UIColor?, isSelected: Bool) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
@@ -329,23 +306,12 @@ private final class CollectionFolderTabButton: UIControl {
         dotView.isHidden = dotColor == nil
 
         titleLabel.text = title
-        titleLabel.font = CollectionFolderStyle.scaledFont(
-            14.5,
-            weight: isSelected ? .semibold : .medium,
-            style: .subheadline,
-            traits: traits
-        )
+        titleLabel.font = AppTypography.font(basePointSize: 15, weight: isSelected ? .semibold : .medium)
         titleLabel.textColor = isSelected ? .label : .secondaryLabel
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         countLabel.text = countText
-        countLabel.font = CollectionFolderStyle.scaledFont(
-            12,
-            weight: .medium,
-            style: .caption1,
-            traits: traits,
-            monospacedDigits: true
-        )
+        countLabel.font = AppTypography.monospacedDigitFont(basePointSize: 12, weight: .medium)
         countLabel.textColor = isSelected ? .secondaryLabel : .tertiaryLabel
         if reservesCountWidth {
             // 没有缓存时也留出数字位置，第一页到末页之间标签不会横移。
@@ -504,21 +470,8 @@ final class CollectionFolderContextBar: UIView {
         applyTypography()
     }
 
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            applyTypography()
-        }
-    }
-
     private func applyTypography() {
-        summaryLabel.font = CollectionFolderStyle.scaledFont(
-            12.5,
-            weight: .regular,
-            style: .footnote,
-            traits: traitCollection,
-            monospacedDigits: true
-        )
+        summaryLabel.font = AppTypography.monospacedDigitFont(basePointSize: 13)
         let symbol = UIImage.SymbolConfiguration(textStyle: .callout, scale: .medium)
         importButton.setPreferredSymbolConfiguration(symbol, forImageIn: .normal)
         sortButton.setPreferredSymbolConfiguration(symbol, forImageIn: .normal)
@@ -530,7 +483,7 @@ final class CollectionFolderIntroBanner: UIView {
     private let card = UIView()
     private let mainStack = UIStackView()
 
-    init(traits: UITraitCollection, onCreate: @escaping () -> Void, onClose: @escaping () -> Void) {
+    init(onCreate: @escaping () -> Void, onClose: @escaping () -> Void) {
         super.init(frame: .zero)
         backgroundColor = .clear
         accessibilityIdentifier = "collection-folder-intro"
@@ -557,13 +510,13 @@ final class CollectionFolderIntroBanner: UIView {
 
         let titleLabel = UILabel()
         titleLabel.text = UserContentL10n.text("用分类整理收藏")
-        titleLabel.font = CollectionFolderStyle.scaledFont(13.5, weight: .semibold, style: .footnote, traits: traits)
+        titleLabel.font = AppTypography.font(basePointSize: 14, weight: .semibold)
         titleLabel.textColor = .label
         titleLabel.numberOfLines = 0
 
         let noteLabel = UILabel()
         noteLabel.text = CollectionFolderCloudCopy.storageNote
-        noteLabel.font = CollectionFolderStyle.scaledFont(11.5, weight: .regular, style: .caption1, traits: traits)
+        noteLabel.font = AppTypography.font(basePointSize: 12)
         noteLabel.textColor = .secondaryLabel
         noteLabel.numberOfLines = 0
         noteLabel.accessibilityIdentifier = "collection-folder-intro-note"
@@ -581,7 +534,7 @@ final class CollectionFolderIntroBanner: UIView {
         createConfig.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12)
         createConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
-            attributes.font = CollectionFolderStyle.scaledFont(12.5, weight: .semibold, style: .caption1, traits: traits)
+            attributes.font = AppTypography.font(basePointSize: 13, weight: .semibold)
             return attributes
         }
         let createButton = UIButton(configuration: createConfig, primaryAction: UIAction { _ in onCreate() })
@@ -607,14 +560,13 @@ final class CollectionFolderIntroBanner: UIView {
         trailingStack.alignment = .center
         trailingStack.spacing = 2
 
-        let isAccessibility = traits.preferredContentSizeCategory.isAccessibilityCategory
         let leadingRow = UIStackView(arrangedSubviews: [iconContainer, textStack])
         leadingRow.axis = .horizontal
         leadingRow.alignment = .center
         leadingRow.spacing = 10
 
-        mainStack.axis = isAccessibility ? .vertical : .horizontal
-        mainStack.alignment = isAccessibility ? .leading : .center
+        mainStack.axis = .horizontal
+        mainStack.alignment = .center
         mainStack.spacing = 10
         mainStack.addArrangedSubview(leadingRow)
         mainStack.addArrangedSubview(trailingStack)

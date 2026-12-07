@@ -20,7 +20,6 @@ final class UserCollectionCell: UITableViewCell {
     private var hasIndex = false
     private lazy var indexWidth = indexLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
     private var appliedOffset: CGFloat?
-    private var appliedCategory: UIContentSizeCategory?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -106,22 +105,12 @@ final class UserCollectionCell: UITableViewCell {
         accessibilityValue = folder?.name
     }
 
-    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-        super.traitCollectionDidChange(previous)
-        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            applyTypography()
-            updateSeparatorInset()
-        }
-    }
-
     private func applyTypography() {
         let offset = AppTextSizeSettings.shared.pointOffset
-        let category = traitCollection.preferredContentSizeCategory
-        guard appliedOffset != offset || appliedCategory != category else { return }
+        guard appliedOffset != offset else { return }
         appliedOffset = offset
-        appliedCategory = category
 
-        let titleFont = CollectionFolderStyle.scaledFont(16, weight: .regular, style: .body, traits: traitCollection)
+        let titleFont = AppTypography.font(basePointSize: 16)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 2.5
         paragraph.lineBreakMode = .byTruncatingTail
@@ -134,17 +123,11 @@ final class UserCollectionCell: UITableViewCell {
             ]
         )
 
-        let indexFont = CollectionFolderStyle.scaledFont(
-            12,
-            weight: .medium,
-            style: .caption1,
-            traits: traitCollection,
-            monospacedDigits: true
-        )
+        let indexFont = AppTypography.monospacedDigitFont(basePointSize: 12, weight: .medium)
         indexLabel.font = indexFont
         indexWidth.constant = ceil(("00" as NSString).size(withAttributes: [.font: indexFont]).width)
 
-        metaLabel.font = CollectionFolderStyle.scaledFont(12, weight: .medium, style: .caption1, traits: traitCollection)
+        metaLabel.font = AppTypography.font(basePointSize: 12, weight: .medium)
     }
 
     private func updateSeparatorInset() {

@@ -48,8 +48,7 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
         field.placeholder = UserContentL10n.text("分类名称")
         field.clearButtonMode = .whileEditing
         field.returnKeyType = .done
-        field.adjustsFontForContentSizeCategory = true
-        field.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: AppTypography.font(basePointSize: 16.5), compatibleWith: AppTypography.fixedContentSizeTraits())
+        field.font = AppTypography.font(basePointSize: 17)
         field.accessibilityIdentifier = "collection-folder-name-field"
         field.delegate = self
         field.addAction(UIAction { [weak self] _ in self?.nameDidChange() }, for: .editingChanged)
@@ -62,8 +61,7 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
         fieldBackground.addSubview(fieldRow)
 
         paletteLabel.text = UserContentL10n.text("标识色随名称自动生成")
-        paletteLabel.font = AppTypography.preferredFont(forTextStyle: .caption1)
-        paletteLabel.adjustsFontForContentSizeCategory = true
+        paletteLabel.font = AppTypography.font(.caption1)
         paletteLabel.textColor = .secondaryLabel
         paletteLabel.numberOfLines = 0
 
@@ -81,14 +79,12 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
         paletteStack.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let paletteRow = UIStackView(arrangedSubviews: [paletteLabel, paletteStack])
-        paletteRow.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
-        paletteRow.alignment = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .leading : .center
+        paletteRow.axis = .horizontal
+        paletteRow.alignment = .center
         paletteRow.distribution = .equalSpacing
         paletteRow.spacing = 8
 
-        let noteFont = AppTypography.preferredFont(forTextStyle: .caption1)
-        note.attributedText = Self.storageNote(font: noteFont)
-        note.adjustsFontForContentSizeCategory = true
+        note.attributedText = Self.storageNote(font: AppTypography.font(.caption1))
         note.numberOfLines = 0
 
         // 内容放进滚动视图，大字号或横屏时仍能看到输入框和说明
@@ -139,9 +135,6 @@ final class CollectionFolderNameSheetViewController: UIViewController, UITextFie
         if traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
             applyFieldBorder()
             updatePaletteHighlight()
-        }
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            note.attributedText = Self.storageNote(font: AppTypography.preferredFont(forTextStyle: .caption1))
         }
     }
 

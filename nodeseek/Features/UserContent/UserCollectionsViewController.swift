@@ -131,9 +131,6 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
            isViewLoaded, displayMode == .content {
             tableView.reloadData()
         }
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            updateTableHeader()
-        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -882,7 +879,6 @@ extension UserCollectionsViewController {
         if updateFolderHeader(for: currentPage) { return }
         if showsIntro {
             let banner = CollectionFolderIntroBanner(
-                traits: traitCollection,
                 onCreate: { [weak self] in self?.presentNewFolderSheet() },
                 onClose: { [weak self] in self?.dismissIntro() }
             )
