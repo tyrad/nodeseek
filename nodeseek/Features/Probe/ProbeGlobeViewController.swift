@@ -289,6 +289,12 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
         switch rows[indexPath.row] {
         case .country(let group): configureCountry(cell, group)
@@ -308,7 +314,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
         if group.alertCount > 0 { detail += " · \(group.alertCount) 台告警" }
         content.secondaryText = detail
         content.secondaryTextProperties.color = group.offlineCount > 0 ? .systemRed : group.alertCount > 0 ? .systemOrange : .secondaryLabel
-        content.secondaryTextProperties.font = .monospacedDigitSystemFont(ofSize: 15, weight: .regular)
+        content.secondaryTextProperties.font = AppTypography.monospacedDigitFont(basePointSize: 15)
         cell.contentConfiguration = content
         let chevron = UIImageView(image: UIImage(systemName: group.id == expandedID ? "chevron.up" : "chevron.down"))
         chevron.tintColor = .tertiaryLabel
@@ -321,7 +327,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
     private func configureServer(_ cell: UITableViewCell, _ entry: ProbeListEntry) {
         var content = UIListContentConfiguration.valueCell()
         content.text = entry.displayName
-        content.textProperties.font = .systemFont(ofSize: 15)
+        content.textProperties.font = AppTypography.font(basePointSize: 15)
         let health = ProbeCountryGroup.Health(entry)
         switch health {
         case .offline: content.secondaryText = "离线"
@@ -336,7 +342,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
             content.secondaryText = "\(city.city) · \(status)"
         }
         content.secondaryTextProperties.color = health == .online ? .secondaryLabel : Self.color(for: health)
-        content.secondaryTextProperties.font = .monospacedDigitSystemFont(ofSize: 15, weight: .regular)
+        content.secondaryTextProperties.font = AppTypography.monospacedDigitFont(basePointSize: 15)
         // 缩进到国家名下面，看出层级。
         content.directionalLayoutMargins.leading = 40
         cell.contentConfiguration = content
@@ -376,7 +382,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
     }
 
     private func makeEmptyView() -> UIView {
-        let label = ProbeStyle.label(.systemFont(ofSize: 15), .secondaryLabel, lines: 0)
+        let label = ProbeStyle.label(AppTypography.font(basePointSize: 15), .secondaryLabel, lines: 0)
         label.text = "这个探针下还没有服务器"
         label.textAlignment = .center
         return label

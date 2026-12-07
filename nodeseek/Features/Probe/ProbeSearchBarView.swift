@@ -33,7 +33,7 @@ final class ProbeSearchBarView: UIView, UITextFieldDelegate {
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         icon.setContentHuggingPriority(.required, for: .horizontal)
         textField.placeholder = "搜索名称、地区、分组"
-        textField.font = .systemFont(ofSize: 16)
+        textField.font = AppTypography.font(basePointSize: 16)
         textField.textColor = .label
         textField.clearButtonMode = .whileEditing
         textField.returnKeyType = .search
@@ -44,7 +44,7 @@ final class ProbeSearchBarView: UIView, UITextFieldDelegate {
         textField.addAction(UIAction { [weak self] _ in self?.notifyChange() }, for: .editingChanged)
 
         cancelButton.setTitle(NSLocalizedString("取消", tableName: "Search", comment: ""), for: .normal)
-        cancelButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .medium)
+        cancelButton.titleLabel?.font = AppTypography.font(basePointSize: 16, weight: .medium)
         cancelButton.tintColor = .label
         cancelButton.alpha = 0
         cancelButton.accessibilityIdentifier = "probe-search-cancel"

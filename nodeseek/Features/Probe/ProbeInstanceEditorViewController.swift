@@ -318,6 +318,12 @@ final class ProbeInstanceEditorViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section) {
         case .panel: return panelCell(PanelRow(rawValue: indexPath.row) ?? .type, indexPath: indexPath)
         case .connection: return connectionCell()
@@ -505,17 +511,16 @@ final class ProbeTextFieldCell: UITableViewCell {
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .body)
-        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.font = AppTypography.font(.body)
         titleLabel.numberOfLines = 0
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
-        textField.font = AppTypography.preferredFont(forTextStyle: .body)
-        textField.adjustsFontForContentSizeCategory = true
+        textField.font = AppTypography.font(.body)
         textField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         textField.clearButtonMode = .whileEditing
         textField.addAction(UIAction { [weak self] _ in self?.onChange?(self?.textField.text ?? "") }, for: .editingChanged)
         textField.addAction(UIAction { [weak self] _ in self?.textField.resignFirstResponder() }, for: .editingDidEndOnExit)
-        updateStackLayout()
+        stack.axis = .horizontal
+        stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -528,19 +533,6 @@ final class ProbeTextFieldCell: UITableViewCell {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            updateStackLayout()
-        }
-    }
-
-    private func updateStackLayout() {
-        let accessibilitySize = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        stack.axis = accessibilitySize ? .vertical : .horizontal
-        stack.spacing = accessibilitySize ? 4 : 16
-    }
 
     func configure(title: String, text: String, placeholder: String, keyboard: UIKeyboardType,
                    isSecure: Bool = false, onChange: @escaping (String) -> Void) {

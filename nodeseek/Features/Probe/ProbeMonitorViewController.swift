@@ -7,7 +7,7 @@ final class ProbeMonitorViewController: UIViewController {
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let heroCarousel = ProbeHeroCarouselView()
     private let chipsView = ProbeFilterChipsView()
-    private let errorLabel = ProbeStyle.label(.systemFont(ofSize: 12, weight: .medium), .systemRed, lines: 0)
+    private let errorLabel = ProbeStyle.label(AppTypography.font(basePointSize: 12, weight: .medium), .systemRed, lines: 0)
     private let headerContainer = UIView()
     private let searchBar = ProbeSearchBarView()
     private lazy var emptyView = makeEmptyView()
@@ -354,9 +354,9 @@ final class ProbeMonitorViewController: UIViewController {
         let icon = UIImageView(image: UIImage(systemName: "server.rack"))
         icon.tintColor = .secondaryLabel
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 40, weight: .light)
-        let title = ProbeStyle.label(.systemFont(ofSize: 17, weight: .semibold))
+        let title = ProbeStyle.label(AppTypography.font(basePointSize: 17, weight: .semibold))
         title.text = "还没有添加探针"
-        let body = ProbeStyle.label(.systemFont(ofSize: 14), .secondaryLabel, lines: 0)
+        let body = ProbeStyle.label(AppTypography.font(basePointSize: 14), .secondaryLabel, lines: 0)
         body.text = "填入 Komari 或极简探针的面板地址，即可查看服务器的在线状态和负载。只读取游客可见的数据，不需要登录。"
         body.textAlignment = .center
         var config = UIButton.Configuration.filled()
@@ -365,6 +365,11 @@ final class ProbeMonitorViewController: UIViewController {
         config.baseBackgroundColor = .label
         config.baseForegroundColor = .systemBackground
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 22, bottom: 10, trailing: 22)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = AppTypography.font(.body)
+            return outgoing
+        }
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.presentEditor(for: nil) })
         button.accessibilityIdentifier = "probe-empty-add"
         let stack = UIStackView(arrangedSubviews: [icon, title, body, button])
@@ -376,7 +381,7 @@ final class ProbeMonitorViewController: UIViewController {
     }
 
     private func makeNoResultView() -> UIView {
-        let label = ProbeStyle.label(.systemFont(ofSize: 15), .secondaryLabel)
+        let label = ProbeStyle.label(AppTypography.font(basePointSize: 15), .secondaryLabel)
         label.text = viewModel.query.isEmpty ? "没有\(viewModel.filter.title)的服务器" : "没有匹配的服务器"
         let container = UIView()
         label.translatesAutoresizingMaskIntoConstraints = false
