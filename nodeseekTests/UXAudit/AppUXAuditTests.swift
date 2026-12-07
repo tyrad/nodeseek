@@ -252,6 +252,13 @@ final class AppUXAuditTests: XCTestCase {
     }
 
     func testMeContentRowsKeepTheirFramesWhenProfileLoads() async throws {
+        // 按默认字号验证骨架和内容对齐，不受模拟器里留下的 App 字号影响；
+        // 大字号下今日进度可能折成两行，加载后等级行会变高。
+        let settings = AppTextSizeSettings.shared
+        let previousOffset = settings.pointOffset
+        settings.setPointOffset(0)
+        defer { settings.setPointOffset(previousOffset) }
+
         func rowFrames(in page: MeViewController) -> [CGRect] {
             page.view.layoutIfNeeded()
             return uxDescendants(of: page.view)
