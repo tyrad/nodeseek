@@ -83,16 +83,14 @@ final class UserCreditViewController: UIViewController, UITableViewDataSource, U
 
         let caption = UILabel()
         caption.text = "鸡腿余额"
-        caption.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12), compatibleWith: AppTypography.fixedContentSizeTraits())
+        caption.font = AppTypography.font(basePointSize: 12)
         caption.textColor = .secondaryLabel
-        caption.adjustsFontForContentSizeCategory = true
-        balanceLabel.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 28, weight: .bold), compatibleWith: AppTypography.fixedContentSizeTraits())
+        balanceLabel.font = AppTypography.monospacedDigitFont(basePointSize: 28, weight: .bold)
         balanceLabel.textColor = ReadingColors.text
         balanceLabel.accessibilityIdentifier = "credit-balance"
-        ownerLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12), compatibleWith: AppTypography.fixedContentSizeTraits())
+        ownerLabel.font = AppTypography.font(basePointSize: 12)
         ownerLabel.textColor = .secondaryLabel
         [balanceLabel, ownerLabel].forEach {
-            $0.adjustsFontForContentSizeCategory = true
             $0.numberOfLines = 0
         }
         headerStack.axis = .vertical
@@ -135,8 +133,7 @@ final class UserCreditViewController: UIViewController, UITableViewDataSource, U
 
     private func setupFooter() {
         let footer = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 64))
-        footerButton.titleLabel?.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        footerButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        footerButton.titleLabel?.font = AppTypography.font(.footnote)
         footerButton.tintColor = .secondaryLabel
         footerButton.translatesAutoresizingMaskIntoConstraints = false
         footerSpinner.translatesAutoresizingMaskIntoConstraints = false
@@ -195,11 +192,10 @@ final class UserCreditViewController: UIViewController, UITableViewDataSource, U
         let container = UIView()
         let label = UILabel()
         label.text = model.errorMessage ?? "暂无鸡腿记录"
-        label.font = AppTypography.preferredFont(forTextStyle: .body)
+        label.font = AppTypography.font(.body)
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.numberOfLines = 0
-        label.adjustsFontForContentSizeCategory = true
         let button = UIButton(type: .system)
         button.setTitle("重试", for: .normal)
         button.tintColor = .label

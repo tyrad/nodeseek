@@ -21,12 +21,11 @@ final class UserStardustCell: UITableViewCell {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
         backgroundColor = .secondarySystemGroupedBackground
-        reasonLabel.font = Self.font(16, weight: .semibold, style: .body)
-        changeLabel.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .monospacedDigitSystemFont(ofSize: 20, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
-        timeLabel.font = Self.font(12, style: .caption1)
-        balanceLabel.font = Self.font(12, style: .caption1)
+        reasonLabel.font = AppTypography.font(basePointSize: 16, weight: .semibold)
+        changeLabel.font = AppTypography.monospacedDigitFont(basePointSize: 20, weight: .semibold)
+        timeLabel.font = AppTypography.font(basePointSize: 12)
+        balanceLabel.font = AppTypography.font(basePointSize: 12)
         [reasonLabel, changeLabel, timeLabel, balanceLabel].forEach {
-            $0.adjustsFontForContentSizeCategory = true
             $0.numberOfLines = 0
             $0.textColor = ReadingColors.text
         }
@@ -115,10 +114,6 @@ final class UserStardustCell: UITableViewCell {
         arrow.accessibilityLabel = outgoing ? "转给对方用户" : "来自对方用户"
     }
 
-    private static func font(_ size: CGFloat, weight: UIFont.Weight = .regular, style: UIFont.TextStyle) -> UIFont {
-        UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: weight), compatibleWith: AppTypography.fixedContentSizeTraits())
-    }
-
     private static func timeText(_ raw: String) -> String {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -149,8 +144,7 @@ private final class StardustMemberView: UIControl {
         avatar.layer.cornerRadius = 7
         avatar.layer.cornerCurve = .continuous
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13), compatibleWith: AppTypography.fixedContentSizeTraits())
-        nameLabel.adjustsFontForContentSizeCategory = true
+        nameLabel.font = AppTypography.font(basePointSize: 13)
         nameLabel.textColor = ReadingColors.text
         nameLabel.numberOfLines = 0
         let content = UIStackView(arrangedSubviews: [avatar, nameLabel])
