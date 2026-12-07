@@ -97,15 +97,14 @@ final class NewDiscussionSettingsViewController: UIViewController {
     private func setupUI() {
         let titleLabel = UILabel()
         titleLabel.text = isCategoryLocked ? "帖子设置" : "发布到"
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .title3).withSymbolicTraits(.traitBold)
-        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.font = AppTypography.font(.title3).withSymbolicTraits(.traitBold)
 
         var doneConfiguration = UIButton.Configuration.plain()
         doneConfiguration.title = "完成"
         doneConfiguration.baseForegroundColor = .label
         doneConfiguration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var updated = attributes
-            updated.font = AppTypography.preferredFont(forTextStyle: .body).withSymbolicTraits(.traitBold)
+            updated.font = AppTypography.font(.body).withSymbolicTraits(.traitBold)
             return updated
         }
         let doneButton = UIButton(configuration: doneConfiguration)
@@ -120,8 +119,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
             pill.addAction(UIAction { [weak self] _ in self?.select(category) }, for: .touchUpInside)
             categoryPills[category] = pill
         }
-        feeLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        feeLabel.adjustsFontForContentSizeCategory = true
+        feeLabel.font = AppTypography.font(.footnote)
         feeLabel.textColor = .systemOrange
         feeLabel.numberOfLines = 0
         if isCategoryLocked {
@@ -135,8 +133,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
             feeLabel.text = "内版用于敏感话题，发帖收取 \(DiscussionCategory.inside.chickenLegFee ?? 0) 鸡腿"
         }
 
-        rankHintLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        rankHintLabel.adjustsFontForContentSizeCategory = true
+        rankHintLabel.font = AppTypography.font(.footnote)
         rankHintLabel.textColor = MarkdownEditorStyler.secondaryTextColor
         rankHintLabel.numberOfLines = 0
 
@@ -179,8 +176,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
     }
 
     private func setupRankStatusRow() {
-        rankStatusLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
-        rankStatusLabel.adjustsFontForContentSizeCategory = true
+        rankStatusLabel.font = AppTypography.font(.subheadline)
         rankStatusLabel.textColor = .secondaryLabel
         rankStatusLabel.numberOfLines = 0
 
@@ -199,8 +195,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
     private func sectionLabel(_ text: String) -> UILabel {
         let label = UILabel()
         label.text = text
-        label.font = AppTypography.preferredFont(forTextStyle: .subheadline).withSymbolicTraits(.traitBold)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.subheadline).withSymbolicTraits(.traitBold)
         label.textColor = .secondaryLabel
         return label
     }
@@ -278,7 +273,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
             rankHintLabel.text = hint
             return
         }
-        let font = AppTypography.preferredFont(forTextStyle: .footnote)
+        let font = AppTypography.font(.footnote)
         let text = NSMutableAttributedString(string: hint, attributes: [.font: font, .foregroundColor: MarkdownEditorStyler.secondaryTextColor])
         text.append(NSAttributedString(
             string: "\n最高只能选到你当前的等级 Lv\(level)",
@@ -398,8 +393,7 @@ private final class SettingsPill: UIControl {
         super.init(frame: .zero)
         titleLabel.text = title
         // 选中前后字重保持一致，胶囊宽度不变。
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline).withSymbolicTraits(.traitBold)
-        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.font = AppTypography.font(.subheadline).withSymbolicTraits(.traitBold)
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
         iconView.image = symbolName.flatMap { UIImage(systemName: $0) }
         iconView.isHidden = symbolName == nil

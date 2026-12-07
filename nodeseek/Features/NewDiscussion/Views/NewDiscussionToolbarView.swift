@@ -139,6 +139,7 @@ final class NewDiscussionToolbarView: UIView {
         configuration.baseForegroundColor = .label
         configuration.background.backgroundColor = .secondarySystemFill
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10)
+        // 工具栏是固定高度的图标胶囊，横向没有余量，标题和图标一样保持系统默认字号，避免大字号时折行。
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var updated = attributes
             updated.font = AppTypography.preferredFont(forTextStyle: .subheadline)

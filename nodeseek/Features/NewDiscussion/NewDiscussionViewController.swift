@@ -123,8 +123,7 @@ final class NewDiscussionViewController: UIViewController {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory
-            || traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
+        if traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
             MarkdownEditorStyler.apply(to: bodyTextView)
         }
     }
@@ -158,8 +157,7 @@ final class NewDiscussionViewController: UIViewController {
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(contentStack)
 
-        feeNoticeLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        feeNoticeLabel.adjustsFontForContentSizeCategory = true
+        feeNoticeLabel.font = AppTypography.font(.footnote)
         feeNoticeLabel.textColor = .systemOrange
         feeNoticeLabel.textAlignment = .center
         feeNoticeLabel.isHidden = true
@@ -173,8 +171,7 @@ final class NewDiscussionViewController: UIViewController {
         let separatorContainer = UIView()
         separator.translatesAutoresizingMaskIntoConstraints = false
         separatorContainer.addSubview(separator)
-        statusLabel.font = AppTypography.preferredFont(forTextStyle: .caption2)
-        statusLabel.adjustsFontForContentSizeCategory = true
+        statusLabel.font = AppTypography.font(.caption2)
         statusLabel.textColor = MarkdownEditorStyler.secondaryTextColor
         statusLabel.setContentHuggingPriority(.required, for: .horizontal)
         statusLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -192,8 +189,7 @@ final class NewDiscussionViewController: UIViewController {
 
         setupBody()
 
-        postingAccountLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        postingAccountLabel.adjustsFontForContentSizeCategory = true
+        postingAccountLabel.font = AppTypography.font(.footnote)
         postingAccountLabel.textColor = .secondaryLabel
         postingAccountLabel.numberOfLines = 1
         postingAccountLabel.lineBreakMode = .byTruncatingTail
@@ -260,8 +256,7 @@ final class NewDiscussionViewController: UIViewController {
     }
 
     private func setupTitle() {
-        titleTextView.font = AppTypography.preferredFont(forTextStyle: .title2).withWeight(.bold)
-        titleTextView.adjustsFontForContentSizeCategory = true
+        titleTextView.font = AppTypography.font(.title2).withWeight(.bold)
         titleTextView.textColor = .label
         titleTextView.backgroundColor = .clear
         titleTextView.isScrollEnabled = false
@@ -273,14 +268,12 @@ final class NewDiscussionViewController: UIViewController {
 
         titlePlaceholder.text = "标题"
         titlePlaceholder.font = titleTextView.font
-        titlePlaceholder.adjustsFontForContentSizeCategory = true
         titlePlaceholder.textColor = MarkdownEditorStyler.secondaryTextColor
         addPlaceholder(titlePlaceholder, to: titleTextView)
     }
 
     private func setupBody() {
         bodyTextView.font = MarkdownEditorStyler.baseFont()
-        bodyTextView.adjustsFontForContentSizeCategory = true
         bodyTextView.typingAttributes = MarkdownEditorStyler.baseAttributes()
         bodyTextView.backgroundColor = .clear
         bodyTextView.isScrollEnabled = false
@@ -294,7 +287,6 @@ final class NewDiscussionViewController: UIViewController {
 
         bodyPlaceholder.text = Self.defaultBodyPlaceholder
         bodyPlaceholder.font = bodyTextView.font
-        bodyPlaceholder.adjustsFontForContentSizeCategory = true
         bodyPlaceholder.textColor = MarkdownEditorStyler.secondaryTextColor
         addPlaceholder(bodyPlaceholder, to: bodyTextView)
     }
@@ -880,6 +872,7 @@ final class NewDiscussionViewController: UIViewController {
         present(alert, animated: true)
     }
 
+    /// 板块胶囊在导航栏里，和右侧发布按钮一样保持系统默认字号，不随 App 字号放大。
     private func settingsTitle(for state: NewDiscussionViewState) -> AttributedString {
         var result = AttributedString()
         var primary = AttributeContainer()

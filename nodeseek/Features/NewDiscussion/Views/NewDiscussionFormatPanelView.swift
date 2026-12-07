@@ -39,16 +39,16 @@ final class NewDiscussionFormatPanelView: UIInputView {
 
         let paragraphButton = makeButton(title: "正文", snippet: .paragraph)
         let headingButton = makeButton(title: "标题", snippet: .heading)
-        let codeBlockButton = makeButton(title: "代码块", font: .monospacedSystemFont(ofSize: 13, weight: .regular), snippet: .codeBlock)
+        let codeBlockButton = makeButton(title: "代码块", font: AppTypography.monospacedFont(basePointSize: 13), snippet: .codeBlock)
         let quoteButton = makeButton(title: "引用", snippet: .quote)
         blockButtons = [.paragraph: paragraphButton, .heading: headingButton, .codeBlock: codeBlockButton, .quote: quoteButton]
         let blockRow = makeRow([paragraphButton, headingButton, codeBlockButton, quoteButton])
 
         let inlineRow = makeRow([
-            makeButton(title: "B", font: .systemFont(ofSize: 17, weight: .heavy), snippet: .bold, accessibility: "粗体"),
-            makeButton(title: "I", font: .italicSystemFont(ofSize: 17), snippet: .italic, accessibility: "斜体"),
-            makeButton(title: "S", font: .systemFont(ofSize: 17), snippet: .strikethrough, accessibility: "删除线", strikethrough: true),
-            makeButton(title: "`code`", font: .monospacedSystemFont(ofSize: 13, weight: .regular), snippet: .inlineCode, accessibility: "行内代码")
+            makeButton(title: "B", font: AppTypography.font(basePointSize: 17, weight: .heavy), snippet: .bold, accessibility: "粗体"),
+            makeButton(title: "I", font: .italicSystemFont(ofSize: AppTextSizeSettings.adjustedPointSize(basePointSize: 17)), snippet: .italic, accessibility: "斜体"),
+            makeButton(title: "S", font: AppTypography.font(basePointSize: 17), snippet: .strikethrough, accessibility: "删除线", strikethrough: true),
+            makeButton(title: "`code`", font: AppTypography.monospacedFont(basePointSize: 13), snippet: .inlineCode, accessibility: "行内代码")
         ])
         let listRow = makeRow([
             makeButton(title: "• 无序列表", snippet: .unorderedList),
@@ -94,11 +94,14 @@ final class NewDiscussionFormatPanelView: UIInputView {
     ) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         var attributes = AttributeContainer()
-        attributes.font = font ?? AppTypography.preferredFont(forTextStyle: .subheadline)
+        attributes.font = font ?? AppTypography.font(.subheadline)
         if strikethrough {
             attributes.strikethroughStyle = .single
         }
         configuration.attributedTitle = AttributedString(title, attributes: attributes)
+        // 按钮等分整行、标题居中，收窄左右内边距只给大字号多留宽度，避免「`code`」折行。
+        configuration.contentInsets.leading = 4
+        configuration.contentInsets.trailing = 4
         configuration.background.cornerRadius = 0
 
         let button = UIButton(configuration: configuration)
