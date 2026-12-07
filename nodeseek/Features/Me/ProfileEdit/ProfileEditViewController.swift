@@ -187,7 +187,8 @@ final class ProfileEditViewController: UIViewController {
 
     private func updateLogoutFont() {
         logoutButton.titleLabel?.font = UIFontMetrics(forTextStyle: .body).scaledFont(
-            for: AppTypography.font(basePointSize: 17)
+            for: AppTypography.font(basePointSize: 17),
+            compatibleWith: AppTypography.fixedContentSizeTraits()
         )
     }
 

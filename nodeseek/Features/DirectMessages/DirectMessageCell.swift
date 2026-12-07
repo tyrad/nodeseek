@@ -176,7 +176,7 @@ final class DirectMessageCell: UITableViewCell {
         let base: CGFloat = style == .footnote ? 12 : 16
         return UIFontMetrics(forTextStyle: style).scaledFont(
             for: AppTypography.font(basePointSize: base, weight: weight),
-            compatibleWith: traits
+            compatibleWith: AppTypography.fixedContentSizeTraits(traits)
         )
     }
 

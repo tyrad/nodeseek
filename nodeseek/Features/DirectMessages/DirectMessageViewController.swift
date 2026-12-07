@@ -1755,7 +1755,7 @@ private final class DirectMessagePeerTitleButton: UIButton {
     func updateTypography(traits: UITraitCollection) {
         nameLabel.font = UIFontMetrics(forTextStyle: .headline).scaledFont(
             for: .systemFont(ofSize: 16, weight: .semibold),
-            compatibleWith: traits
+            compatibleWith: AppTypography.fixedContentSizeTraits(traits)
         )
         invalidateIntrinsicContentSize()
     }

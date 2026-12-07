@@ -150,7 +150,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         titleLabel.text = DetailListStrings.text("thread-replies")
         titleLabel.font = UIFontMetrics(forTextStyle: .title3).scaledFont(
             for: .systemFont(ofSize: 20, weight: .bold),
-            compatibleWith: traitCollection
+            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
         )
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .label
@@ -193,7 +193,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
 
         statusLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
             for: .systemFont(ofSize: 13, weight: .regular),
-            compatibleWith: traitCollection
+            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
         )
         statusLabel.adjustsFontForContentSizeCategory = true
         statusLabel.textColor = .secondaryLabel
@@ -770,7 +770,7 @@ private final class ThreadedReplyCell: UICollectionViewCell {
 
         authorLabel.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
             for: AppTypography.commentAuthorFont(),
-            compatibleWith: traitCollection
+            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
         )
         authorLabel.textColor = .label
         authorLabel.adjustsFontForContentSizeCategory = true
@@ -983,7 +983,7 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         } else {
             placeholderLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(
                 for: AppTypography.commentMetadataFont(),
-                compatibleWith: traitCollection
+                compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
             )
             placeholderLabel.isHidden = false
             bodyStack.isHidden = true
@@ -1164,7 +1164,7 @@ private final class ThreadedReplyEmptyCell: UICollectionViewCell {
     func configure(rootFloor: Int) {
         label.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
             for: AppTypography.commentMetadataFont(),
-            compatibleWith: traitCollection
+            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
         )
         label.text = String(format: DetailListStrings.text("thread-empty"), rootFloor)
     }
