@@ -1,0 +1,59 @@
+# 全 App 文字只跟随 App 字号
+
+## 目标
+
+- 所有页面的文字只由「设置 → 字号」决定，不随系统文字大小（Dynamic Type）变化。
+- App 字号为「标准」时，所有页面与改动前像素一致，默认用户无感。
+- App 字号调大后，各页正文、标题、数值、按钮标题同步变大，不截断、不重叠，图标与点击区域保持原尺寸。
+
+## 已完成的基础
+
+| 提交 | 内容 |
+| --- | --- |
+| `a119091` | 首页列表、详情页头、热榜信息行只跟随 App 字号 |
+| `93f5be2` | 窗口固定系统默认字号档（iOS 17+，即 App 最低版本）；`UIFont.preferredFont` / `UIFontMetrics` 全部改为按默认档取值 |
+| `defcd7e` | 补齐跨行写法遗漏的 9 处 |
+
+上述完成后，没有页面再随系统字号变化，但很多页面的字号是写死的：`systemFont(ofSize:)`、`AppTypography.preferredFont(...)`、系统列表单元格默认字体，调 App 字号时它们不变。本计划逐页把这些改成跟随 App 字号。
+
+## 改法约定
+
+- 固定字号 `systemFont(ofSize: n)` → `AppTypography.font(basePointSize: n)`；等宽数字用 `AppTypography.monospacedDigitFont`。
+- 语义字体 `AppTypography.preferredFont(forTextStyle: s)` → `AppTypography.font(s)`（默认档字号 + App 偏移）。
+- 系统列表单元格（`UIListContentConfiguration`）显式设置 `textProperties.font` / `secondaryTextProperties.font`。
+- 字体集中在页面或视图的 `updateTextSize()`，首次布局调用一次。常驻页面（Tab 根页、侧栏、详情等设置页打开时仍在导航栈里的页面）再监听 `AppTextSizeSettings.didChangeNotification` 实时刷新；推入后才创建的页面下次打开即生效，不额外监听。
+- 按钮配置在 `titleTextAttributesTransformer` 里读字号，刷新时调用 `setNeedsUpdateConfiguration()`。
+- 按文字宽度写死的列宽按字号等比换算（如 `64 * size / 15`），默认档结果不变。
+- 迁移处删除已无作用的 `adjustsFontForContentSizeCategory = true`。
+
+## 不在范围
+
+- 系统控件自身的文字：导航栏标题、底部 Tab 栏、系统弹窗、上下文菜单、搜索框占位文字、分段控件。它们由系统绘制，保持系统默认档。
+- 新功能介绍页（WhatsNew）：一次性展示的插画式排版，按设计稿固定字号。
+- 小组件：独立进程，按系统小组件规范显示。
+
+## 页面顺序与影响范围
+
+每页一个提交。步骤：改前截图（标准、+8）→ 修改 → 构建安装 → 改后截图 → 标准档逐像素比对为 0 → 查看 +8 无截断 → 相关单测 → 提交。
+
+| # | 页面 | 主要文件 | 影响 |
+| --- | --- | --- | --- |
+| 1 | 我的 ✅ `c8ee2b2` | `Me/MeViewController.swift`，共享的 `UserProfileStatView`、`UserProfileProgressRow`、`AccountSwitchIconButton` | 资料卡、统计、等级进度、今日进度展开行、分组标题、列表行数值 |
+| 2 | 通知 | `Notification/NotificationViewController.swift` | 空态、加载中、未登录提示（单元格已跟随） |
+| 3 | 侧栏与首页外框 | `SideMenu/`、`PostList/Views/PostListSortToggleButton.swift`、`PostListComposeButton.swift`、`PostList/List/PostListView.swift` | 侧栏账号区与菜单、排序切换、发帖按钮、列表空态与错误态 |
+| 4 | 设置及子页 | `Settings/*`、`Layout/*`、`HotList/HotListSettingsViewController.swift`、`AutoCheckIn/AutoCheckInSettingsViewController.swift`、`Mail/SeekMailSettingsViewController.swift` | 设置列表行、外观、排序、分类、关注词、推送、存储分析、日志、布局选择、Tab 自定义 |
+| 5 | 详情辅助 | `PostDetail/` 下回复栏、分页、跳页、复制、链接选择、投票、星辰、楼中楼、入口提示、只看楼主横幅、导航作者标题 | 正文以外的详情页文字 |
+| 6 | 私信 | `DirectMessages/*` | 会话标题、气泡、时间、骨架、输入区 |
+| 7 | 用户空间 | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组 |
+| 8 | 最近浏览、搜索、热榜状态 | `RecentVisited/*`、`Search/*`、`HotList/HotListStateView.swift`、`HotListCell.swift` | 列表外的状态文字与用户搜索结果 |
+| 9 | 发帖 | `NewDiscussion/*` | 标题、正文编辑、格式面板、链接栏、草稿条、发帖设置 |
+| 10 | 邮箱 | `Mail/*` | 绑定页、邮件字体 |
+| 11 | 账号与签到 | `Accounts/*`、`AutoCheckIn/*`、`CheckInStatistics/*`（SwiftUI） | 账号管理与切换、签到统计与折线图 |
+| 12 | 探针 | `Probe/*` | 监控列表、服务器详情、地球视图、搜索栏、编辑页 |
+| 13 | 运行时公共视图与收尾 | `AppRuntime/UI/BottomToast.swift`、`AppRuntime/Web/*`、`AppRuntime/Images/*` | 底部提示、网页页提示、图片占位；删去不再使用的固定字号接口，更新 AGENTS.md |
+
+## 验证
+
+- 截图存放在 `.build/text-size-shots/<页面>-compare.png`，四栏依次为：改前·标准、改后·标准、改前·+8、改后·+8。
+- 标准档差异比例须为 0（忽略状态栏）；+8 档逐项检查截断、重叠、按钮可点。
+- 只用测试账号浏览，不发帖、不评论、不改资料。
