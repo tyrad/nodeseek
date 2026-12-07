@@ -160,7 +160,7 @@ final class HotListCell: UITableViewCell {
 
     private func applyFonts() {
         titleLabel.font = AppTypography.listTitleFont()
-        metaLabel.font = AppTypography.font(basePointSize: 12)
+        metaLabel.font = AppTypography.listMetadataFont()
         statsLabel.font = metaLabel.font
         applyMetaRowAxis()
     }

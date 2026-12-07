@@ -20,7 +20,6 @@ struct PostSummaryLayout: @unchecked Sendable {
         /// 搜索结果里要高亮的关键词；首页等普通列表为空。
         var searchHighlightTerms: [String] = []
         var showsCategory = false
-        var contentSizeCategory: UIContentSizeCategory = .large
 
         @MainActor
         static func current(
@@ -36,8 +35,7 @@ struct PostSummaryLayout: @unchecked Sendable {
                 displayScale: traitCollection.displayScale > 0 ? traitCollection.displayScale : UIScreen.main.scale,
                 specialFollowRules: SpecialFollowKeywordStore.shared.rules,
                 searchHighlightTerms: searchHighlightTerms,
-                showsCategory: showsCategory,
-                contentSizeCategory: traitCollection.preferredContentSizeCategory
+                showsCategory: showsCategory
             )
         }
     }
@@ -82,11 +80,8 @@ struct PostSummaryLayout: @unchecked Sendable {
         let textX = avatarFrame.map { $0.maxX + PostListCellStyle.Layout.horizontalSpacing } ?? inset.left
         let textWidth = max(0, context.width - textX - inset.right)
 
-        let sizeTraits = UITraitCollection(preferredContentSizeCategory: context.contentSizeCategory)
-        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
-            for: AppTypography.listMetadataFont(pointOffset: context.pointOffset),
-            compatibleWith: sizeTraits
-        )
+        // 阅读类文字只跟随 App 内字号设置，不随系统字号缩放，与热榜、详情保持一致。
+        let font = AppTypography.listMetadataFont(pointOffset: context.pointOffset)
         let category = context.showsCategory ? categoryText(item.post.nodeName, font: font) : nil
         let separator = NSAttributedString(string: "  ", attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel])
         let availableWidth = category.map { max(0, textWidth - ceil($0.size().width + separator.size().width) - 1) } ?? .infinity
@@ -98,9 +93,7 @@ struct PostSummaryLayout: @unchecked Sendable {
                 isVisited: item.isVisited,
                 specialFollowRules: context.specialFollowRules,
                 searchHighlightTerms: context.searchHighlightTerms,
-                font: UIFontMetrics(forTextStyle: .body).scaledFont(
-                    for: AppTypography.listTitleFont(pointOffset: context.pointOffset), compatibleWith: sizeTraits
-                )
+                font: AppTypography.listTitleFont(pointOffset: context.pointOffset)
             )
             metadata = PostSummaryText.metadataAttributedText(
                 for: item.post, specialFollowRules: context.specialFollowRules,

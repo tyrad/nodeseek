@@ -47,7 +47,8 @@
 - 状态视图、空态视图（如 tableView.backgroundView）需单独登记背景，替换时移除旧登记；验证无结果和出错状态下空白可收起，重试按钮正常。不遍历 WebView 内部输入控件。
 
 ### 动态字号
-- 文本优先复用 AppTypography 和项目字号设置；系统 Dynamic Type 使用语义字体或 UIFontMetrics，并按控件需要启用 adjustsFontForContentSizeCategory。避免重复缩放。
+- 阅读类文字（帖子列表、热榜、详情标题与正文、楼层预览）只跟随 App 内字号设置，直接用 AppTypography，不再套 UIFontMetrics 随系统 Dynamic Type 缩放，保证各 Tab 与详情同字号一致。
+- 其他界面文本优先复用 AppTypography 和项目字号设置；需要跟随系统 Dynamic Type 时使用语义字体或 UIFontMetrics，并按控件需要启用 adjustsFontForContentSizeCategory。避免重复缩放。
 - 字号变化后同步刷新字体和布局，避免固定高度导致大字号截断、重叠或按钮不可点；必要时允许换行和滚动。
 - 新增或修改文本布局时，验证默认字号、大字号及系统辅助功能字号，兼顾应用内字号设置；图标与点击区域不得随文字缩小到不可用。
 

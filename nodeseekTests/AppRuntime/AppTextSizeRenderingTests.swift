@@ -39,6 +39,31 @@ struct AppTextSizeRenderingTests {
         }
     }
 
+    /// 首页列表和详情页头只跟随 App 内字号；系统字号调到辅助功能档也不能放大，否则与热榜、正文对不上。
+    @MainActor @Test(arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
+    func listAndDetailHeaderIgnoreSystemTextSize(size: UIContentSizeCategory) throws {
+        let settings = AppTextSizeSettings.shared
+        let previous = settings.pointOffset
+        settings.setPointOffset(2)
+        defer { settings.setPointOffset(previous) }
+
+        let post = PostSummary(id: "1", title: "标题", url: URL(fileURLWithPath: "/1"), authorName: "mist",
+                               nodeName: "Dev", replyCount: 1, viewCount: 1, lastActivityText: "1min ago")
+        let context = PostSummaryLayout.Context.current(
+            width: 390, traitCollection: UITraitCollection(preferredContentSizeCategory: size)
+        )
+        let layout = PostSummaryLayout.make(item: PostListItem(post: post, isVisited: false), context: context)
+        let titleFont = try #require(layout.title.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        let metadataFont = try #require(layout.metadata.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+        #expect(titleFont.pointSize == AppTypography.listTitleFont().pointSize)
+        #expect(metadataFont.pointSize == AppTypography.listMetadataFont().pointSize)
+
+        let cell = DetailFloorListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 300))
+        if #available(iOS 17.0, *) { cell.traitOverrides.preferredContentSizeCategory = size }
+        cell.configureHeader(title: "主帖", requiredLevel: nil, name: "mist", badges: [], time: nil, floor: nil)
+        #expect(cell.heading.font.pointSize == AppTypography.detailTitleFont().pointSize)
+    }
+
     private func renderedFont(in blocks: [RenderedContentBlock], matching text: String) -> UIFont? {
         for block in blocks {
             switch block {

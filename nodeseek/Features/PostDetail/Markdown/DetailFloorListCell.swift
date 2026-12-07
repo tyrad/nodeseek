@@ -229,10 +229,10 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
                          floor: String?, isHot: Bool = false, isPinnedCopy: Bool = false, showsRiskWarning: Bool = false) {
         let isReply = title == nil
         let hasAuthor = AuthorDisplayPolicy.isDisplayable(name)
-        let metrics = UIFontMetrics(forTextStyle: .subheadline)
-        let small = metrics.scaledFont(for: AppTypography.commentMetadataFont(), compatibleWith: traitCollection)
-        let badgeFont = metrics.scaledFont(for: AppTypography.commentBadgeFont(), compatibleWith: traitCollection)
-        let authorFont = metrics.scaledFont(for: isReply ? AppTypography.commentAuthorFont() : AppTypography.detailMetadataFont(), compatibleWith: traitCollection)
+        // 详情只跟随 App 内字号设置，与正文一致，不随系统字号缩放。
+        let small = AppTypography.commentMetadataFont()
+        let badgeFont = AppTypography.commentBadgeFont()
+        let authorFont = isReply ? AppTypography.commentAuthorFont() : AppTypography.detailMetadataFont()
         let author = NSMutableAttributedString(string: hasAuthor ? name : "", attributes: [
             .font: authorFont, .foregroundColor: isReply ? ReadingColors.text : UIColor.secondaryLabel
         ])
@@ -275,7 +275,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         header.isHidden = !isReply && !hasAuthor && badges.isEmpty && metadata.isHidden
         separator.isHidden = !isReply
         heading.isHidden = isReply
-        let titleFont = UIFontMetrics(forTextStyle: .headline).scaledFont(for: AppTypography.detailTitleFont(), compatibleWith: traitCollection)
+        let titleFont = AppTypography.detailTitleFont()
         heading.font = titleFont
         heading.attributedText = title.map { title in
             let text = NSMutableAttributedString(string: title, attributes: [.font: titleFont, .foregroundColor: ReadingColors.text])
@@ -317,8 +317,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
             threadButton.accessibilityIdentifier = nil
             return
         }
-        let metrics = UIFontMetrics(forTextStyle: .subheadline)
-        let small = metrics.scaledFont(for: AppTypography.commentMetadataFont(), compatibleWith: traitCollection)
+        let small = AppTypography.commentMetadataFont()
         // 跟随楼号字体缩放，.small + light 让图标比楼号更轻，只作提示不抢阅读注意力。
         let config = UIImage.SymbolConfiguration(font: small, scale: .small)
             .applying(UIImage.SymbolConfiguration(weight: .light))
@@ -554,7 +553,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         let displayedCount = selected && (key == "like" || key == "favorite") ? nil : count
         footer.isHidden = false
         button.setTitle(displayedCount.flatMap { $0 > 0 ? " " + (compactCounts ? PostDetailContentLayout.reactionCountText($0) : String($0)) : nil }, for: .normal)
-        button.titleLabel?.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: AppTypography.commentActionFont(), compatibleWith: traitCollection)
+        button.titleLabel?.font = AppTypography.commentActionFont()
         button.minimumWidth.constant = (displayedCount ?? 0) > 0 ? PostDetailContentLayout.reactionActionMinWidth : PostDetailContentLayout.reactionIconOnlyWidth
         button.accessibilityLabel = DetailListStrings.text(label ?? key)
         button.accessibilityIdentifier = identifier
