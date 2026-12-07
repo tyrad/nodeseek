@@ -89,13 +89,21 @@ final class NotificationViewController: UIViewController {
             object: nil
         )
         setupUI()
+        updateStateTextSize()
         loadCurrentUserID()
         loadUnreadCount()
         loadSelectedTab(showLoading: true)
     }
 
     @objc private func appTextSizeDidChange() {
+        updateStateTextSize()
         tableView.reloadData()
+    }
+
+    private func updateStateTextSize() {
+        emptyLabel.font = AppTypography.font(.subheadline)
+        loadingView.updateTextSize()
+        loginPromptView.updateTextSize()
     }
 
     /// 前台收到推送：正在显示时静默刷新计数和当前列表。其他分类的缓存作废，切过去时重新加载。
@@ -224,10 +232,8 @@ final class NotificationViewController: UIViewController {
     }
 
     private func configureEmptyLabel() {
-        emptyLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         emptyLabel.textColor = .secondaryLabel
         emptyLabel.textAlignment = .center
-        emptyLabel.adjustsFontForContentSizeCategory = true
         emptyLabel.numberOfLines = 0
     }
 
@@ -889,9 +895,7 @@ private final class NotificationLoadingView: UIView {
         backgroundColor = UIColor.systemBackground
 
         label.text = "加载中"
-        label.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         label.textColor = .secondaryLabel
-        label.adjustsFontForContentSizeCategory = true
 
         let stack = UIStackView(arrangedSubviews: [indicator, label])
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -910,6 +914,10 @@ private final class NotificationLoadingView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    func updateTextSize() {
+        label.font = AppTypography.font(.subheadline)
+    }
+
     func startAnimating() {
         indicator.startAnimating()
     }
@@ -922,6 +930,9 @@ private final class NotificationLoadingView: UIView {
 /// 未登录时的通知页占位：说明 + 登录按钮。
 private final class NotificationLoginPromptView: UIStackView {
     var onLogin: (() -> Void)?
+    private let titleLabel = UILabel()
+    private let messageLabel = UILabel()
+    private let loginButton = UIButton(configuration: .filled())
 
     init() {
         super.init(frame: .zero)
@@ -936,19 +947,13 @@ private final class NotificationLoginPromptView: UIStackView {
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 34, weight: .regular)
         iconView.tintColor = .tertiaryLabel
 
-        let titleLabel = UILabel()
         titleLabel.text = "登录后查看通知"
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.textColor = ReadingColors.text
-        titleLabel.adjustsFontForContentSizeCategory = true
 
-        let messageLabel = UILabel()
         messageLabel.text = "@我、回复和私信都需要登录"
-        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
-        messageLabel.adjustsFontForContentSizeCategory = true
 
         var configuration = UIButton.Configuration.filled()
         configuration.title = "登录"
@@ -956,7 +961,12 @@ private final class NotificationLoginPromptView: UIStackView {
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 24, bottom: 8, trailing: 24)
-        let loginButton = UIButton(configuration: configuration)
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = AppTypography.font(.body)
+            return outgoing
+        }
+        loginButton.configuration = configuration
         loginButton.accessibilityIdentifier = "notification-login-button"
         loginButton.addTarget(self, action: #selector(loginTapped), for: .touchUpInside)
 
@@ -970,6 +980,12 @@ private final class NotificationLoginPromptView: UIStackView {
 
     required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func updateTextSize() {
+        titleLabel.font = AppTypography.font(.headline)
+        messageLabel.font = AppTypography.font(.subheadline)
+        loginButton.setNeedsUpdateConfiguration()
     }
 
     @objc private func loginTapped() {
