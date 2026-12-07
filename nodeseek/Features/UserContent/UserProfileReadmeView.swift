@@ -84,7 +84,7 @@ final class UserProfileReadmeView: UIView, UITextViewDelegate {
             // 渲染不出内容时退回原文，至少不丢信息
             stack.addArrangedSubview(makeTextView(NSAttributedString(
                 string: markdown,
-                attributes: [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: ReadingColors.text]
+                attributes: [.font: AppTypography.font(basePointSize: 15), .foregroundColor: ReadingColors.text]
             )))
         } else {
             views.forEach(stack.addArrangedSubview)
@@ -136,7 +136,7 @@ final class UserProfileReadmeView: UIView, UITextViewDelegate {
         let result = NSMutableAttributedString(string: source.string)
         source.enumerateAttributes(in: NSRange(location: 0, length: source.length)) { attributes, range, _ in
             var clean: [NSAttributedString.Key: Any] = [:]
-            clean[.font] = attributes[.font] ?? UIFont.systemFont(ofSize: 15)
+            clean[.font] = attributes[.font] ?? AppTypography.font(basePointSize: 15)
             // 标题保持黑白主题，不用站点绿
             let isHeading = attributes[NSAttributedString.Key("DTHeaderLevel")] != nil
             clean[.foregroundColor] = isHeading ? UIColor.label : (attributes[.foregroundColor] ?? UIColor.label)
@@ -184,7 +184,7 @@ final class UserProfileReadmeView: UIView, UITextViewDelegate {
         guard !text.isEmpty else { return nil }
         let label = UILabel()
         label.text = text
-        label.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        label.font = AppTypography.monospacedFont(basePointSize: 13)
         label.textColor = ReadingColors.text
         label.numberOfLines = 0
 

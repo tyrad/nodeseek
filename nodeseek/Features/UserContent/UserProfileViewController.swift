@@ -284,7 +284,7 @@ final class UserProfileViewController: UIViewController {
 
         let nameLabel = UILabel()
         nameLabel.text = profile.name
-        nameLabel.font = .systemFont(ofSize: 24, weight: .bold)
+        nameLabel.font = AppTypography.font(basePointSize: 24, weight: .bold)
         nameLabel.textColor = ReadingColors.text
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.accessibilityIdentifier = "user-profile-name"
@@ -461,7 +461,7 @@ final class UserProfileViewController: UIViewController {
         configuration.title = title
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
-            attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 13.5, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
+            attributes.font = AppTypography.font(basePointSize: 14, weight: .semibold)
             return attributes
         }
         configuration.baseForegroundColor = .label
@@ -670,7 +670,7 @@ final class UserProfileViewController: UIViewController {
     private func makeLabel(_ text: String, size: CGFloat, color: UIColor, lines: Int = 1) -> UILabel {
         let label = UILabel()
         label.text = text
-        label.font = .systemFont(ofSize: size)
+        label.font = AppTypography.font(basePointSize: size)
         label.textColor = color
         label.numberOfLines = lines
         return label
@@ -732,7 +732,7 @@ private final class UserProfileBadgeLabel: UILabel {
     init(text: String) {
         super.init(frame: .zero)
         self.text = text
-        font = .systemFont(ofSize: 11.5, weight: .semibold)
+        font = AppTypography.font(basePointSize: 11.5, weight: .semibold)
         textColor = ReadingColors.text
         textAlignment = .center
         layer.cornerRadius = 5
@@ -750,7 +750,7 @@ private final class UserProfileBadgeLabel: UILabel {
 
     override var intrinsicContentSize: CGSize {
         let size = super.intrinsicContentSize
-        return CGSize(width: size.width + 12, height: 19)
+        return CGSize(width: size.width + 12, height: ceil(font.lineHeight) + 5)
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -885,12 +885,12 @@ private final class UserProfileRowView: UIControl {
 
         let titleLabel = UILabel()
         titleLabel.text = title
-        titleLabel.font = .systemFont(ofSize: 16)
+        titleLabel.font = AppTypography.font(basePointSize: 16)
         titleLabel.textColor = ReadingColors.text
 
         let countLabel = UILabel()
         countLabel.text = count.map { "\($0)" }
-        countLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .regular)
+        countLabel.font = AppTypography.monospacedDigitFont(basePointSize: 15)
         countLabel.textColor = .secondaryLabel
 
         let chevron = UIImageView(image: UIImage(
@@ -961,9 +961,9 @@ final class UserProfileProgressCardView: UIView {
         layer.cornerRadius = 14
         layer.cornerCurve = .continuous
 
-        levelTitleLabel.font = .systemFont(ofSize: 15, weight: .bold)
+        levelTitleLabel.font = AppTypography.font(basePointSize: 15, weight: .bold)
         levelTitleLabel.textColor = ReadingColors.text
-        levelValueLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        levelValueLabel.font = AppTypography.monospacedDigitFont(basePointSize: 13)
         levelValueLabel.textColor = .secondaryLabel
         levelValueLabel.setContentHuggingPriority(.required, for: .horizontal)
 

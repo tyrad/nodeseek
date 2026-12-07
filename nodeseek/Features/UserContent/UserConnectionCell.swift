@@ -111,7 +111,7 @@ extension UIButton {
         configuration.imagePadding = 3
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
-            attributes.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 13.5, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits())
+            attributes.font = AppTypography.font(basePointSize: 14, weight: .semibold)
             return attributes
         }
         configuration.baseForegroundColor = followed ? .secondaryLabel : .systemBackground
