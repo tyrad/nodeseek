@@ -9,7 +9,6 @@ import CloudKit
 import UIKit
 import UserNotifications
 
-@main
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
 
     private(set) var logoutCleanup: Task<Void, Never>?
