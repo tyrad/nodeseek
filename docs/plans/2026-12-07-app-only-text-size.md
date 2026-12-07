@@ -48,8 +48,8 @@
 | 6 | 私信 ✅ `c08857d` | `DirectMessages/*` | 气泡、时间、骨架、输入区原已按 App 字号，补上顶部对方名字与调试刷新条，去掉恒等的 UIFontMetrics 与系统字号档监听 |
 | 7 | 用户空间 ✅ `fcbee6d` `567508e` `ce5dcb5` `adc26b3` | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组；共用错误态随通知页一起刷新 |
 | 8 | 最近浏览、搜索、热榜状态 ✅ `bd07cfb` | `RecentVisited/*`、`Search/*`、`HotList/HotListStateView.swift`、`HotListCell.swift` | 列表外的状态文字与用户搜索结果 |
-| 9 | 发帖 ✅ | `NewDiscussion/*` | 标题、正文编辑、格式面板、链接栏、草稿条、发帖设置；导航栏的板块胶囊、发布按钮和编辑工具栏的「预览」保持系统默认字号 |
-| 10 | 邮箱 | `Mail/*` | 绑定页、邮件字体 |
+| 9 | 发帖 ✅ `69059d3` | `NewDiscussion/*` | 标题、正文编辑、格式面板、链接栏、草稿条、发帖设置；导航栏的板块胶囊、发布按钮和编辑工具栏的「预览」保持系统默认字号 |
+| 10 | 邮箱 ✅ | `Mail/SeekMailBindViewController.swift` | 绑定页与「获取 API Key」说明页；收件箱、详情、写信原已通过 `SeekMailFont` 跟随 |
 | 11 | 账号与签到 | `Accounts/*`、`AutoCheckIn/*`、`CheckInStatistics/*`（SwiftUI） | 账号管理与切换、签到统计与折线图 |
 | 12 | 探针 | `Probe/*` | 监控列表、服务器详情、地球视图、搜索栏、编辑页 |
 | 13 | 运行时公共视图与收尾 | `AppRuntime/UI/BottomToast.swift`、`AppRuntime/Web/*`、`AppRuntime/Images/*` | 底部提示、网页页提示、图片占位；删去不再使用的固定字号接口，更新 AGENTS.md |
@@ -57,6 +57,8 @@
 ## 换算注意
 
 - 旧写法 `UIFontMetrics.scaledFont` 会把 x.5 字号进位（13.5→14、16.5→17），换成 AppTypography 时基准取进位后的整数，标准档才和原来一致。
+- `UIButton.Configuration` 未指定字体时：`.small` 为 15（副标题），`.medium`/`.large` 为 17（正文），转换器里按对应样式换成 App 字号。
+- iOS 27 上普通系统字体（等宽、指定字重）的 `textStyle` 属性也有值，是 `CTFontRegularUsage` 一类字重用途，不是语义样式；`appFont(matching:)` 只认语义样式（`3c5b08e`）。
 
 ## 验证
 

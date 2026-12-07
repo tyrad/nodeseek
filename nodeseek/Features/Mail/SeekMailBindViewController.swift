@@ -35,6 +35,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
         configuration.buttonSize = .large
+        configuration.titleTextAttributesTransformer = Self.titleFont(.body)
         let button = UIButton(configuration: configuration)
         button.accessibilityIdentifier = "seek-mail-bind-save"
         button.configurationUpdateHandler = { [weak self] button in
@@ -112,22 +113,19 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
 
         let titleLabel = UILabel()
         titleLabel.text = SeekMailL10n.text("连接 seek.li 邮箱")
-        titleLabel.font = .systemFont(ofSize: 26, weight: .heavy)
-        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.font = AppTypography.font(basePointSize: 26, weight: .heavy)
         titleLabel.numberOfLines = 0
 
         let descLabel = UILabel()
         descLabel.text = SeekMailL10n.text("用 seek.li 控制台里创建的 API Key 在 App 里收发邮件、看验证码。Key 只保存在本机钥匙串。")
-        descLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
-        descLabel.adjustsFontForContentSizeCategory = true
+        descLabel.font = AppTypography.font(.subheadline)
         descLabel.textColor = .secondaryLabel
         descLabel.numberOfLines = 0
 
         // 实测 OpenAPI 的已发送列表为空、按发信 id 也查不到，提前说明免得用户以为是 bug
         let sentNoteLabel = UILabel()
         sentNoteLabel.text = SeekMailL10n.text("目前 seek.li 接口查不到已发送的邮件，App 里只能收信和写信，看不到发件记录。")
-        sentNoteLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        sentNoteLabel.adjustsFontForContentSizeCategory = true
+        sentNoteLabel.font = AppTypography.font(.footnote)
         sentNoteLabel.textColor = .secondaryLabel
         sentNoteLabel.numberOfLines = 0
         sentNoteLabel.accessibilityIdentifier = "seek-mail-bind-sent-note"
@@ -135,7 +133,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         let fieldHeader = Self.makeSectionHeader("API KEY")
 
         keyField.placeholder = "sk_live_…"
-        keyField.font = .monospacedSystemFont(ofSize: 15, weight: .regular)
+        keyField.font = AppTypography.monospacedFont(basePointSize: 15)
         keyField.autocapitalizationType = .none
         keyField.autocorrectionType = .no
         keyField.spellCheckingType = .no
@@ -151,6 +149,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         pasteConfiguration.cornerStyle = .capsule
         pasteConfiguration.baseForegroundColor = .label
         pasteConfiguration.buttonSize = .small
+        pasteConfiguration.titleTextAttributesTransformer = Self.titleFont(.subheadline)
         let pasteButton = UIButton(configuration: pasteConfiguration)
         pasteButton.accessibilityIdentifier = "seek-mail-bind-paste"
         pasteButton.addAction(UIAction { [weak self] _ in self?.pasteTapped() }, for: .touchUpInside)
@@ -165,8 +164,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         let fieldCard = Self.makeCard(containing: fieldRow, insets: UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 10))
         fieldRow.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
 
-        errorLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        errorLabel.adjustsFontForContentSizeCategory = true
+        errorLabel.font = AppTypography.font(.footnote)
         errorLabel.textColor = .systemRed
         errorLabel.numberOfLines = 0
         errorLabel.isHidden = true
@@ -205,6 +203,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         linkConfiguration.imagePadding = 4
         linkConfiguration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
         linkConfiguration.baseForegroundColor = .label
+        linkConfiguration.titleTextAttributesTransformer = Self.titleFont(.body)
         let linkButton = UIButton(configuration: linkConfiguration)
         linkButton.accessibilityIdentifier = "seek-mail-bind-open-console"
         linkButton.addAction(UIAction { [weak self] _ in self?.openConsole() }, for: .touchUpInside)
@@ -316,8 +315,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
     private static func makeSectionHeader(_ text: String) -> UILabel {
         let label = UILabel()
         label.text = text
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.footnote)
         label.textColor = .secondaryLabel
         return label
     }
@@ -338,6 +336,15 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         return card
     }
 
+    /// 按钮默认标题字号是系统默认档的固定值，换成对应样式的 App 字号。
+    private static func titleFont(_ style: UIFont.TextStyle) -> UIConfigurationTextAttributesTransformer {
+        UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = AppTypography.font(style)
+            return outgoing
+        }
+    }
+
     private static func makeDisclosureButton(title: String, symbolName: String) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         configuration.title = title
@@ -345,6 +352,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         configuration.imagePadding = 10
         configuration.baseForegroundColor = .label
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 36)
+        configuration.titleTextAttributesTransformer = titleFont(.body)
         let button = UIButton(configuration: configuration)
         button.contentHorizontalAlignment = .leading
         let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
@@ -417,6 +425,12 @@ final class SeekMailKeyHelpViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         var content = UIListContentConfiguration.valueCell()
         switch indexPath.section {
@@ -430,7 +444,7 @@ final class SeekMailKeyHelpViewController: UITableViewController {
             let scope = scopes[indexPath.row]
             content.text = scope.title
             content.secondaryText = scope.scope
-            content.secondaryTextProperties.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+            content.secondaryTextProperties.font = AppTypography.monospacedFont(basePointSize: 13)
             content.image = UIImage(systemName: scope.required ? "checkmark.circle.fill" : "circle")
             content.imageProperties.tintColor = scope.required ? .label : .tertiaryLabel
             content.textProperties.color = scope.required ? .label : .secondaryLabel
@@ -439,7 +453,7 @@ final class SeekMailKeyHelpViewController: UITableViewController {
             content = .cell()
             content.text = SeekMailL10n.text("打开 seek.li 开发者页面")
             content.textProperties.color = .label
-            content.textProperties.font = AppTypography.preferredFont(forTextStyle: .headline)
+            content.textProperties.font = AppTypography.font(.headline)
             content.image = UIImage(systemName: "safari")
             content.imageProperties.tintColor = .label
             cell.accessoryType = .disclosureIndicator
