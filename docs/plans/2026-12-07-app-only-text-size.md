@@ -20,7 +20,7 @@
 
 - 固定字号 `systemFont(ofSize: n)` → `AppTypography.font(basePointSize: n)`；等宽数字用 `AppTypography.monospacedDigitFont`。
 - 语义字体 `AppTypography.preferredFont(forTextStyle: s)` → `AppTypography.font(s)`（默认档字号 + App 偏移）。
-- 系统列表单元格（`UIListContentConfiguration`）显式设置 `textProperties.font` / `secondaryTextProperties.font`。
+- 系统样式列表（`UITableViewCell` 默认样式、`UIListContentConfiguration`）在 `cellForRowAt` 返回前调用 `AppTypography.applyTextSize(to:)`，按系统字体自带的语义样式换成 App 字号，页面自定义的字体不受影响。
 - 字体集中在页面或视图的 `updateTextSize()`，首次布局调用一次。常驻页面（Tab 根页、侧栏、详情等设置页打开时仍在导航栈里的页面）再监听 `AppTextSizeSettings.didChangeNotification` 实时刷新；推入后才创建的页面下次打开即生效，不额外监听。
 - 按钮配置在 `titleTextAttributesTransformer` 里读字号，刷新时调用 `setNeedsUpdateConfiguration()`。
 - 按文字宽度写死的列宽按字号等比换算（如 `64 * size / 15`），默认档结果不变。
@@ -28,7 +28,9 @@
 
 ## 不在范围
 
-- 系统控件自身的文字：导航栏标题、底部 Tab 栏、系统弹窗、上下文菜单、搜索框占位文字、分段控件。它们由系统绘制，保持系统默认档。
+- 系统控件自身的文字：导航栏标题、底部 Tab 栏、系统弹窗、上下文菜单、搜索框占位文字、分段控件，以及 `titleForHeader/FooterInSection` 的分组标题和说明（系统在显示前才套字体，提前改字号会让多行说明与下一组重叠；自绘又无法与各系统版本的间距一致）。它们由系统绘制，保持系统默认档。
+- 与上述系统控件同类的自绘导航：首页顶部分类栏、底部栏自定义页里的 Tab 栏预览。
+- 「字体大小」调节行（标题、当前档位、滑块）：拖动时该行若跟着变高，滑块会在手指下移位；同页的预览已实时跟随。
 - 新功能介绍页（WhatsNew）：一次性展示的插画式排版，按设计稿固定字号。
 - 小组件：独立进程，按系统小组件规范显示。
 

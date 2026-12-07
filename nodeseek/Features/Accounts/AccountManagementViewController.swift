@@ -102,6 +102,12 @@ final class AccountManagementViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         switch visibleSections[indexPath.section] {
         case .accounts:
             guard accounts.isEmpty == false else {

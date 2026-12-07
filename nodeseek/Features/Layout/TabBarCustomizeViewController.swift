@@ -46,7 +46,7 @@ final class TabBarCustomizeViewController: UIViewController {
         configuration.title = "开始使用"
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = .systemFont(ofSize: 17, weight: .semibold)
+            outgoing.font = AppTypography.font(basePointSize: 17, weight: .semibold)
             return outgoing
         }
         let button = UIButton(configuration: configuration)
@@ -140,9 +140,8 @@ final class TabBarCustomizeViewController: UIViewController {
     private func makeHeaderView() -> UIView {
         let leadLabel = UILabel()
         leadLabel.numberOfLines = 0
-        leadLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
+        leadLabel.font = AppTypography.font(.subheadline)
         leadLabel.textColor = .secondaryLabel
-        leadLabel.adjustsFontForContentSizeCategory = true
         let lead = "选出最常用的入口，放到底部一点即达。"
         leadLabel.text = mode == .onboarding ? "第 2 步，共 2 步\n\(lead)" : lead
 
@@ -197,7 +196,7 @@ final class TabBarCustomizeViewController: UIViewController {
 
     private func setupToast() {
         toastLabel.text = "底部最多 \(MainTabItem.maximumCount) 项"
-        toastLabel.font = .systemFont(ofSize: 14, weight: .medium)
+        toastLabel.font = AppTypography.font(basePointSize: 14, weight: .medium)
         toastLabel.textColor = .systemBackground
         toastLabel.backgroundColor = .label
         toastLabel.layer.cornerRadius = 17
@@ -417,11 +416,10 @@ private final class TabItemCell: UITableViewCell {
         iconView.contentMode = .center
         iconView.tintColor = .label
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .body)
-        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.font = AppTypography.font(.body)
 
         fixedLabel.text = "固定"
-        fixedLabel.font = AppTypography.preferredFont(forTextStyle: .caption1)
+        fixedLabel.font = AppTypography.font(.caption1)
         fixedLabel.textColor = .secondaryLabel
         fixedLabel.backgroundColor = .tertiarySystemFill
         fixedLabel.layer.cornerRadius = 6

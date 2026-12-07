@@ -54,6 +54,12 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         let keyword = keywords[indexPath.row]
         let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
         cell.textLabel?.textColor = ReadingColors.text

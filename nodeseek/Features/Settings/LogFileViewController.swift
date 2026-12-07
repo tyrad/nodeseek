@@ -18,7 +18,7 @@ final class LogFileViewController: UIViewController {
 
     private let textView: UITextView = {
         let textView = UITextView()
-        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.font = AppTypography.monospacedFont(basePointSize: 12)
         textView.textColor = ReadingColors.text
         textView.backgroundColor = UIColor.systemBackground
         textView.isEditable = false

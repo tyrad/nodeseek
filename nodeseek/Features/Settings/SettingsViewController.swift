@@ -252,6 +252,15 @@ class SettingsViewController: UITableViewController {
             name: PostCategoryPreferenceStore.didChangeNotification,
             object: categoryPreferenceStore
         )
+        // 字号在下一级页面里调整，返回前整表按新字号重排。
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appTextSizeDidChange),
+            name: AppTextSizeSettings.didChangeNotification, object: nil
+        )
+    }
+
+    @objc private func appTextSizeDidChange() {
+        tableView.reloadData()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -318,6 +327,12 @@ class SettingsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section) {
         case .reading:
             return readingCell(for: indexPath)
@@ -1113,6 +1128,12 @@ final class SettingsAboutViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         let row = rows.indices.contains(indexPath.row) ? rows[indexPath.row] : nil
         let usesSubtitle = row == .repository || row == .githubURL
         let cell = UITableViewCell(style: usesSubtitle ? .subtitle : .value1, reuseIdentifier: nil)
@@ -1233,6 +1254,12 @@ final class SettingsDebugViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
         cell.textLabel?.textColor = ReadingColors.text
         switch Row.visibleRows[indexPath.row] {
@@ -1378,6 +1405,12 @@ final class PostDetailDebugLinksViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         let link = links[indexPath.row]
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         cell.textLabel?.textColor = ReadingColors.text

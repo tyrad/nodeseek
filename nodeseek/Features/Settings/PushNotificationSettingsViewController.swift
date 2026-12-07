@@ -165,6 +165,12 @@ final class PushNotificationSettingsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section) {
         case .steps:
             return stepsCell()
@@ -279,7 +285,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
             } else {
                 cell.detailTextLabel?.text = "还没有，请先开启通知"
             }
-            cell.detailTextLabel?.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            cell.detailTextLabel?.font = AppTypography.monospacedFont(basePointSize: 12)
             cell.selectionStyle = .none
             cell.accessibilityIdentifier = "push-notification-token-value-cell"
         case .fetch:

@@ -113,6 +113,12 @@ final class StorageAnalysisViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = makeCell(tableView, at: indexPath)
+        AppTypography.applyTextSize(to: cell)
+        return cell
+    }
+
+    private func makeCell(_ tableView: UITableView, at indexPath: IndexPath) -> UITableViewCell {
         switch Section(rawValue: indexPath.section) {
         case .cache:
             let kind = StorageUsageItem.Kind.allCases[indexPath.row]
@@ -152,8 +158,7 @@ final class StorageAnalysisViewController: UITableViewController {
         if !stacksSize {
             let sizeLabel = UILabel()
             sizeLabel.text = size
-            sizeLabel.font = AppTypography.preferredFont(forTextStyle: .body)
-            sizeLabel.adjustsFontForContentSizeCategory = true
+            sizeLabel.font = AppTypography.font(.body)
             sizeLabel.textColor = .secondaryLabel
             sizeLabel.sizeToFit()
             cell.accessoryView = sizeLabel

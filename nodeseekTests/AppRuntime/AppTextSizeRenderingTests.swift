@@ -80,6 +80,37 @@ struct AppTextSizeRenderingTests {
         #expect(AppTypography.fixedContentSizeTraits(bold).legibilityWeight == .bold)
     }
 
+    /// 系统样式列表按语义样式换成 App 字号；重复调用不叠加，页面自定义字体不动。
+    @MainActor @Test func systemListFontsFollowAppTextSize() {
+        let settings = AppTextSizeSettings.shared
+        let previousOffset = settings.pointOffset
+        settings.setPointOffset(8)
+        defer { settings.setPointOffset(previousOffset) }
+
+        let body = AppTypography.preferredFont(forTextStyle: .body)
+        let scaled = AppTypography.appFont(matching: body)
+        #expect(scaled.pointSize == body.pointSize + 8)
+        #expect(AppTypography.appFont(matching: scaled).pointSize == scaled.pointSize)
+        let custom = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        #expect(AppTypography.appFont(matching: custom) == custom)
+
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        var content = cell.defaultContentConfiguration()
+        content.text = "标题"
+        content.secondaryText = "数值"
+        cell.contentConfiguration = content
+        AppTypography.applyTextSize(to: cell)
+        let applied = cell.contentConfiguration as? UIListContentConfiguration
+        #expect(applied?.textProperties.font.pointSize == body.pointSize + 8)
+        #expect(applied?.secondaryTextProperties.font.pointSize == body.pointSize + 8)
+
+        let legacy = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        legacy.textLabel?.text = "标题"
+        let legacyBase = legacy.textLabel?.font.pointSize ?? 0
+        AppTypography.applyTextSize(to: legacy)
+        #expect(legacy.textLabel?.font.pointSize == legacyBase + 8)
+    }
+
     private func renderedFont(in blocks: [RenderedContentBlock], matching text: String) -> UIFont? {
         for block in blocks {
             switch block {
