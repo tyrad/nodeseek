@@ -172,17 +172,13 @@ final class DirectMessageCell: UITableViewCell {
         body.removeAllBlocks()
     }
 
-    static func font(_ style: UIFont.TextStyle, weight: UIFont.Weight = .regular, traits: UITraitCollection) -> UIFont {
-        let base: CGFloat = style == .footnote ? 12 : 16
-        return UIFontMetrics(forTextStyle: style).scaledFont(
-            for: AppTypography.font(basePointSize: base, weight: weight),
-            compatibleWith: AppTypography.fixedContentSizeTraits(traits)
-        )
+    static func font(_ style: UIFont.TextStyle, weight: UIFont.Weight = .regular) -> UIFont {
+        AppTypography.font(basePointSize: style == .footnote ? 12 : 16, weight: weight)
     }
 
     static func appearance(listWidth: CGFloat, traits: UITraitCollection) -> DetailTextAppearance {
         let width = max(1, floor(min(listWidth * 0.76, listWidth - 86, 428)) - 26)
-        return .init(width: width, pointSize: font(.body, traits: traits).pointSize,
+        return .init(width: width, pointSize: font(.body).pointSize,
                      scale: max(traits.displayScale, 1), dark: traits.userInterfaceStyle == .dark, compactWidth: true)
     }
 
@@ -228,7 +224,7 @@ final class DirectMessageCell: UITableViewCell {
             continuesAbove: isContinuation,
             continuesBelow: continuesBelow
         )
-        dateLabel.font = Self.font(.footnote, weight: .medium, traits: traitCollection)
+        dateLabel.font = Self.font(.footnote, weight: .medium)
         dateLabel.isHidden = !showDate
         dateLabel.text = showDate ? DirectMessageTimestamp.formatted(message.createdAt) : nil
         configureAvatar(for: message.senderID, name: senderName, showsAvatar: showAvatar, open: openSender)

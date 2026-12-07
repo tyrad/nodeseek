@@ -286,9 +286,6 @@ final class DirectMessageViewController: UIViewController {
             skeleton.setNeedsDisplay()
             updateLegacyGlassChrome()
         }
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            updateTextStyle()
-        }
     }
 
     private func configureList() {
@@ -371,7 +368,7 @@ final class DirectMessageViewController: UIViewController {
         input.returnKeyType = .default
         input.delegate = self
         input.textContainerInset = UIEdgeInsets(top: 11, left: 2, bottom: 11, right: 2)
-        input.font = DirectMessageCell.font(.body, traits: traitCollection)
+        input.font = DirectMessageCell.font(.body)
         inputHeight = input.heightAnchor.constraint(equalToConstant: 44)
         inputHeight.isActive = true
 
@@ -429,7 +426,7 @@ final class DirectMessageViewController: UIViewController {
         deliverySpinner.setContentHuggingPriority(.required, for: .horizontal)
 
         deliveryLabel.numberOfLines = 0
-        deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium, traits: traitCollection)
+        deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium)
         deliveryLabel.accessibilityIdentifier = "direct-message-delivery-status"
 
         deliveryRow.axis = .horizontal
@@ -563,7 +560,7 @@ final class DirectMessageViewController: UIViewController {
         stateIcon.isHidden = true
 
         stateLabel.numberOfLines = 0
-        stateLabel.font = DirectMessageCell.font(.body, traits: traitCollection)
+        stateLabel.font = DirectMessageCell.font(.body)
         stateLabel.textAlignment = .center
         stateLabel.textColor = .secondaryLabel
         stateLabel.accessibilityIdentifier = "direct-message-state-message"
@@ -613,13 +610,13 @@ final class DirectMessageViewController: UIViewController {
         skeleton.setNeedsDisplay()
         let anchor = scrollAnchor()
         let stickToBottom = followsLatest
-        input.font = DirectMessageCell.font(.body, traits: traitCollection)
+        input.font = DirectMessageCell.font(.body)
         placeholder.font = input.font
         stateLabel.font = input.font
-        deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium, traits: traitCollection)
+        deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium)
         stateAction.configuration?.titleTextAttributesTransformer = buttonTypography(.body, weight: .medium)
         latest.configuration?.titleTextAttributesTransformer = buttonTypography(.footnote, weight: .semibold)
-        peerTitleButton.updateTypography(traits: traitCollection)
+        peerTitleButton.updateTypography()
         updateDraft()
         Task { [weak self] in
             guard let self else { return }
@@ -629,7 +626,7 @@ final class DirectMessageViewController: UIViewController {
     }
 
     private func buttonTypography(_ textStyle: UIFont.TextStyle, weight: UIFont.Weight = .regular) -> UIConfigurationTextAttributesTransformer {
-        let font = DirectMessageCell.font(textStyle, weight: weight, traits: traitCollection)
+        let font = DirectMessageCell.font(textStyle, weight: weight)
         return UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = font
@@ -912,7 +909,7 @@ final class DirectMessageViewController: UIViewController {
         let resolvedName = isSessionVerified ? peerName : nil
         title = resolvedName ?? DirectMessageL10n.text("私信")
         if let resolvedName {
-            peerTitleButton.configure(memberID: peerID, name: resolvedName, traits: traitCollection)
+            peerTitleButton.configure(memberID: peerID, name: resolvedName)
             navigationItem.titleView = peerTitleButton
         } else {
             navigationItem.titleView = nil
@@ -1549,7 +1546,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
         if earlierRowCount > 0 && indexPath.row == 0 {
             let cell = tableView.dequeueReusableCell(withIdentifier: "earlier", for: indexPath) as? DirectMessageEarlierCell
                 ?? DirectMessageEarlierCell(style: .default, reuseIdentifier: "earlier")
-            cell.configure(loading: isLoadingEarlier, traits: traitCollection)
+            cell.configure(loading: isLoadingEarlier)
             return cell
         }
         let messages = timeline.visibleMessages
@@ -1643,7 +1640,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
         let inserted = candidate.visibleMessages.count - timeline.visibleMessages.count
         guard inserted > 0 else { return }
         isLoadingEarlier = true
-        (tableView.cellForRow(at: indexPath) as? DirectMessageEarlierCell)?.configure(loading: true, traits: traitCollection)
+        (tableView.cellForRow(at: indexPath) as? DirectMessageEarlierCell)?.configure(loading: true)
         earlierTask = Task { [weak self] in
             guard let self else { return }
             await prepareLayouts(for: Array(candidate.visibleMessages.prefix(inserted)))
@@ -1670,7 +1667,7 @@ extension DirectMessageViewController: UITableViewDataSource, UITableViewDelegat
             if earlierRowCount == 0 {
                 tableView.deleteRows(at: [IndexPath(row: 0, section: 0)], with: .none)
             } else if let cell = tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? DirectMessageEarlierCell {
-                cell.configure(loading: false, traits: traitCollection)
+                cell.configure(loading: false)
             }
             tableView.insertRows(at: rows, with: .none)
             tableView.endUpdates()
@@ -1737,9 +1734,9 @@ private final class DirectMessagePeerTitleButton: UIButton {
         }
     }
 
-    func configure(memberID: Int, name: String, traits: UITraitCollection) {
+    func configure(memberID: Int, name: String) {
         nameLabel.text = name
-        updateTypography(traits: traits)
+        updateTypography()
         accessibilityLabel = String(format: DetailListStrings.text("view-profile"), name)
         invalidateIntrinsicContentSize()
         guard loadedMemberID != memberID else { return }
@@ -1752,11 +1749,8 @@ private final class DirectMessagePeerTitleButton: UIButton {
         )
     }
 
-    func updateTypography(traits: UITraitCollection) {
-        nameLabel.font = UIFontMetrics(forTextStyle: .headline).scaledFont(
-            for: .systemFont(ofSize: 16, weight: .semibold),
-            compatibleWith: AppTypography.fixedContentSizeTraits(traits)
-        )
+    func updateTypography() {
+        nameLabel.font = AppTypography.font(basePointSize: 16, weight: .semibold)
         invalidateIntrinsicContentSize()
     }
 
@@ -1828,8 +1822,8 @@ private final class DirectMessageEarlierCell: UITableViewCell {
         }
     }
 
-    func configure(loading: Bool, traits: UITraitCollection) {
-        titleLabel.font = DirectMessageCell.font(.footnote, weight: .medium, traits: traits)
+    func configure(loading: Bool) {
+        titleLabel.font = DirectMessageCell.font(.footnote, weight: .medium)
         titleLabel.text = DirectMessageL10n.text("加载更早消息")
         accessibilityLabel = titleLabel.text
         if loading {
@@ -1886,9 +1880,7 @@ private final class DirectMessageDebugRefreshLabel: UIView {
         translatesAutoresizingMaskIntoConstraints = false
         isHidden = true
 
-        label.font = UIFontMetrics(forTextStyle: .caption2)
-            .scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .medium), compatibleWith: AppTypography.fixedContentSizeTraits())
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.monospacedDigitFont(basePointSize: 11, weight: .medium)
         label.textColor = .secondaryLabel
         label.numberOfLines = 0
         spinner.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)

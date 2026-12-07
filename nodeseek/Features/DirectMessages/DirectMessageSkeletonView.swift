@@ -44,7 +44,7 @@ final class DirectMessageSkeletonView: UIView {
     }
 
     override func draw(_ rect: CGRect) {
-        let lineHeight = ceil(DirectMessageCell.font(.body, traits: traitCollection).lineHeight)
+        let lineHeight = ceil(DirectMessageCell.font(.body).lineHeight)
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
         UIColor.systemGray5.setFill()
         var top = bounds.minY + 12
