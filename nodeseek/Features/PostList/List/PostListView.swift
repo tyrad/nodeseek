@@ -67,20 +67,16 @@ final class PostListView: UIView {
     private let errorTitleLabel: UILabel = {
         let label = UILabel()
         label.text = NSLocalizedString("加载失败", tableName: "Search", comment: "")
-        label.font = AppTypography.preferredFont(forTextStyle: .headline)
         label.textColor = .label
         label.textAlignment = .center
-        label.adjustsFontForContentSizeCategory = true
         return label
     }()
 
     private let errorMessageLabel: UILabel = {
         let label = UILabel()
-        label.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.numberOfLines = 0
-        label.adjustsFontForContentSizeCategory = true
         return label
     }()
 
@@ -96,6 +92,7 @@ final class PostListView: UIView {
         config.title = NSLocalizedString("challenge.action", tableName: "PostList", comment: "")
         config.cornerStyle = .capsule
         config.buttonSize = .large
+        config.titleTextAttributesTransformer = PostListView.errorButtonTitleTransformer
         let button = UIButton(configuration: config)
         button.addAction(UIAction { [weak self] _ in self?.webAction?() }, for: .touchUpInside)
         button.accessibilityIdentifier = "post-list-first-page-web-button"
@@ -227,6 +224,7 @@ final class PostListView: UIView {
         retryConfiguration.title = NSLocalizedString("重试", tableName: "Search", comment: "")
         retryConfiguration.cornerStyle = .capsule
         retryConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)
+        retryConfiguration.titleTextAttributesTransformer = Self.errorButtonTitleTransformer
         retryButton.configuration = retryConfiguration
         retryButton.isHidden = !isError
         errorMessageLabel.text = message
@@ -300,12 +298,26 @@ final class PostListView: UIView {
         }
     }
 
+    private static let errorButtonTitleTransformer = UIConfigurationTextAttributesTransformer { incoming in
+        var outgoing = incoming
+        outgoing.font = AppTypography.font(.body)
+        return outgoing
+    }
+
+    private func updateErrorTextSize() {
+        errorTitleLabel.font = AppTypography.font(.headline)
+        errorMessageLabel.font = AppTypography.font(.subheadline)
+        webButton.setNeedsUpdateConfiguration()
+        retryButton.setNeedsUpdateConfiguration()
+    }
+
     private func setupUI() {
         NotificationCenter.default.addObserver(
             self, selector: #selector(appTextSizeDidChange(_:)),
             name: UIContentSizeCategory.didChangeNotification, object: nil
         )
         PostSummaryText.prewarmSymbolImages()
+        updateErrorTextSize()
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(PostSummaryCell.self, forCellReuseIdentifier: PostSummaryCell.reuseIdentifier)
@@ -374,6 +386,7 @@ final class PostListView: UIView {
             }
             return
         }
+        updateErrorTextSize()
         guard displayMode == .content else { return }
         // 字号变了缓存键会变，先预热再刷新。
         PostSummaryText.prewarmSymbolImages()

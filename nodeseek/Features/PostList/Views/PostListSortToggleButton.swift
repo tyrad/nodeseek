@@ -37,7 +37,7 @@ final class PostListSortToggleButton: UIButton {
     }
 
     private var titleFont: UIFont {
-        AppTypography.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
+        AppTypography.font(.footnote, compatibleWith: traitCollection)
     }
 
     func apply(sortMode: PostListSortMode, expanded: Bool) {

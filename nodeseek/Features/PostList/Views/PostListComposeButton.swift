@@ -31,7 +31,7 @@ final class PostListComposeButton: UIButton {
         configuration.title = "发帖"
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = .systemFont(ofSize: 15, weight: .semibold)
+            outgoing.font = AppTypography.font(basePointSize: 15, weight: .semibold)
             return outgoing
         }
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 18)
@@ -39,6 +39,15 @@ final class PostListComposeButton: UIButton {
         accessibilityIdentifier = "post-list-compose-button"
         accessibilityLabel = "发帖"
         translatesAutoresizingMaskIntoConstraints = false
+        // 按钮常驻首页，字号变化后重新生成标题字体。
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appTextSizeDidChange),
+            name: AppTextSizeSettings.didChangeNotification, object: nil
+        )
+    }
+
+    @objc private func appTextSizeDidChange() {
+        setNeedsUpdateConfiguration()
     }
 
     required init?(coder: NSCoder) {
