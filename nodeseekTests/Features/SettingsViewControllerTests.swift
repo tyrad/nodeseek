@@ -125,7 +125,7 @@ struct SettingsViewControllerTests {
             #expect(textSizeCell.accessoryType == .disclosureIndicator)
             #expect(searchEntryCell.textLabel?.text == "首页搜索入口")
             let searchEntrySwitch = try #require(searchEntryCell.accessoryView as? UISwitch)
-            #expect(searchEntrySwitch.isOn == false)
+            #expect(searchEntrySwitch.isOn == true)
             #expect(autoCheckInCell.textLabel?.text == "自动签到")
             #expect(autoCheckInCell.detailTextLabel?.text == "Beta · 未开启")
             #expect(autoCheckInCell.accessoryType == .disclosureIndicator)
@@ -350,14 +350,14 @@ struct SettingsViewControllerTests {
         #expect(refreshedCell.detailTextLabel?.text == PostListSortMode.replyTime.accessibilityTitle)
     }
 
-    @Test func postListSearchEntryDefaultsToDisabledWhenUnset() throws {
+    @Test func postListSearchEntryDefaultsToEnabledWhenUnset() throws {
         let suiteName = "settings-home-search-entry-default-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let searchEntrySettings = PostListSearchEntrySettings(userDefaults: defaults, storageKey: "home-search-entry")
 
         #expect(defaults.object(forKey: "home-search-entry") == nil)
-        #expect(searchEntrySettings.showsTopSearchEntry == false)
+        #expect(searchEntrySettings.showsTopSearchEntry == true)
     }
 
     @Test func togglingPostListSearchEntrySwitchPersistsPreferenceAndPostsNotification() throws {
@@ -388,12 +388,13 @@ struct SettingsViewControllerTests {
         ))
         #expect(cell.textLabel?.text == "首页搜索入口")
         let searchEntrySwitch = try #require(cell.accessoryView as? UISwitch)
-        #expect(searchEntrySwitch.isOn == false)
+        #expect(searchEntrySwitch.isOn == true)
 
-        searchEntrySwitch.isOn = true
+        searchEntrySwitch.isOn = false
         searchEntrySwitch.sendActions(for: .valueChanged)
 
-        #expect(searchEntrySettings.showsTopSearchEntry == true)
+        #expect(searchEntrySettings.showsTopSearchEntry == false)
+        #expect(defaults.object(forKey: "home-search-entry") as? Bool == false)
         #expect(notificationCount == 1)
     }
 

@@ -24,7 +24,7 @@ final class PostListSearchEntrySettings {
 
     var showsTopSearchEntry: Bool {
         guard userDefaults.object(forKey: storageKey) != nil else {
-            return false
+            return true
         }
         return userDefaults.bool(forKey: storageKey)
     }

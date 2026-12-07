@@ -262,7 +262,7 @@ struct PostListViewControllerTests {
         #expect(menuButton.accessibilityValue == nil)
     }
 
-    @Test func topSearchEntryDefaultsHiddenAndCanRouteToSearchWhenEnabled() throws {
+    @Test func topSearchEntryIsVisibleByDefaultAndRoutesToSearch() throws {
         let presenter = SpyPostListPresenter()
         let settings = makePostListSearchEntrySettings()
         let viewController = makePostListViewController(
@@ -277,11 +277,6 @@ struct PostListViewControllerTests {
         let searchButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-top-search-button"))
         let gradientView = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-top-search-gradient"))
         let tabScrollView = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-tab-scroll-view"))
-        #expect(searchButton.isHidden == true)
-        #expect(gradientView.isHidden == true)
-
-        settings.setShowsTopSearchEntry(true)
-        viewController.view.layoutIfNeeded()
 
         #expect(searchButton.isHidden == false)
         #expect(searchButton.bounds.width == 40)
@@ -317,8 +312,6 @@ struct PostListViewControllerTests {
         let searchButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-top-search-button"))
         let gradientView = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-top-search-gradient"))
 
-        #expect(searchButton.isHidden == true)
-        settings.setShowsTopSearchEntry(true)
         #expect(searchButton.isHidden == false)
         #expect(gradientView.isHidden == false)
 
