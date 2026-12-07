@@ -918,6 +918,8 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         AppLog.error(.webView, "Web 内容进程终止")
+        // 已加载的页面随进程一起消失，下一次页面动作需要重新加载。
+        lastCompletedResponse = nil
         resolve(.failure(HiddenWebViewHTMLClientError.processTerminated))
     }
 
