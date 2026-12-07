@@ -12,9 +12,11 @@ final class PostDetailPagePickerViewController: UIViewController {
         static let topInset: CGFloat = 20
         static let spacing: CGFloat = 12
         static let columns = 5
-        static let cellHeight: CGFloat = 40
         static let cellSpacing: CGFloat = 8
-        static let quickButtonHeight: CGFloat = 40
+        // 页码格、快捷按钮和标题区随 App 字号增减，标题区有标题和副标题两行文字
+        static var cellHeight: CGFloat { AppTextSizeSettings.adjustedPointSize(basePointSize: 40) }
+        static var quickButtonHeight: CGFloat { AppTextSizeSettings.adjustedPointSize(basePointSize: 40) }
+        static var headerHeight: CGFloat { 44 + 2 * AppTextSizeSettings.shared.pointOffset }
         /// 网格超过这么多行就允许拉到全屏。
         static let compactMaxRows = 6
     }
@@ -48,7 +50,7 @@ final class PostDetailPagePickerViewController: UIViewController {
         if let sheet = sheetPresentationController {
             let rows = (self.totalPages + Layout.columns - 1) / Layout.columns
             let visibleRows = CGFloat(min(rows, Layout.compactMaxRows))
-            let contentHeight = Layout.topInset + 44 + Layout.spacing
+            let contentHeight = Layout.topInset + Layout.headerHeight + Layout.spacing
                 + Layout.quickButtonHeight + Layout.spacing
                 + visibleRows * Layout.cellHeight + (visibleRows - 1) * Layout.cellSpacing
                 + 24
@@ -87,7 +89,7 @@ final class PostDetailPagePickerViewController: UIViewController {
 
     private func configureLabels() {
         titleLabel.text = "跳到第几页"
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.font(.headline)
         titleLabel.textColor = .label
 
         var subtitle = "共 \(totalPages) 页 · 当前第 \(currentPage) 页"
@@ -95,7 +97,7 @@ final class PostDetailPagePickerViewController: UIViewController {
             subtitle += " · 跳页后退出只看楼主"
         }
         subtitleLabel.text = subtitle
-        subtitleLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
+        subtitleLabel.font = AppTypography.font(.footnote)
         subtitleLabel.textColor = .secondaryLabel
         subtitleLabel.numberOfLines = 0
     }
@@ -113,6 +115,11 @@ final class PostDetailPagePickerViewController: UIViewController {
         configuration.baseForegroundColor = .label
         configuration.baseBackgroundColor = .secondarySystemBackground
         configuration.cornerStyle = .medium
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = AppTypography.font(.body)
+            return outgoing
+        }
         button.configuration = configuration
         button.addAction(UIAction { [weak self] _ in
             self?.select(page: page)
@@ -256,7 +263,7 @@ private final class PageCell: UICollectionViewCell {
 
     func configure(page: Int, isCurrent: Bool, isLoaded: Bool) {
         label.text = "\(page)"
-        label.font = .monospacedDigitSystemFont(ofSize: 15, weight: isCurrent ? .semibold : .medium)
+        label.font = AppTypography.monospacedDigitFont(basePointSize: 15, weight: isCurrent ? .semibold : .medium)
         contentView.backgroundColor = isCurrent ? .systemGray3 : .secondarySystemBackground
         loadedDot.backgroundColor = isCurrent ? .label : .secondaryLabel
         loadedDot.isHidden = isLoaded == false

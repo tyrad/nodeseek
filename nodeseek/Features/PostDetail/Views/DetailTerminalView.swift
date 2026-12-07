@@ -28,7 +28,7 @@ final class DetailTerminalView: UIView {
         openButton.accessibilityLabel = "放大图片"
         openButton.isEnabled = false
         openButton.addTarget(self, action: #selector(openReport), for: .touchUpInside)
-        statusLabel.font = AppTypography.preferredFont(forTextStyle: .caption1)
+        statusLabel.font = AppTypography.font(.caption1)
         statusLabel.textColor = .secondaryLabel
         statusLabel.numberOfLines = 2
         statusLabel.isAccessibilityElement = false

@@ -290,7 +290,7 @@ extension PostDetailViewController {
         rowStackView.accessibilityIdentifier = "post-detail-reply-context-row-\(index)"
 
         let label = UILabel()
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.font(.footnote)
         label.textColor = .secondaryLabel
         label.numberOfLines = 1
         label.lineBreakMode = .byTruncatingTail

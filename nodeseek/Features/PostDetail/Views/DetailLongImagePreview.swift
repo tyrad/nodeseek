@@ -61,7 +61,7 @@ enum DetailLongImagePreview {
         let label = DetailLongImageBadgeLabel()
         label.tag = badgeTag
         label.text = "长图"
-        label.font = .systemFont(ofSize: 11, weight: .medium)
+        label.font = AppTypography.font(basePointSize: 11, weight: .medium)
         // 角标叠在图片上，深浅模式都用半透明黑底白字保证可读。
         label.textColor = .white
         label.backgroundColor = UIColor.black.withAlphaComponent(0.55)

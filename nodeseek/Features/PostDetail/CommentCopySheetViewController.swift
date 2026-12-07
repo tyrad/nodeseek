@@ -67,14 +67,14 @@ final class CommentCopySheetViewController: UIViewController {
 
     private func configureTitleLabel() {
         titleLabel.text = "复制内容"
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.font(.headline)
         titleLabel.textColor = .label
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
     }
 
     private func configureTextView() {
         textView.text = text
-        textView.font = AppTypography.preferredFont(forTextStyle: .body)
+        textView.font = AppTypography.font(.body)
         textView.textColor = .label
         textView.backgroundColor = .secondarySystemBackground
         textView.layer.cornerRadius = 12

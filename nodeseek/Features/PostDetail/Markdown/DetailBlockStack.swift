@@ -325,7 +325,7 @@ final class DetailBlockStack: UIStackView {
             for (offset, button) in buttons.enumerated() {
                 let selected = offset == index
                 button.setAttributedTitle(NSAttributedString(string: button.accessibilityLabel ?? "", attributes: [
-                    .font: UIFont.systemFont(ofSize: 15, weight: selected ? .semibold : .regular),
+                    .font: AppTypography.font(basePointSize: 15, weight: selected ? .semibold : .regular),
                     .foregroundColor: selected ? UIColor.label : UIColor.secondaryLabel,
                     .underlineStyle: selected ? NSUnderlineStyle.single.rawValue : 0
                 ]), for: .normal)
@@ -502,8 +502,7 @@ final class DetailBlockStack: UIStackView {
         let hasSource = source.visibleMarkdown?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         let label = UILabel()
         label.text = DetailListStrings.text(hasSource ? "debug-markdown-unsupported" : "debug-markdown-unavailable")
-        label.font = AppTypography.preferredFont(forTextStyle: .caption1)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.caption1)
         label.textColor = .systemRed
         label.numberOfLines = 0
         label.accessibilityIdentifier = "detail-markdown-fallback"

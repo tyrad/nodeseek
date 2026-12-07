@@ -148,11 +148,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.text = DetailListStrings.text("thread-replies")
-        titleLabel.font = UIFontMetrics(forTextStyle: .title3).scaledFont(
-            for: .systemFont(ofSize: 20, weight: .bold),
-            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
-        )
-        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.font = AppTypography.font(basePointSize: 20, weight: .bold)
         titleLabel.textColor = .label
         titleLabel.accessibilityTraits = .header
         titleLabel.accessibilityIdentifier = "threaded-replies-title"
@@ -191,11 +187,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         statusSpinner.hidesWhenStopped = true
         statusSpinner.color = .secondaryLabel
 
-        statusLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(
-            for: .systemFont(ofSize: 13, weight: .regular),
-            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
-        )
-        statusLabel.adjustsFontForContentSizeCategory = true
+        statusLabel.font = AppTypography.font(basePointSize: 13, weight: .regular)
         statusLabel.textColor = .secondaryLabel
         statusLabel.numberOfLines = 0
         statusLabel.textAlignment = .natural
@@ -205,7 +197,6 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         actionConfig.cornerStyle = .capsule
         actionConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
         statusActionButton.configuration = actionConfig
-        statusActionButton.titleLabel?.adjustsFontForContentSizeCategory = true
         statusActionButton.setContentHuggingPriority(.required, for: .horizontal)
         statusActionButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         statusActionButton.isHidden = true
@@ -768,24 +759,18 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         avatarView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(authorTapped)))
         contentView.addSubview(avatarView)
 
-        authorLabel.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
-            for: AppTypography.commentAuthorFont(),
-            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
-        )
+        authorLabel.font = AppTypography.commentAuthorFont()
         authorLabel.textColor = .label
-        authorLabel.adjustsFontForContentSizeCategory = true
         authorLabel.numberOfLines = 1
         authorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         authorLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(authorTapped)))
 
         posterBadge.text = DetailListStrings.text("poster")
         posterBadge.textColor = .systemOrange
-        posterBadge.adjustsFontForContentSizeCategory = true
         posterBadge.setContentHuggingPriority(.required, for: .horizontal)
         posterBadge.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         floorLabel.textColor = .tertiaryLabel
-        floorLabel.adjustsFontForContentSizeCategory = true
         floorLabel.setContentHuggingPriority(.required, for: .horizontal)
         floorLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
@@ -798,13 +783,11 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         headerRow.addArrangedSubview(floorLabel)
 
         parentBadgeLabel.textColor = .secondaryLabel
-        parentBadgeLabel.adjustsFontForContentSizeCategory = true
         parentBadgeLabel.numberOfLines = 1
         parentBadgeLabel.isHidden = true
 
         placeholderLabel.text = DetailListStrings.text("thread-no-markdown")
         placeholderLabel.textColor = .secondaryLabel
-        placeholderLabel.adjustsFontForContentSizeCategory = true
         placeholderLabel.numberOfLines = 0
         placeholderLabel.isHidden = true
 
@@ -918,10 +901,9 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         let clampedDepth = max(0, min(visualDepth, ThreadedReplyNode.maxVisualDepth))
         avatarLeadingConstraint.constant = Metrics.outerInset + CGFloat(clampedDepth) * Metrics.indentStep
 
-        let metrics = UIFontMetrics(forTextStyle: .subheadline)
-        let smallFont = metrics.scaledFont(for: AppTypography.commentMetadataFont(), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
-        let badgeFont = metrics.scaledFont(for: AppTypography.commentBadgeFont(), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
-        let authorFont = metrics.scaledFont(for: AppTypography.commentAuthorFont(), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
+        let smallFont = AppTypography.commentMetadataFont()
+        let badgeFont = AppTypography.commentBadgeFont()
+        let authorFont = AppTypography.commentAuthorFont()
 
         authorLabel.font = authorFont
         authorLabel.text = comment.authorName
@@ -981,10 +963,7 @@ private final class ThreadedReplyCell: UICollectionViewCell {
                 onSizeChange()
             }
         } else {
-            placeholderLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(
-                for: AppTypography.commentMetadataFont(),
-                compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
-            )
+            placeholderLabel.font = AppTypography.commentMetadataFont()
             placeholderLabel.isHidden = false
             bodyStack.isHidden = true
             onSizeChange()
@@ -1145,7 +1124,6 @@ private final class ThreadedReplyEmptyCell: UICollectionViewCell {
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.numberOfLines = 0
-        label.adjustsFontForContentSizeCategory = true
         label.accessibilityIdentifier = "threaded-replies-empty-label"
         contentView.addSubview(label)
 
@@ -1162,10 +1140,7 @@ private final class ThreadedReplyEmptyCell: UICollectionViewCell {
     }
 
     func configure(rootFloor: Int) {
-        label.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
-            for: AppTypography.commentMetadataFont(),
-            compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection)
-        )
+        label.font = AppTypography.commentMetadataFont()
         label.text = String(format: DetailListStrings.text("thread-empty"), rootFloor)
     }
 }

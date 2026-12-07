@@ -69,8 +69,8 @@ final class DetailIFrameLinkView: UIControl {
 }
 
 enum DetailIFrameLinkLayout {
-    static let titleFont = AppTypography.preferredFont(forTextStyle: .subheadline)
-    static let sourceFont = AppTypography.preferredFont(forTextStyle: .footnote)
+    static var titleFont: UIFont { AppTypography.font(.subheadline) }
+    static var sourceFont: UIFont { AppTypography.font(.footnote) }
     private static let fallbackWidth: CGFloat = 320
     private static let horizontalInset: CGFloat = 14
     private static let verticalInset: CGFloat = 12

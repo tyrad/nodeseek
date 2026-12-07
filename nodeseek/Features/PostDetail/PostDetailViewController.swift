@@ -87,7 +87,7 @@ typealias PasteboardStringWriter = @MainActor (String) -> Void
 enum PostDetailReplySendButtonStyle {
     static let foregroundColor = UIColor.systemBackground
     static let backgroundColor = UIColor.label
-    static let font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+    static var font: UIFont { AppTypography.font(basePointSize: 13, weight: .semibold) }
     static let titleAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
         var outgoing = incoming
         outgoing.font = font
@@ -338,9 +338,8 @@ class PostDetailViewController: UIViewController {
         button.configuration = configuration
         // 「已经到底了」是状态，用更浅的颜色；「刷新」才是操作，颜色和字重稍强。
         button.configurationUpdateHandler = { button in
-            let font = AppTypography.preferredFont(forTextStyle: .footnote)
-            let actionFont = UIFontMetrics(forTextStyle: .footnote)
-                .scaledFont(for: .systemFont(ofSize: 13, weight: .medium), compatibleWith: AppTypography.fixedContentSizeTraits())
+            let font = AppTypography.font(.footnote)
+            let actionFont = AppTypography.font(basePointSize: 13, weight: .medium)
             let title = NSMutableAttributedString(
                 string: DetailListStrings.text("comments-end") + " · ",
                 attributes: [.font: font, .foregroundColor: UIColor.tertiaryLabel]
@@ -485,8 +484,7 @@ class PostDetailViewController: UIViewController {
 
     let replyTextView: UITextView = {
         let textView = UITextView()
-        textView.font = AppTypography.preferredFont(forTextStyle: .body)
-        textView.adjustsFontForContentSizeCategory = true
+        textView.font = AppTypography.font(.body)
         textView.backgroundColor = .secondarySystemBackground
         textView.layer.cornerRadius = 12
         textView.textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 10, right: 8)
@@ -578,7 +576,7 @@ class PostDetailViewController: UIViewController {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10)
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+            outgoing.font = AppTypography.monospacedDigitFont(basePointSize: 13, weight: .semibold)
             return outgoing
         }
         button.configuration = configuration
@@ -620,7 +618,7 @@ class PostDetailViewController: UIViewController {
 
     let toastLabel: UILabel = {
         let label = UILabel()
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.font(.footnote)
         label.textColor = .systemBackground
         label.backgroundColor = .clear
         label.textAlignment = .natural

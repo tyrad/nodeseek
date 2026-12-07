@@ -14,7 +14,6 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         lazy var minimumWidth = widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
 
         func prepare() {
-            titleLabel?.adjustsFontForContentSizeCategory = true
             setContentHuggingPriority(.required, for: .horizontal)
             setContentCompressionResistancePriority(.required, for: .horizontal)
             NSLayoutConstraint.activate([
@@ -108,12 +107,11 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
             stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -inset),
             topInset
         ])
-        heading.font = AppTypography.preferredFont(forTextStyle: .headline)
-        metadata.font = AppTypography.preferredFont(forTextStyle: .subheadline)
+        heading.font = AppTypography.font(.headline)
+        metadata.font = AppTypography.font(.subheadline)
         metadata.textColor = .secondaryLabel
         for label in [heading, metadata, floorNumber, timestamp] {
             label.numberOfLines = 0
-            label.adjustsFontForContentSizeCategory = true
         }
         floorNumber.textColor = .tertiaryLabel
         floorNumber.textAlignment = .natural
@@ -144,7 +142,6 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         posterBadge.accessibilityIdentifier = "detail-poster-badge"
         posterBadge.text = DetailListStrings.text("poster")
         posterBadge.textColor = .systemOrange
-        posterBadge.adjustsFontForContentSizeCategory = true
         badgeRow.spacing = 5
         badgeRow.alignment = .center
         floorBadge.isAccessibilityElement = true
@@ -700,7 +697,6 @@ final class AuthorBadgeLabel: UILabel {
     override init(frame: CGRect) {
         super.init(frame: frame)
         accessibilityIdentifier = "detail-author-badge"
-        adjustsFontForContentSizeCategory = true
         layer.cornerRadius = 4
         layer.borderWidth = 1
     }
@@ -749,8 +745,7 @@ final class DetailRiskWarningView: UIView {
         icon.tintColor = .systemOrange
         icon.isAccessibilityElement = false
         label.text = Self.message
-        label.font = AppTypography.preferredFont(forTextStyle: .subheadline)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.subheadline)
         label.textColor = .label
         label.numberOfLines = 0
         for view in [icon, label] {

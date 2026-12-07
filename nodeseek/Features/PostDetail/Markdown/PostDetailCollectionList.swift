@@ -386,7 +386,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             cell.renderTask = cell.body.renderer.start(request, deliver: cell.receiver.install)
         }
         if PostSignatureDisplaySettings.shared.showsSignatures, let signature, !signature.isEmpty {
-            let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: AppTypography.signatureFont(), compatibleWith: AppTypography.fixedContentSizeTraits(list.traitCollection))
+            let font = AppTypography.signatureFont()
             cell.loadSignature(signature, pointSize: font.pointSize, for: request)
         }
         return cell

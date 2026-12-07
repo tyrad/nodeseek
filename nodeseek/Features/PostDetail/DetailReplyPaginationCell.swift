@@ -15,7 +15,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
     private var totalPages = 1
     private var items: [Item] = []
     /// 按钮字体在创建时确定，字号变化后需要重建
-    private var builtCategory: UIContentSizeCategory?
+    private var builtPointSize: CGFloat?
     private var selectPage: ((Int) -> Void)?
     private var openPicker: (() -> Void)?
     private let stack = UIStackView()
@@ -30,7 +30,6 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
         stack.alignment = .fill
         stack.spacing = Self.spacing
         summaryLabel.textColor = .secondaryLabel
-        summaryLabel.adjustsFontForContentSizeCategory = true
         topSeparator.backgroundColor = .separator
         bottomSeparator.backgroundColor = .separator
         [summaryLabel, stack, topSeparator, bottomSeparator].forEach(contentView.addSubview)
@@ -48,7 +47,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
     }
 
     static func height(for traits: UITraitCollection) -> CGFloat {
-        let line = AppTypography.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight
+        let line = AppTypography.font(.subheadline, compatibleWith: traits).lineHeight
         return max(44, ceil(line) + 12) + 2 * verticalPadding
     }
 
@@ -62,7 +61,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
         let available = max(0, contentView.bounds.width - 2 * inset)
         let full = fullControls()
         let fullWidth = rowWidth(full)
-        summaryLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
+        summaryLabel.font = AppTypography.font(basePointSize: 13)
         summaryLabel.attributedText = summaryText()
         let labelWidth = ceil(summaryLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: bounds.height)).width)
 
@@ -75,8 +74,8 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
         } else {
             (visible, showsSummary) = ([.previous, .compactPicker, .next], false)
         }
-        if visible != items || builtCategory != traitCollection.preferredContentSizeCategory {
-            builtCategory = traitCollection.preferredContentSizeCategory
+        if visible != items || builtPointSize != chipFont.pointSize {
+            builtPointSize = chipFont.pointSize
             stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
             items = visible
             for item in visible { stack.addArrangedSubview(button(for: item)) }
@@ -116,7 +115,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
 
     private var chipFont: UIFont {
         let base = AppTypography.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection)
-        return .monospacedDigitSystemFont(ofSize: base.pointSize, weight: .regular)
+        return AppTypography.monospacedDigitFont(basePointSize: base.pointSize)
     }
 
     private func title(for item: Item) -> String? {
@@ -147,7 +146,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
         let text = NSMutableAttributedString(string: plain, attributes: [.foregroundColor: UIColor.secondaryLabel])
         let range = (plain as NSString).range(of: marker)
         if range.location != NSNotFound {
-            let bold = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold), compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
+            let bold = AppTypography.font(basePointSize: 13, weight: .semibold)
             text.replaceCharacters(in: range, with: NSAttributedString(string: startPage.formatted(),
                                                                        attributes: [.font: bold, .foregroundColor: UIColor.label]))
         }

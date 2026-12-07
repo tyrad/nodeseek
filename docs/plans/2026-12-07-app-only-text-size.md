@@ -41,10 +41,10 @@
 | # | 页面 | 主要文件 | 影响 |
 | --- | --- | --- | --- |
 | 1 | 我的 ✅ `c8ee2b2` | `Me/MeViewController.swift`，共享的 `UserProfileStatView`、`UserProfileProgressRow`、`AccountSwitchIconButton` | 资料卡、统计、等级进度、今日进度展开行、分组标题、列表行数值 |
-| 2 | 通知 | `Notification/NotificationViewController.swift` | 空态、加载中、未登录提示（单元格已跟随） |
-| 3 | 侧栏与首页外框 | `SideMenu/`、`PostList/Views/PostListSortToggleButton.swift`、`PostListComposeButton.swift`、`PostList/List/PostListView.swift` | 侧栏账号区与菜单、排序切换、发帖按钮、列表空态与错误态 |
-| 4 | 设置及子页 | `Settings/*`、`Layout/*`、`HotList/HotListSettingsViewController.swift`、`AutoCheckIn/AutoCheckInSettingsViewController.swift`、`Mail/SeekMailSettingsViewController.swift` | 设置列表行、外观、排序、分类、关注词、推送、存储分析、日志、布局选择、Tab 自定义 |
-| 5 | 详情辅助 | `PostDetail/` 下回复栏、分页、跳页、复制、链接选择、投票、星辰、楼中楼、入口提示、只看楼主横幅、导航作者标题 | 正文以外的详情页文字 |
+| 2 | 通知 ✅ `8214917` | `Notification/NotificationViewController.swift` | 空态、加载中、未登录提示（单元格已跟随） |
+| 3 | 侧栏与首页外框 ✅ `aa6d2b5` | `SideMenu/`、`PostList/Views/PostListSortToggleButton.swift`、`PostListComposeButton.swift`、`PostList/List/PostListView.swift` | 侧栏账号区与菜单、排序切换、发帖按钮、列表空态与错误态 |
+| 4 | 设置及子页 ✅ `3e9367f` | `Settings/*`、`Layout/*`、`HotList/HotListSettingsViewController.swift`、`AutoCheckIn/AutoCheckInSettingsViewController.swift`、`Mail/SeekMailSettingsViewController.swift` | 设置列表行、外观、排序、分类、关注词、推送、存储分析、日志、布局选择、Tab 自定义 |
+| 5 | 详情辅助 ✅ | `PostDetail/` 下回复栏、分页、跳页、复制、链接选择、投票、星辰、楼中楼、入口提示、只看楼主横幅、导航作者标题 | 正文以外的详情页文字；跳页面板的格子、快捷按钮和标题区高度随字号增减，分页条按 App 字号判断是否重建按钮 |
 | 6 | 私信 | `DirectMessages/*` | 会话标题、气泡、时间、骨架、输入区 |
 | 7 | 用户空间 | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组 |
 | 8 | 最近浏览、搜索、热榜状态 | `RecentVisited/*`、`Search/*`、`HotList/HotListStateView.swift`、`HotListCell.swift` | 列表外的状态文字与用户搜索结果 |

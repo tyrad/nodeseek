@@ -22,7 +22,6 @@ final class DetailAuthorFilterBannerCell: UICollectionViewCell {
         icon.tintColor = .secondaryLabel
         icon.setContentHuggingPriority(.required, for: .horizontal)
         message.textColor = .label
-        message.adjustsFontForContentSizeCategory = true
         message.lineBreakMode = .byTruncatingTail
         message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         var config = UIButton.Configuration.filled()
@@ -51,7 +50,7 @@ final class DetailAuthorFilterBannerCell: UICollectionViewCell {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(text: String?) {
-        let font = AppTypography.preferredFont(forTextStyle: .footnote)
+        let font = AppTypography.font(.footnote)
         icon.image = UIImage(systemName: "line.3.horizontal.decrease.circle", withConfiguration: UIImage.SymbolConfiguration(font: font))
         message.font = font
         message.text = text
