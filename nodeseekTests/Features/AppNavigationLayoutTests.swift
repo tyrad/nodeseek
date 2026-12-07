@@ -9,9 +9,9 @@ import UIKit
 
 @MainActor
 struct AppNavigationLayoutTests {
-    @Test func layoutDefaultsToReadingAndPersistsChange() throws {
+    @Test func layoutDefaultsToTabsAndPersistsChange() throws {
         let settings = makeSettings()
-        #expect(settings.layout == .reading)
+        #expect(settings.layout == .tabs)
 
         var notificationCount = 0
         let observer = NotificationCenter.default.addObserver(
@@ -23,11 +23,19 @@ struct AppNavigationLayoutTests {
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
-        settings.setLayout(.tabs)
-        settings.setLayout(.tabs)
-        #expect(settings.layout == .tabs)
+        settings.setLayout(.reading)
+        settings.setLayout(.reading)
+        #expect(settings.layout == .reading)
         // 相同值不重复通知，避免重复替换根界面
         #expect(notificationCount == 1)
+    }
+
+    @Test func legacyConfirmedReadingChoiceSurvivesUpgrade() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "appNavigationLayout.hasConfirmedChoice")
+        #expect(AppNavigationLayoutSettings(userDefaults: defaults).layout == .reading)
     }
 
     @Test func choicePromptShowsFromPromptVersionUntilConfirmed() throws {
@@ -42,6 +50,7 @@ struct AppNavigationLayoutTests {
 
     @Test func settingsChooserAppliesLayoutAfterConfirm() throws {
         let settings = makeSettings()
+        settings.setLayout(.reading)
         let viewController = LayoutChooserViewController(mode: .settings, settings: settings)
         viewController.loadViewIfNeeded()
 
@@ -74,6 +83,7 @@ struct AppNavigationLayoutTests {
 
     @Test func settingsChooserConfirmButtonDoesNotCoverContentOnSmallScreen() throws {
         let settings = makeSettings()
+        settings.setLayout(.reading)
         let viewController = LayoutChooserViewController(mode: .settings, settings: settings)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
         window.rootViewController = viewController
@@ -94,6 +104,7 @@ struct AppNavigationLayoutTests {
 
     @Test func upgradeChooserWaitsForStartButton() throws {
         let settings = makeSettings()
+        settings.setLayout(.reading)
         let viewController = LayoutChooserViewController(mode: .upgradePrompt, settings: settings)
         viewController.loadViewIfNeeded()
 
@@ -130,9 +141,14 @@ struct AppNavigationLayoutTests {
         #expect(refreshControl.isRefreshing == false)
     }
 
-    @Test func mePageShowsGuestStateWithLoginButtonAndEntries() throws {
-        let viewController = MeViewController()
+    @Test func mePageShowsGuestStateWithLoginButtonAndEntries() async throws {
+        let accountController = PostListSideMenuAccountController(
+            currentAccountStore: CurrentAccountStore(storageKey: UUID().uuidString),
+            accountRefresher: GuestAccountRefresher()
+        )
+        let viewController = MeViewController(accountController: accountController)
         viewController.loadViewIfNeeded()
+        await accountController.refreshNow()
         let view = try #require(viewController.view)
 
         let loginButton = try #require(view.layoutTestButton(identifier: "me-login-button"))
@@ -324,14 +340,14 @@ struct AppNavigationLayoutTests {
         chooser.loadViewIfNeeded()
 
         let startButton = try #require(chooser.view.layoutTestButton(identifier: "layout-chooser-start-button"))
-        #expect(startButton.configuration?.title == "开始使用")
-        try #require(chooser.view.layoutTestView(identifier: "layout-option-tabs") as? LayoutOptionCard).sendActions(for: .touchUpInside)
+        let tabsCard = try #require(chooser.view.layoutTestView(identifier: "layout-option-tabs") as? LayoutOptionCard)
+        #expect(tabsCard.isSelected)
         #expect(startButton.configuration?.title == "下一步")
 
         startButton.sendActions(for: .touchUpInside)
         let customize = try #require(navigationController.viewControllers.last as? TabBarCustomizeViewController)
-        // 进入第 2 步还没生效
-        #expect(settings.layout == .reading)
+        // 进入第 2 步后仍可返回重新选择。
+        #expect(settings.hasConfirmedChoice == false)
 
         customize.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
         customize.view.layoutIfNeeded()

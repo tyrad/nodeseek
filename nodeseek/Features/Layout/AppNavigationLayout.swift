@@ -120,11 +120,11 @@ final class AppNavigationLayoutSettings {
         self.userDefaults = userDefaults
     }
 
-    /// 没选过时保持阅读模式，与升级前一致。
     var layout: AppNavigationLayout {
         guard let rawValue = userDefaults.string(forKey: Keys.layout),
               let layout = AppNavigationLayout(rawValue: rawValue) else {
-            return .reading
+            // 旧版确认默认阅读模式时只保存了确认标记。
+            return hasConfirmedChoice ? .reading : .tabs
         }
         return layout
     }
@@ -155,6 +155,7 @@ final class AppNavigationLayoutSettings {
     }
 
     func markChoiceConfirmed() {
+        userDefaults.set(layout.rawValue, forKey: Keys.layout)
         userDefaults.set(true, forKey: Keys.hasConfirmedChoice)
     }
 
