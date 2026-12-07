@@ -203,6 +203,38 @@ struct DetailMarkdownParserTests {
         }
     }
 
+    @Test func post1108034TaskItemsKeepWebText() throws {
+        let source = """
+        ### 订阅渠道尝试
+
+        - [x] Google Play 订阅
+        - [x] iOS 订阅
+
+        后续正文
+        """
+        let blocks = try parse(source)
+        var content = VisibleContent()
+        content.read(blocks)
+        #expect(content.paragraphs == ["订阅渠道尝试", "[x] Google Play 订阅", "[x] iOS 订阅", "后续正文"])
+    }
+
+    @Test func mixedTaskItemsKeepNumberingNestingAndInlineStyles() throws {
+        let source = """
+        3. 普通项
+           - [ ] **待办**
+           - [X] [完成](/)
+        4. `[x]`
+        """
+        let expected: [DetailDocument.Block] = [.list(start: 3, items: [
+            [.paragraph([.text("普通项", [], nil)]), .list(start: nil, items: [
+                [.paragraph([.text("[ ] ", [], nil), .text("待办", .bold, nil)])],
+                [.paragraph([.text("[X] ", [], nil), .text("完成", [], URL(string: "https://www.nodeseek.com/"))])]
+            ])],
+            [.paragraph([.text("[x]", .code, nil)])]
+        ])]
+        #expect(try parse(source) == expected)
+    }
+
     @Test func calloutsKeepNestedBlocksAndOrdinaryQuoteBoundaries() throws {
         let body: DetailDocument.Block = .paragraph([.text("正文", [.bold], nil)])
         for kind: DetailDocument.Callout.Kind in [.note, .tip, .important, .warning, .caution] {

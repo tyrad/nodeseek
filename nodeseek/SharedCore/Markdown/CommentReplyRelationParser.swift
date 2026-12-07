@@ -118,7 +118,9 @@ nonisolated enum CommentReplyRelationParser {
             return DetailDocument(blocks: [])
         }
         let source = DetailFloorSource(html: "", visibleMarkdown: markdown)
-        switch DetailMarkdownParser(baseURL: baseURL, mediaURLs: mediaURLs).render(source) {
+        // 吃瓜面板保留任务列表的纯文本展示。
+        let parser = DetailMarkdownParser(baseURL: baseURL, mediaURLs: mediaURLs, rendersTaskListMarkers: false)
+        switch parser.render(source) {
         case .native(let document):
             return document
         case .webpage:

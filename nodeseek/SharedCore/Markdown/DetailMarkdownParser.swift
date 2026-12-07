@@ -8,6 +8,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
     typealias Style = DetailDocument.Style
     let baseURL: URL
     var mediaURLs: [URL: URL] = [:]
+    var rendersTaskListMarkers = true
     /// 网页 linkify 生成的无协议域名链接，按显示文字索引。
     private var fuzzyLinks: [String: URL] = [:]
 
@@ -282,7 +283,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
 
     private func ordinary(_ markdown: String) throws -> [Block] {
         var parser = self
-        if markdown.contains("[!") {
+        if markdown.contains("[!") || (rendersTaskListMarkers && markdown.contains("[")) {
             parser.sourceLines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
         }
         return try Document(parsing: markdown, options: [.disableSmartOpts]).children.flatMap(parser.blocks)
@@ -301,10 +302,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
             }
             return [.quote(try node.children.flatMap(blocks))]
         case is UnorderedList, is OrderedList:
-            let items = try node.children.map { item in
-                guard let item = item as? ListItem, item.checkbox == nil else { throw ParseError.unsupported }
-                return try item.children.flatMap(blocks)
-            }
+            let items = try node.children.map(listItemBlocks)
             return [.list(start: (node as? OrderedList).map { Int($0.startIndex) }, items: items)]
         case let table as Table:
             let rows = [table.head as Markup] + Array(table.body.children)
@@ -318,6 +316,20 @@ nonisolated struct DetailMarkdownParser: Sendable {
         case is ThematicBreak: return [.divider]
         default: throw ParseError.unsupported
         }
+    }
+
+    private func listItemBlocks(_ node: Markup) throws -> [Block] {
+        guard let item = node as? ListItem else { throw ParseError.unsupported }
+        guard item.checkbox != nil else { return try item.children.flatMap(blocks) }
+
+        // 站点把任务标记显示为普通文字；从原文取回被 CommonMark 消费的标记，保留大小写。
+        guard rendersTaskListMarkers, let start = item.range?.lowerBound, sourceLines.indices.contains(start.line - 1),
+              let paragraph = item.child(at: 0) as? Paragraph else { throw ParseError.unsupported }
+        let line = String(decoding: sourceLines[start.line - 1].utf8.dropFirst(start.column - 1), as: UTF8.self)
+        guard let bracket = line.firstIndex(of: "[") else { throw ParseError.unsupported }
+        let marker = String(line[bracket...].prefix(3))
+        guard ["[x]", "[X]", "[ ]"].contains(marker) else { throw ParseError.unsupported }
+        return try inlineBlocks(paragraph, prefix: [.text(marker + " ", [], nil)]) + item.children.dropFirst().flatMap(blocks)
     }
 
     // 从引用首行的原文识别标记，保留转义、行内代码及普通引用的语义。
@@ -359,9 +371,9 @@ nonisolated struct DetailMarkdownParser: Sendable {
         }
     }
 
-    private func inlineBlocks(_ parent: Markup, skippingHeader: Bool = false) throws -> [Block] {
+    private func inlineBlocks(_ parent: Markup, skippingHeader: Bool = false, prefix: [Inline] = []) throws -> [Block] {
         var result: [Block] = []
-        var run: [Inline] = []
+        var run = prefix
         // 图片等块把段落切开后，切口处的换行不再有意义；保留会形成只有换行的空段，图片之间多出一大段空白。
         func flush() {
             while case let .text(text, style, link)? = run.first, text.first == "\n" {
