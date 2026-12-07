@@ -48,8 +48,9 @@
 
 ### 动态字号
 - 全 App 文字只跟随 App 内字号设置，不随系统文字大小（Dynamic Type）变化。窗口已固定为系统默认字号档（iOS 17+）。
-- 阅读类文字（帖子列表、热榜、详情标题与正文、楼层预览）直接用 AppTypography 的字号，不套 UIFontMetrics。
-- 其他界面需要语义字体时用 `AppTypography.preferredFont(forTextStyle:)`，不要直接调用 `UIFont.preferredFont`；用 UIFontMetrics 时 `compatibleWith` 传 `AppTypography.fixedContentSizeTraits(...)`。
+- 界面文字用 `AppTypography.font(_:)`（语义样式）或 `AppTypography.font(basePointSize:weight:)`，等宽用 `monospacedFont` / `monospacedDigitFont`，不要直接写 `UIFont.systemFont` 或 `UIFont.preferredFont`，也不要再设 `adjustsFontForContentSizeCategory`。
+- 系统样式列表单元格在 `cellForRowAt` 返回前调用 `AppTypography.applyTextSize(to:)`；`UIButton.Configuration` 在 `titleTextAttributesTransformer` 里换成 App 字号（`.small` 对应 subheadline，`.medium`/`.large` 对应 body）。
+- 以下保持系统默认字号，用 `AppTypography.preferredFont(forTextStyle:)` 或固定字号：导航栏按钮与标题、键盘工具栏、分段控件与筛选标签、系统分组标题与脚注、图表坐标、探针仪表盘卡片、图片占位。
 - 字号变化后同步刷新字体和布局，避免固定高度导致大字号截断、重叠或按钮不可点；必要时允许换行和滚动。
 - 新增或修改文本布局时，验证 App 字号「标准」和最大档；图标与点击区域不得随文字缩小到不可用。
 

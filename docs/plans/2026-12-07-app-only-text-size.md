@@ -51,8 +51,8 @@
 | 9 | 发帖 ✅ `69059d3` | `NewDiscussion/*` | 标题、正文编辑、格式面板、链接栏、草稿条、发帖设置；导航栏的板块胶囊、发布按钮和编辑工具栏的「预览」保持系统默认字号 |
 | 10 | 邮箱 ✅ `3ef7d81` | `Mail/SeekMailBindViewController.swift` | 绑定页与「获取 API Key」说明页；收件箱、详情、写信原已通过 `SeekMailFont` 跟随 |
 | 11 | 账号与签到 ✅ `f063cc0` `f686dde` `eb862b1` | `Accounts/*`、`AutoCheckIn/AutoCheckInCoordinator.swift`、`CheckInStatistics/CheckInStatisticsViewController.swift`（SwiftUI） | 切换账号面板、添加账号提示、自动签到完成提示；签到统计原已按 App 字号，去掉恒等的 `@ScaledMetric` 与无障碍档两列分支，补上未登录提示；折线图坐标文字属于图形，保持固定 |
-| 12 | 探针 ✅ | `Probe/*` | 空态、无结果与出错提示、搜索栏、地球国家列表、添加与编辑探针页跟随 App 字号；监控卡片、概览卡、服务器详情属于仪表盘，数字与标签排得很密，+8 档会截断成「…」，保持固定 |
-| 13 | 运行时公共视图与收尾 | `AppRuntime/UI/BottomToast.swift`、`AppRuntime/Web/*`、`AppRuntime/Images/*` | 底部提示、网页页提示、图片占位；删去不再使用的固定字号接口，更新 AGENTS.md |
+| 12 | 探针 ✅ `8c19c50` | `Probe/*` | 空态、无结果与出错提示、搜索栏、地球国家列表、添加与编辑探针页跟随 App 字号；监控卡片、概览卡、服务器详情属于仪表盘，数字与标签排得很密，+8 档会截断成「…」，保持固定 |
+| 13 | 运行时公共视图与收尾 ✅ `dc45abc` `f8c8969` `66ccedc` | `AppRuntime/UI/BottomToast.swift`、`AppRuntime/Web/*`、`Me/ProfileEdit/ProfileEditViewController.swift`、`PostList/List/PostListView.swift` | 底部提示、网页验证页与登录页提示、资料编辑页出错态跟随 App 字号；首页列表去掉系统文字大小监听；图片加载失败占位高度参与正文测高，保持固定；`AppTypography` 现有接口都仍在使用，未删减；AGENTS.md 改为新的用法约定 |
 
 ## 换算注意
 
