@@ -36,7 +36,7 @@ final class LoginWebViewController: BaseWebViewController {
     private let hintLabel: UILabel = {
         let label = UILabel()
         label.text = "登录成功后将自动关闭"
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
+        label.font = AppTypography.font(.footnote)
         label.textColor = .label
         label.numberOfLines = 0
         label.textAlignment = .natural

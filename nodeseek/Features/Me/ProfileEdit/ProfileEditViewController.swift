@@ -637,6 +637,11 @@ final class ProfileEditStatusView: UIView {
         configuration.cornerStyle = .capsule
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = AppTypography.font(.body)
+            return outgoing
+        }
         let button = UIButton(configuration: configuration)
         button.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .touchUpInside)
         return button
@@ -644,10 +649,8 @@ final class ProfileEditStatusView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
-        titleLabel.adjustsFontForContentSizeCategory = true
-        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
-        messageLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.font = AppTypography.font(.headline)
+        messageLabel.font = AppTypography.font(.subheadline)
         messageLabel.textColor = .secondaryLabel
         [titleLabel, messageLabel].forEach {
             $0.numberOfLines = 0
