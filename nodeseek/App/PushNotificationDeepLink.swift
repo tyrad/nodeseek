@@ -78,6 +78,11 @@ extension AppRouter: PushNotificationNavigating {
             push(UserInfoWebViewController(profileURL: NodeSeekSite.boardURL, title: "签到"))
         case let .webPage(url, title):
             push(UserProfileRouter.makeViewController(profileURL: url, title: title))
+        case let .directMessage(peerID, name):
+            guard let source = navigationController?.topViewController else { return }
+            DirectMessageRouter.open(peerID: peerID, name: name, from: source)
+        case .messageList:
+            push(NotificationViewController(initialTab: .message))
         case .inbox, .atMeList:
             push(NotificationViewController(initialTab: .atMe))
         case .replyList:

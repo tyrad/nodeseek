@@ -4,6 +4,17 @@ import UIKit
 
 @MainActor
 struct AppDeepLinkRouterTests {
+    @Test func privateMessagePushOpensPeerInNativeChat() throws {
+        let app = AppRouter()
+        let nav = try #require(app.makeRootViewController() as? UINavigationController)
+        let route = try #require(PushNotificationRoute(userInfo: [
+            "type": "other",
+            "url": "https://www.nodeseek.com/notification#/message?mode=talk&to=5230",
+        ]))
+        app.open(route)
+        #expect((nav.topViewController as? DirectMessageViewController)?.peerID == 5230)
+    }
+
     @Test func startupKeepsLatestLinkUntilNavigationIsReady() throws {
         let app = AppRouter()
         let router = AppDeepLinkRouter()

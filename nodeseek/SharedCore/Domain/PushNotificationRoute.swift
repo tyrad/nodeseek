@@ -6,6 +6,8 @@ enum PushNotificationRoute: Equatable, Sendable {
     case atMe(postID: String, page: Int, floor: String?, url: URL)
     case checkin
     case inbox
+    case directMessage(peerID: Int, name: String?)
+    case messageList
     case atMeList
     case replyList
     case webPage(url: URL, title: String)
@@ -29,6 +31,9 @@ enum PushNotificationRoute: Equatable, Sendable {
            ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
            NodeSeekSite.isNodeSeekHost(url), url.path == "/notification" {
             switch url.fragment {
+            case "/message", "/message?mode=list":
+                self = .messageList
+                return
             case "/atMe":
                 self = .atMeList
                 return
@@ -41,13 +46,6 @@ enum PushNotificationRoute: Equatable, Sendable {
         }
 
         switch type {
-        case "other", "unknown":
-            // 旧 ns-apns 把私信标成 other，有对话链接时仍应打开。
-            if let url, NodeSeekSite.isNodeSeekHost(url), Self.isTalkURL(url) {
-                self = .webPage(url: url, title: Self.webTitle(for: url))
-            } else {
-                self = .bannerOnly
-            }
         case "checkin":
             self = .checkin
         case "reply":
@@ -61,9 +59,20 @@ enum PushNotificationRoute: Equatable, Sendable {
             } else {
                 self = .bannerOnly
             }
-        case "message", "dm", "inbox", "notification", "system":
-            if let url, NodeSeekSite.isNodeSeekHost(url) {
+        case "message", "dm", "inbox", "notification", "system", "other", "unknown":
+            if let target = Self.talkTarget(url) {
+                switch target {
+                case let .peer(id):
+                    self = .directMessage(peerID: id, name: stringValue(userInfo["author"]))
+                case .unknownPeer:
+                    self = .messageList
+                }
+            } else if type == "other" || type == "unknown" {
+                self = .bannerOnly
+            } else if let url, NodeSeekSite.isNodeSeekHost(url) {
                 self = .webPage(url: url, title: Self.webTitle(for: url))
+            } else if type == "message" || type == "dm" {
+                self = .messageList
             } else {
                 self = .inbox
             }
@@ -83,19 +92,19 @@ enum PushNotificationRoute: Equatable, Sendable {
     nonisolated static func directMessageTarget(from userInfo: [AnyHashable: Any]) -> DirectMessageTarget? {
         let type = stringValue(userInfo["type"])?.lowercased() ?? ""
         let url = stringValue(userInfo["url"]).flatMap(URL.init(string:))
-        if let url, NodeSeekSite.isNodeSeekHost(url), isTalkURL(url) {
-            if let peer = talkPeerID(url) { return .peer(peer) }
-            return .unknownPeer
-        }
+        if let target = talkTarget(url) { return target }
         return ["message", "dm"].contains(type) ? .unknownPeer : nil
     }
 
-    private nonisolated static func talkPeerID(_ url: URL) -> Int? {
-        // 对话参数在 fragment 里：#/message?mode=talk&to=<uid>
-        guard let query = (url.fragment ?? "").split(separator: "?", maxSplits: 1).last,
-              let to = URLComponents(string: "?" + query)?.queryItems?.first(where: { $0.name == "to" })?.value,
-              let id = Int(to), id > 0 else { return nil }
-        return id
+    private nonisolated static func talkTarget(_ url: URL?) -> DirectMessageTarget? {
+        guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              NodeSeekSite.isNodeSeekHost(url), url.path == "/notification",
+              let fragment = url.fragment, let components = URLComponents(string: fragment),
+              components.path == "/message", let query = components.queryItems,
+              query.contains(URLQueryItem(name: "mode", value: "talk")) else { return nil }
+        guard let to = query.first(where: { $0.name == "to" })?.value,
+              let id = Int(to), id > 0 else { return .unknownPeer }
+        return .peer(id)
     }
 
     /// 预留解析推送载荷中的接收账号 UID，供后续 ns-apns 支持多账号推送时路由使用。
@@ -129,13 +138,8 @@ enum PushNotificationRoute: Equatable, Sendable {
 
     private nonisolated static func webTitle(for url: URL) -> String {
         let fragment = url.fragment ?? ""
-        if fragment.contains("mode=talk") { return "私信" }
         if fragment.contains("atMe") { return "提到我" }
         return "系统提醒"
-    }
-
-    private nonisolated static func isTalkURL(_ url: URL) -> Bool {
-        (url.fragment ?? "").contains("mode=talk")
     }
 
     private nonisolated static func page(forFloor floor: String?) -> Int {
