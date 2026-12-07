@@ -124,8 +124,7 @@ enum BottomToast {
 
         let label = UILabel()
         label.text = message
-        label.font = AppTypography.preferredFont(forTextStyle: .footnote)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.footnote)
         label.textColor = .systemBackground
         label.numberOfLines = 0
         label.translatesAutoresizingMaskIntoConstraints = false

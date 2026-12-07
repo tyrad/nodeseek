@@ -93,8 +93,7 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
         let hint = UILabel()
         hint.text = pageHint
-        hint.font = AppTypography.preferredFont(forTextStyle: .subheadline)
-        hint.adjustsFontForContentSizeCategory = true
+        hint.font = AppTypography.font(.subheadline)
         hint.textColor = .secondaryLabel
         hint.numberOfLines = 0
         hint.translatesAutoresizingMaskIntoConstraints = false
