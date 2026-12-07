@@ -148,8 +148,7 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
         if let error = state.errorMessage, !state.records.isEmpty {
             let retry = UIButton(type: .system)
             retry.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 72)
-            retry.titleLabel?.font = AppTypography.preferredFont(forTextStyle: .footnote)
-            retry.titleLabel?.adjustsFontForContentSizeCategory = true
+            retry.titleLabel?.font = AppTypography.font(.footnote)
             retry.titleLabel?.numberOfLines = 0
             retry.titleLabel?.textAlignment = .center
             retry.tintColor = .label
@@ -165,8 +164,7 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
         let container = UIView()
         let label = UILabel()
         label.text = error ?? kind.emptyText
-        label.font = AppTypography.preferredFont(forTextStyle: .body)
-        label.adjustsFontForContentSizeCategory = true
+        label.font = AppTypography.font(.body)
         label.textColor = .secondaryLabel
         label.textAlignment = .center
         label.numberOfLines = 0

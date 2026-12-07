@@ -37,18 +37,16 @@ final class UserContentEmptyView: UIStackView {
         imageView.isAccessibilityElement = false
 
         titleLabel.text = title
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
+        titleLabel.font = AppTypography.font(.headline)
         titleLabel.textColor = .label
         titleLabel.textAlignment = .center
         titleLabel.numberOfLines = 0
-        titleLabel.adjustsFontForContentSizeCategory = true
 
         messageLabel.text = message
-        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
+        messageLabel.font = AppTypography.font(.subheadline)
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
-        messageLabel.adjustsFontForContentSizeCategory = true
 
         addArrangedSubview(imageView)
         setCustomSpacing(14, after: imageView)
@@ -89,6 +87,7 @@ enum UserContentDisplayMode {
 
 final class UserContentErrorView: UIStackView {
     let messageLabel = UILabel()
+    private let titleLabel = UILabel()
     private let retryButton = UIButton(type: .system)
     var onRetry: (() -> Void)?
 
@@ -101,32 +100,40 @@ final class UserContentErrorView: UIStackView {
         self.accessibilityIdentifier = accessibilityIdentifier
         translatesAutoresizingMaskIntoConstraints = false
 
-        let titleLabel = UILabel()
         titleLabel.text = UserContentL10n.text("加载失败")
-        titleLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
         titleLabel.textColor = ReadingColors.text
-        titleLabel.adjustsFontForContentSizeCategory = true
 
-        messageLabel.font = AppTypography.preferredFont(forTextStyle: .subheadline)
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
-        messageLabel.adjustsFontForContentSizeCategory = true
 
         var configuration = UIButton.Configuration.filled()
         configuration.title = UserContentL10n.text("重试")
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = AppTypography.font(.body)
+            return outgoing
+        }
         retryButton.configuration = configuration
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
 
         addArrangedSubview(titleLabel)
         addArrangedSubview(messageLabel)
         addArrangedSubview(retryButton)
+        updateTextSize()
     }
 
     required init(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// 常驻页面（如通知）在 App 字号变化后调用
+    func updateTextSize() {
+        titleLabel.font = AppTypography.font(.headline)
+        messageLabel.font = AppTypography.font(.subheadline)
+        retryButton.setNeedsUpdateConfiguration()
     }
 
     @objc private func retryTapped() {

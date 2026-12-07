@@ -26,15 +26,14 @@ final class UserConnectionCell: UITableViewCell {
             avatar.widthAnchor.constraint(equalToConstant: 44),
             avatar.heightAnchor.constraint(equalToConstant: 44)
         ])
-        nameLabel.font = AppTypography.preferredFont(forTextStyle: .headline)
+        nameLabel.font = AppTypography.font(.headline)
         nameLabel.textColor = ReadingColors.text
-        bioLabel.font = AppTypography.preferredFont(forTextStyle: .footnote)
+        bioLabel.font = AppTypography.font(.footnote)
         bioLabel.textColor = .secondaryLabel
-        statsLabel.font = AppTypography.preferredFont(forTextStyle: .caption1)
+        statsLabel.font = AppTypography.font(.caption1)
         statsLabel.textColor = .secondaryLabel
         [nameLabel, bioLabel, statsLabel].forEach {
             $0.numberOfLines = 0
-            $0.adjustsFontForContentSizeCategory = true
         }
         let info = UIStackView(arrangedSubviews: [nameLabel, bioLabel])
         info.axis = .vertical

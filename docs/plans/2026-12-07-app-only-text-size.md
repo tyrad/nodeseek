@@ -45,14 +45,18 @@
 | 3 | 侧栏与首页外框 ✅ `aa6d2b5` | `SideMenu/`、`PostList/Views/PostListSortToggleButton.swift`、`PostListComposeButton.swift`、`PostList/List/PostListView.swift` | 侧栏账号区与菜单、排序切换、发帖按钮、列表空态与错误态 |
 | 4 | 设置及子页 ✅ `3e9367f` | `Settings/*`、`Layout/*`、`HotList/HotListSettingsViewController.swift`、`AutoCheckIn/AutoCheckInSettingsViewController.swift`、`Mail/SeekMailSettingsViewController.swift` | 设置列表行、外观、排序、分类、关注词、推送、存储分析、日志、布局选择、Tab 自定义 |
 | 5 | 详情辅助 ✅ `20c9e56` | `PostDetail/` 下回复栏、分页、跳页、复制、链接选择、投票、星辰、楼中楼、入口提示、只看楼主横幅、导航作者标题 | 正文以外的详情页文字；跳页面板的格子、快捷按钮和标题区高度随字号增减，分页条按 App 字号判断是否重建按钮 |
-| 6 | 私信 ✅ | `DirectMessages/*` | 气泡、时间、骨架、输入区原已按 App 字号，补上顶部对方名字与调试刷新条，去掉恒等的 UIFontMetrics 与系统字号档监听 |
-| 7 | 用户空间 | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组 |
+| 6 | 私信 ✅ `c08857d` | `DirectMessages/*` | 气泡、时间、骨架、输入区原已按 App 字号，补上顶部对方名字与调试刷新条，去掉恒等的 UIFontMetrics 与系统字号档监听 |
+| 7 | 用户空间 ✅ `fcbee6d` `567508e` `ce5dcb5` | `UserContent/*` | 主页、README、关注/粉丝、鸡腿、星辰、收藏与收藏夹、屏蔽列表、评论分组；共用错误态随通知页一起刷新 |
 | 8 | 最近浏览、搜索、热榜状态 | `RecentVisited/*`、`Search/*`、`HotList/HotListStateView.swift`、`HotListCell.swift` | 列表外的状态文字与用户搜索结果 |
 | 9 | 发帖 | `NewDiscussion/*` | 标题、正文编辑、格式面板、链接栏、草稿条、发帖设置 |
 | 10 | 邮箱 | `Mail/*` | 绑定页、邮件字体 |
 | 11 | 账号与签到 | `Accounts/*`、`AutoCheckIn/*`、`CheckInStatistics/*`（SwiftUI） | 账号管理与切换、签到统计与折线图 |
 | 12 | 探针 | `Probe/*` | 监控列表、服务器详情、地球视图、搜索栏、编辑页 |
 | 13 | 运行时公共视图与收尾 | `AppRuntime/UI/BottomToast.swift`、`AppRuntime/Web/*`、`AppRuntime/Images/*` | 底部提示、网页页提示、图片占位；删去不再使用的固定字号接口，更新 AGENTS.md |
+
+## 换算注意
+
+- 旧写法 `UIFontMetrics.scaledFont` 会把 x.5 字号进位（13.5→14、16.5→17），换成 AppTypography 时基准取进位后的整数，标准档才和原来一致。
 
 ## 验证
 

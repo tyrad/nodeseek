@@ -104,6 +104,7 @@ final class NotificationViewController: UIViewController {
         emptyLabel.font = AppTypography.font(.subheadline)
         loadingView.updateTextSize()
         loginPromptView.updateTextSize()
+        errorView.updateTextSize()
     }
 
     /// 前台收到推送：正在显示时静默刷新计数和当前列表。其他分类的缓存作废，切过去时重新加载。

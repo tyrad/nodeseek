@@ -254,7 +254,7 @@ extension UserDiscussionsViewController: UITableViewDataSource {
         let cell = tableView.dequeueReusableCell(withIdentifier: "content", for: indexPath)
         var content = cell.defaultContentConfiguration()
         content.text = records[indexPath.row].title
-        content.textProperties.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: PostListCellStyle.Typography.titleFont, compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
+        content.textProperties.font = PostListCellStyle.Typography.titleFont
         content.textProperties.color = ReadingColors.text
         content.textProperties.numberOfLines = 2
         content.directionalLayoutMargins = .init(top: 13, leading: 18, bottom: 13, trailing: 18)

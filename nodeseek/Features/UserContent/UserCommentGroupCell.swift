@@ -9,7 +9,6 @@ final class UserCommentGroupCell: UITableViewCell {
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         postTitleLabel.numberOfLines = 0
-        postTitleLabel.adjustsFontForContentSizeCategory = true
         postTitleLabel.textColor = ReadingColors.text
         postTitleLabel.translatesAutoresizingMaskIntoConstraints = false
         title.addSubview(postTitleLabel)
@@ -41,14 +40,13 @@ final class UserCommentGroupCell: UITableViewCell {
         openPost = onOpenPost
         title.accessibilityLabel = group.title
         postTitleLabel.text = group.title
-        postTitleLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: PostListCellStyle.Typography.titleFont, compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
+        postTitleLabel.font = PostListCellStyle.Typography.titleFont
         for record in group.comments {
             let row = UIButton(type: .system)
             let text = UILabel()
             text.text = record.text.trimmingCharacters(in: .whitespacesAndNewlines)
             text.numberOfLines = 2
-            text.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: PostListCellStyle.Typography.metadataFont, compatibleWith: AppTypography.fixedContentSizeTraits(traitCollection))
-            text.adjustsFontForContentSizeCategory = true
+            text.font = PostListCellStyle.Typography.metadataFont
             text.textColor = .secondaryLabel
             let icon = UIImageView(image: UIImage(systemName: "text.bubble"))
             icon.contentMode = .center
