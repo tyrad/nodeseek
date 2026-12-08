@@ -24,6 +24,8 @@ final class PostPageContainerViewController: UIPageViewController {
     var categories: [PostListCategoryItem] = []
     var hostViewControllers: [PostListCategoryItem: PostListHostViewController] = [:]
     private(set) var currentCategory: PostListCategoryItem?
+    private(set) var isTransitioning = false
+    private var pendingSelection: (category: PostListCategoryItem, animated: Bool)?
     weak var pagingScrollView: UIScrollView?
     var maximumLeadingBoundaryPullDistance: CGFloat = 0
     private let visitedStore: VisitedPostStoreProtocol
@@ -83,12 +85,6 @@ final class PostPageContainerViewController: UIPageViewController {
         showCurrentOrFirstPage()
     }
 
-    func setCurrentCategory(_ category: PostListCategoryItem, animated: Bool) {
-        guard categories.contains(category) else { return }
-        guard currentCategory != category else { return }
-        setCurrentCategory(category, animated: animated, notifyDelegate: false)
-    }
-
     /// 所有分类共用全局排序；分类页面可能还没出现、尚未同步，所以按钮状态直接取全局偏好。
     func sortMode(for category: PostListCategoryItem) -> PostListSortMode {
         sortPreferenceStore.sortMode
@@ -129,15 +125,17 @@ final class PostPageContainerViewController: UIPageViewController {
 
     private func showCurrentOrFirstPage() {
         guard let category = currentCategory ?? categories.first else { return }
-        setCurrentCategory(category, animated: false, notifyDelegate: false)
+        setCurrentCategory(category, animated: false)
     }
 
-    private func setCurrentCategory(_ category: PostListCategoryItem, animated: Bool, notifyDelegate: Bool) {
+    func setCurrentCategory(_ category: PostListCategoryItem, animated: Bool) {
         guard let targetVC = hostViewControllers[category] else { return }
-        if currentCategory == category,
-           viewControllers?.first === targetVC {
+        loadViewIfNeeded()
+        if isTransitioning {
+            pendingSelection = (category, animated)
             return
         }
+        guard viewControllers?.first !== targetVC else { return }
 
         let direction: UIPageViewController.NavigationDirection = {
             guard let current = currentCategory,
@@ -148,17 +146,63 @@ final class PostPageContainerViewController: UIPageViewController {
             return toIndex >= fromIndex ? .forward : .reverse
         }()
 
-        currentCategory = category
-        setViewControllers([targetVC], direction: direction, animated: animated) { [weak self] completed in
-            guard let self else { return }
-            if notifyDelegate, completed || !animated {
-                self.eventDelegate?.postPageContainerViewController(self, didScrollTo: category)
+        if animated {
+            isTransitioning = true
+            pagingScrollView?.panGestureRecognizer.isEnabled = false
+            setViewControllers([targetVC], direction: direction, animated: true) { [weak self] _ in
+                self?.finishTransition()
             }
+        } else {
+            currentCategory = category
+            setViewControllers([targetVC], direction: direction, animated: false)
         }
     }
 
-    func updateCurrentCategoryAfterPaging(_ category: PostListCategoryItem) {
-        currentCategory = category
+    private func finishTransition() {
+        currentCategory = (viewControllers?.first as? PostListHostViewController)?.category
+        if pendingSelection != nil {
+            // 等 UIKit 退出本次转场的回调后，再提交最后一次选择。
+            pagingScrollView?.panGestureRecognizer.isEnabled = false
+            DispatchQueue.main.async { [weak self] in
+                self?.applyPendingSelection()
+            }
+        } else {
+            applyPendingSelection()
+        }
+    }
+
+    private func applyPendingSelection() {
+        isTransitioning = false
+        pagingScrollView?.panGestureRecognizer.isEnabled = true
+        if let selection = pendingSelection {
+            pendingSelection = nil
+            if let target = hostViewControllers[selection.category], viewControllers?.first !== target {
+                setCurrentCategory(selection.category, animated: selection.animated)
+                return
+            }
+        }
+        if let currentCategory, hostViewControllers[currentCategory] != nil {
+            eventDelegate?.postPageContainerViewController(self, didScrollTo: currentCategory)
+        }
+    }
+}
+
+extension PostPageContainerViewController: UIPageViewControllerDelegate {
+    func pageViewController(
+        _ pageViewController: UIPageViewController,
+        willTransitionTo pendingViewControllers: [UIViewController]
+    ) {
+        isTransitioning = true
+    }
+
+    func pageViewController(
+        _ pageViewController: UIPageViewController,
+        didFinishAnimating finished: Bool,
+        previousViewControllers: [UIViewController],
+        transitionCompleted completed: Bool
+    ) {
+        // 横滑取消时也需要按实际显示的页面处理待切换分类。
+        finishTransition()
     }
 }
 

@@ -513,7 +513,7 @@ class PostListViewController: UIViewController {
 
     @objc private func categoryButtonTapped(_ sender: CategoryTabButton) {
         guard let category = sender.category else { return }
-        guard category != selectedCategory else {
+        guard category != selectedCategory || pageContainerViewController.isTransitioning else {
             categoryReselectFeedbackGenerator.impactOccurred()
             pageContainerViewController.scrollToTop(for: selectedCategory, animated: false)
             presenter.didReselectCategory(category)

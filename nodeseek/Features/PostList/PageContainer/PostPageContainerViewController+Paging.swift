@@ -30,19 +30,3 @@ extension PostPageContainerViewController: UIPageViewControllerDataSource {
         return hostViewControllers[categories[index + 1]]
     }
 }
-
-extension PostPageContainerViewController: UIPageViewControllerDelegate {
-    func pageViewController(
-        _ pageViewController: UIPageViewController,
-        didFinishAnimating finished: Bool,
-        previousViewControllers: [UIViewController],
-        transitionCompleted completed: Bool
-    ) {
-        guard finished, completed,
-              let current = pageViewController.viewControllers?.first as? PostListHostViewController else {
-            return
-        }
-        updateCurrentCategoryAfterPaging(current.category)
-        eventDelegate?.postPageContainerViewController(self, didScrollTo: current.category)
-    }
-}
