@@ -23,7 +23,7 @@ final class PostListHostViewController: UIViewController {
         presenter: PostListHostPresenterProtocol
     ) {
         self.category = category
-        self.listView = PostListView(showsCategory: category.isAll)
+        self.listView = PostListView(showsCategory: category.isAll, compactsViewCount: true)
         self.presenter = presenter
         super.init(nibName: nil, bundle: nil)
     }

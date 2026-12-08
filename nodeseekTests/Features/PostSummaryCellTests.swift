@@ -70,6 +70,36 @@ struct PostSummaryCellTests {
         #expect(!text.contains(" · "))
     }
 
+    @Test func homeCompactsViewCountAtEverySizeAndKeepsExactReplyCount() {
+        let post = PostSummary(
+            id: "1", title: "帖子", url: URL(fileURLWithPath: "/1"), authorName: "酒神", nodeName: "Dev",
+            replyCount: 820, viewCount: 503_479, lastActivityText: "1h 41min ago"
+        )
+        let item = PostListItem(post: post, isVisited: false)
+        for pointOffset in [CGFloat(0), 3] {
+            let context = PostSummaryLayout.Context(
+                width: 402, pointOffset: pointOffset, userInterfaceStyle: .light, displayScale: 3,
+                specialFollowRules: [], showsCategory: true, compactsViewCount: true
+            )
+            let layout = PostSummaryLayout.make(item: item, context: context)
+            #expect(layout.metadata.string.contains("50.3w"))
+            #expect(layout.metadata.string.contains("820"))
+            #expect(layout.metadata.string.hasSuffix("1h 41min ago  Dev"))
+            #expect(ceil(layout.metadata.size().width) <= layout.metadataFrame.width)
+        }
+        #expect(PostSummaryText.metadataAttributedText(for: post).string.contains("503479"))
+    }
+
+    @Test(arguments: [(999, "999"), (1_000, "1k"), (1_100, "1.1k"), (9_999, "9.9k"), (10_000, "1w")])
+    func homeViewCountUnitBoundaries(count: Int, expected: String) {
+        let post = PostSummary(
+            id: "1", title: "帖子", url: URL(fileURLWithPath: "/1"), authorName: "", nodeName: nil,
+            replyCount: 1100, viewCount: count, lastActivityText: nil
+        )
+        let metadata = PostSummaryText.metadataAttributedText(for: post, compactsViewCount: true).string
+        #expect(metadata == "\u{FFFC} \(expected)  \u{FFFC} 1100")
+    }
+
     @Test func metadataTextOmitsMissingAuthorFallback() {
         let post = PostSummary(
             id: "4",

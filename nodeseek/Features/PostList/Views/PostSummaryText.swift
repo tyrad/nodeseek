@@ -14,7 +14,8 @@ enum PostSummaryText {
         for post: PostSummary,
         specialFollowRules: [SpecialFollowKeywordRule] = [],
         font: UIFont = PostListCellStyle.Typography.metadataFont,
-        availableWidth: CGFloat = .infinity
+        availableWidth: CGFloat = .infinity,
+        compactsViewCount: Bool = false
     ) -> NSAttributedString {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -25,7 +26,7 @@ enum PostSummaryText {
         let separator = NSAttributedString(string: "  ", attributes: attributes)
         metadata.append(metricAttributedText(
             systemName: "bubble.left",
-            value: post.replyCount,
+            value: String(post.replyCount),
             font: font,
             attributes: attributes
         ))
@@ -36,7 +37,8 @@ enum PostSummaryText {
         }
 
         let essential = NSAttributedString(attributedString: metadata)
-        let views = metricAttributedText(systemName: "eye", value: post.viewCount, font: font, attributes: attributes)
+        let viewCount = compactsViewCount ? compactViewCount(post.viewCount) : String(post.viewCount)
+        let views = metricAttributedText(systemName: "eye", value: viewCount, font: font, attributes: attributes)
         metadata.insert(separator, at: 0)
         metadata.insert(views, at: 0)
         if availableWidth.isFinite && ceil(metadata.size().width) > availableWidth {
@@ -164,7 +166,7 @@ enum PostSummaryText {
 
     private static func metricAttributedText(
         systemName: String,
-        value: Int,
+        value: String,
         font: UIFont,
         attributes: [NSAttributedString.Key: Any]
     ) -> NSAttributedString {
@@ -178,8 +180,19 @@ enum PostSummaryText {
         if text.length > 0 {
             text.append(NSAttributedString(string: " ", attributes: attributes))
         }
-        text.append(NSAttributedString(string: "\(value)", attributes: attributes))
+        text.append(NSAttributedString(string: value, attributes: attributes))
         return text
+    }
+
+    private static func compactViewCount(_ count: Int) -> String {
+        guard count >= 1_000 else { return String(count) }
+        let usesTenThousands = count >= 10_000
+        let divisor = usesTenThousands ? 10_000 : 1_000
+        let unit = usesTenThousands ? "w" : "k"
+        let whole = count / divisor
+        let tenth = (count % divisor) / (divisor / 10)
+        // 截到一位小数，避免临界值进位到下一档。
+        return tenth == 0 ? "\(whole)\(unit)" : "\(whole).\(tenth)\(unit)"
     }
 
     private static func lastActivityText(for post: PostSummary) -> String? {

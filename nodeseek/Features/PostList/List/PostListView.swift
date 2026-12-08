@@ -39,6 +39,7 @@ final class PostListView: UIView {
     }
 
     let showsCategory: Bool
+    private let compactsViewCount: Bool
 
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let refreshControl = UIRefreshControl()
@@ -121,8 +122,9 @@ final class PostListView: UIView {
         return container
     }()
 
-    init(frame: CGRect = .zero, showsCategory: Bool = false) {
+    init(frame: CGRect = .zero, showsCategory: Bool = false, compactsViewCount: Bool = false) {
         self.showsCategory = showsCategory
+        self.compactsViewCount = compactsViewCount
         super.init(frame: frame)
         setupUI()
     }
@@ -182,7 +184,10 @@ final class PostListView: UIView {
         items[index] = PostListItem(post: existing.post, isVisited: isVisited)
         let indexPath = IndexPath(row: index, section: 0)
         if let cell = tableView.cellForRow(at: indexPath) as? PostSummaryCell {
-            cell.configure(with: items[index], layout: layout(for: items[index]), searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory)
+            cell.configure(
+                with: items[index], layout: layout(for: items[index]), searchHighlightTerms: searchHighlightTerms,
+                showsCategory: showsCategory, compactsViewCount: compactsViewCount
+            )
         }
     }
 
@@ -433,7 +438,7 @@ final class PostListView: UIView {
         return .current(
             width: width,
             traitCollection: tableView.traitCollection,
-            searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory
+            searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory, compactsViewCount: compactsViewCount
         )
     }
 
@@ -507,7 +512,10 @@ extension PostListView: UITableViewDataSource {
             let item = items[indexPath.row]
             if let cell = cell as? PostSummaryCell {
                 cell.onOpenAuthorPreview = onOpenAuthorPreview
-                cell.configure(with: item, layout: layout(for: item), searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory)
+                cell.configure(
+                    with: item, layout: layout(for: item), searchHighlightTerms: searchHighlightTerms,
+                    showsCategory: showsCategory, compactsViewCount: compactsViewCount
+                )
             }
             return cell
         case .skeleton, .firstPageError:

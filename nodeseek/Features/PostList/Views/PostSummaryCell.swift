@@ -36,6 +36,7 @@ final class PostSummaryCell: UITableViewCell {
     }()
 
     private var showsCategory = false
+    private var compactsViewCount = false
     var onOpenAuthorPreview: ((UIViewController) -> Void)?
     private lazy var authorPreviewInteraction = UIContextMenuInteraction(delegate: self)
 
@@ -72,11 +73,18 @@ final class PostSummaryCell: UITableViewCell {
     }
 
     /// `layout` 由列表提供；为空时按当前宽度同步补算。
-    func configure(with item: PostListItem, layout: PostSummaryLayout? = nil, searchHighlightTerms: [String] = [], showsCategory: Bool = false) {
+    func configure(
+        with item: PostListItem,
+        layout: PostSummaryLayout? = nil,
+        searchHighlightTerms: [String] = [],
+        showsCategory: Bool = false,
+        compactsViewCount: Bool = false
+    ) {
         let previousPostID = self.item?.post.id
         self.item = item
         self.searchHighlightTerms = searchHighlightTerms
         self.showsCategory = showsCategory
+        self.compactsViewCount = compactsViewCount
         apply(layout ?? makeLayout(for: item, width: contentView.bounds.width))
 
         let hasDisplayableAuthor = AuthorDisplayPolicy.isDisplayable(item.post.authorName)
@@ -120,7 +128,10 @@ final class PostSummaryCell: UITableViewCell {
     private func makeLayout(for item: PostListItem, width: CGFloat) -> PostSummaryLayout {
         PostSummaryLayout.make(
             item: item,
-            context: .current(width: width, traitCollection: traitCollection, searchHighlightTerms: searchHighlightTerms, showsCategory: showsCategory)
+            context: .current(
+                width: width, traitCollection: traitCollection, searchHighlightTerms: searchHighlightTerms,
+                showsCategory: showsCategory, compactsViewCount: compactsViewCount
+            )
         )
     }
 
