@@ -277,11 +277,7 @@ final class PostListSideMenuViewController: UIViewController {
         configuration.baseForegroundColor = .label
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14)
         configuration.title = title
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(.body)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(.body))
         button.configuration = configuration
         button.contentHorizontalAlignment = .leading
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -308,11 +304,7 @@ final class PostListSideMenuViewController: UIViewController {
         configuration.imagePadding = 2
         configuration.imagePlacement = .leading
         configuration.title = label
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(.caption2)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(.caption2))
         configuration.baseForegroundColor = .secondaryLabel
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0)
         button.configuration = configuration

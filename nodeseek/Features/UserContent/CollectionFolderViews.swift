@@ -532,11 +532,7 @@ final class CollectionFolderIntroBanner: UIView {
         createConfig.baseBackgroundColor = .label
         createConfig.baseForegroundColor = .systemBackground
         createConfig.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12)
-        createConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = AppTypography.font(basePointSize: 13, weight: .semibold)
-            return attributes
-        }
+        createConfig.setTitleFont(AppTypography.font(basePointSize: 13, weight: .semibold))
         let createButton = UIButton(configuration: createConfig, primaryAction: UIAction { _ in onCreate() })
         createButton.accessibilityIdentifier = "collection-folder-intro-create"
         createButton.setContentHuggingPriority(.required, for: .horizontal)

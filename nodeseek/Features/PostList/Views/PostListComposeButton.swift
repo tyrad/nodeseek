@@ -29,11 +29,7 @@ final class PostListComposeButton: UIButton {
         )
         configuration.imagePadding = 6
         configuration.title = "发帖"
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 15, weight: .semibold)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 15, weight: .semibold))
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 18)
         self.configuration = configuration
         accessibilityIdentifier = "post-list-compose-button"

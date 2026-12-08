@@ -13,13 +13,18 @@ struct AppTypographyGuardTests {
         (#"adjustsFontForContentSizeCategory"#, "App 已固定系统字号档，不需要设置"),
         (#"isAccessibilityCategory|preferredContentSizeCategory|UITraitPreferredContentSizeCategory|UIContentSizeCategory\.didChangeNotification"#,
          "App 已固定系统字号档，字号变化改为监听 AppTextSizeSettings.didChangeNotification"),
-        (#"@ScaledMetric"#, "App 已固定系统字号档，按 App 字号算尺寸用 AppTextSizeSettings.adjustedPointSize")
+        (#"@ScaledMetric"#, "App 已固定系统字号档，按 App 字号算尺寸用 AppTextSizeSettings.adjustedPointSize"),
+        (#"titleTextAttributesTransformer"#, "按钮标题字体用 configuration.setTitleFont(_:)"),
+        (#"(?<!\w)\.font\(\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\b|(?<!\w)Font\.system\(|\.system\(size:"#,
+         "SwiftUI 跟随 App 字号用 .app(basePointSize:)，保持固定用 .fixed(_:) 或 .fixed(size:)")
     ]
 
     /// 字体入口本身，以及固定系统字号档的位置。
     private static let exemptFiles: Set<String> = [
         "AppRuntime/UI/AppTextSizeSettings.swift",
         "AppRuntime/UI/AppTypography+SystemList.swift",
+        "AppRuntime/UI/AppTypography+Button.swift",
+        "AppRuntime/UI/AppTypography+SwiftUI.swift",
         "App/main.swift"
     ]
 

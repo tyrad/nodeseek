@@ -43,11 +43,7 @@ final class DetailEntryHintCell: UICollectionViewCell {
         )
         var style = UIButton.Configuration.filled()
         style.title = DetailListStrings.text(afterJump ? "entry-return-first" : "entry-open-full-post")
-        style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var result = incoming
-            result.font = font
-            return result
-        }
+        style.setTitleFont(font)
         style.baseForegroundColor = .systemBackground
         style.baseBackgroundColor = .label
         style.cornerStyle = .fixed

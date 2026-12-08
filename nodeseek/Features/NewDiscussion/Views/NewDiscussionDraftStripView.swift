@@ -150,11 +150,7 @@ final class NewDiscussionDraftStripView: UIView {
         undoConfiguration.title = "撤销"
         undoConfiguration.baseForegroundColor = .label
         undoConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8)
-        undoConfiguration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var updated = attributes
-            updated.font = AppTypography.font(.footnote).withWeight(.semibold)
-            return updated
-        }
+        undoConfiguration.setTitleFont(AppTypography.font(.footnote).withWeight(.semibold))
         let undoButton = UIButton(configuration: undoConfiguration)
         undoButton.setContentHuggingPriority(.required, for: .horizontal)
         undoButton.addAction(UIAction { [weak self] _ in self?.cancelPendingDiscard() }, for: .touchUpInside)

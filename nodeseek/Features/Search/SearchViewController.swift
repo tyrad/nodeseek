@@ -67,11 +67,7 @@ final class SearchViewController: UIViewController {
         configuration.imagePadding = 4
         configuration.baseForegroundColor = .label
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 15, weight: .semibold)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 15, weight: .semibold))
 
         let button = UIButton(type: .system)
         button.configuration = configuration
@@ -149,11 +145,7 @@ final class SearchViewController: UIViewController {
         configuration.background.cornerRadius = 12
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
         configuration.titleLineBreakMode = .byTruncatingTail
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 15, weight: .semibold)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 15, weight: .semibold))
 
         let button = UIButton(type: .system)
         button.configuration = configuration
@@ -225,11 +217,7 @@ final class SearchViewController: UIViewController {
         configuration.title = NSLocalizedString("清空", tableName: "Search", comment: "")
         configuration.baseForegroundColor = .secondaryLabel
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 14, weight: .regular)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 14, weight: .regular))
 
         let button = UIButton(type: .system)
         button.configuration = configuration
@@ -249,11 +237,7 @@ final class SearchViewController: UIViewController {
         configuration.imagePadding = 2
         configuration.baseForegroundColor = .secondaryLabel
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 0)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 14, weight: .regular)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 14, weight: .regular))
 
         let button = UIButton(type: .system)
         button.configuration = configuration

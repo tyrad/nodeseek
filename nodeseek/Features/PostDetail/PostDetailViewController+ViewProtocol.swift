@@ -284,7 +284,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
         configuration.title = isSubmitting ? nil : "发送"
         configuration.baseForegroundColor = PostDetailReplySendButtonStyle.foregroundColor
         configuration.background.backgroundColor = PostDetailReplySendButtonStyle.backgroundColor
-        configuration.titleTextAttributesTransformer = PostDetailReplySendButtonStyle.titleAttributesTransformer
+        configuration.setTitleFont(PostDetailReplySendButtonStyle.font)
         configuration.activityIndicatorColorTransformer = PostDetailReplySendButtonStyle.activityIndicatorColorTransformer
         inlineReplySendButton.configuration = configuration
         inlineReplySendButton.accessibilityLabel = isSubmitting ? "正在发送评论" : "发送"

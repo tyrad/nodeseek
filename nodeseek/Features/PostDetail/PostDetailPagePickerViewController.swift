@@ -115,11 +115,7 @@ final class PostDetailPagePickerViewController: UIViewController {
         configuration.baseForegroundColor = .label
         configuration.baseBackgroundColor = .secondarySystemBackground
         configuration.cornerStyle = .medium
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(.body)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(.body))
         button.configuration = configuration
         button.addAction(UIAction { [weak self] _ in
             self?.select(page: page)

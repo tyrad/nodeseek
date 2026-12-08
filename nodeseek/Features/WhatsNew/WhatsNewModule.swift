@@ -282,7 +282,7 @@ enum WhatsNewModule {
             // 仿系统设置图标：彩色圆角底 + 白色符号，页面其余部分保持黑白主题
             image: .init {
                 Image(systemName: systemName)
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.fixed(size: 20, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 44, height: 44)
                     .background(

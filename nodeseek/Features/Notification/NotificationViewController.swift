@@ -962,11 +962,7 @@ private final class NotificationLoginPromptView: UIStackView {
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 24, bottom: 8, trailing: 24)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(.body)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(.body))
         loginButton.configuration = configuration
         loginButton.accessibilityIdentifier = "notification-login-button"
         loginButton.addTarget(self, action: #selector(loginTapped), for: .touchUpInside)

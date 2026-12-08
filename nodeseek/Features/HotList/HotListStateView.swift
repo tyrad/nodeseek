@@ -32,11 +32,7 @@ enum HotListStateView {
             configuration.baseForegroundColor = .systemBackground
             configuration.cornerStyle = .capsule
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 11, leading: 26, bottom: 11, trailing: 26)
-            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-                var outgoing = incoming
-                outgoing.font = AppTypography.font(.body)
-                return outgoing
-            }
+            configuration.setTitleFont(AppTypography.font(.body))
             let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in onRetry() })
             button.accessibilityIdentifier = "hot-list-retry-button"
             stack.setCustomSpacing(18, after: bodyLabel)

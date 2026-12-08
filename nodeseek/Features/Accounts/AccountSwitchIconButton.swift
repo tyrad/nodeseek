@@ -22,12 +22,8 @@ final class AccountSwitchIconButton: UIButton {
         configuration.baseForegroundColor = .secondaryLabel
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 9)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            // 读当前 App 字号；字号变化后由所在页面调用 setNeedsUpdateConfiguration 刷新。
-            outgoing.font = AppTypography.font(basePointSize: 12, weight: .medium)
-            return outgoing
-        }
+        // 字号变化后由所在页面调用 setNeedsUpdateConfiguration 刷新。
+        configuration.setTitleFont(AppTypography.font(basePointSize: 12, weight: .medium))
         var background = UIBackgroundConfiguration.clear()
         background.strokeColor = .separator
         background.strokeWidth = 0.75

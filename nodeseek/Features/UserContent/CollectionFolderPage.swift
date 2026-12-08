@@ -43,11 +43,7 @@ final class CollectionFolderPage: UIViewController, UITableViewDataSource {
             config.title = UserContentL10n.text("从未分类导入")
             config.baseForegroundColor = .label
             config.baseBackgroundColor = .secondarySystemFill
-            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-                var outgoing = incoming
-                outgoing.font = AppTypography.font(.body)
-                return outgoing
-            }
+            config.setTitleFont(AppTypography.font(.body))
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.onImport?() })
             button.accessibilityIdentifier = "collection-empty-import-button"
             let minimumHeight = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)

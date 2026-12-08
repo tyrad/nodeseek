@@ -61,11 +61,7 @@ final class DetailVoteView: UIView {
         config.titleLineBreakMode = .byWordWrapping
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8)
         let font = AppTypography.font(.body, compatibleWith: traitCollection)
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = font
-            return outgoing
-        }
+        config.setTitleFont(font)
         button.configuration = config
         button.contentHorizontalAlignment = .leading
         button.accessibilityIdentifier = identifier

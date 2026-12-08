@@ -48,11 +48,7 @@ final class PostListSortToggleButton: UIButton {
         configuration.title = expanded ? title : nil
         configuration.titleLineBreakMode = .byTruncatingTail
         let font = titleFont
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var attributes = incoming
-            attributes.font = font
-            return attributes
-        }
+        configuration.setTitleFont(font)
         self.configuration = configuration
         titleLabel?.alpha = expanded ? 1 : 0
         backgroundColor = expanded ? .secondarySystemBackground : .clear

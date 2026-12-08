@@ -88,11 +88,7 @@ final class SearchScopeTabsView: UIControl {
             configuration.background.backgroundColor = isSelected ? .label : .clear
             configuration.baseForegroundColor = isSelected ? .systemBackground : .secondaryLabel
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
-            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-                var outgoing = incoming
-                outgoing.font = AppTypography.font(basePointSize: 15, weight: isSelected ? .semibold : .medium)
-                return outgoing
-            }
+            configuration.setTitleFont(AppTypography.font(basePointSize: 15, weight: isSelected ? .semibold : .medium))
             button.configuration = configuration
             button.accessibilityTraits = isSelected ? [.button, .selected] : .button
         }

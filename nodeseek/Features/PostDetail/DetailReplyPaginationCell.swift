@@ -168,11 +168,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
             config.baseForegroundColor = .systemBackground
         }
         let font = AppTypography.monospacedDigitFont(exactPointSize: chipFont.pointSize, weight: selected ? .semibold : .regular)
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = font
-            return attributes
-        }
+        config.setTitleFont(font)
 
         let button = UIButton(configuration: config)
         let target: Int?

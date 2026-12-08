@@ -30,11 +30,7 @@ final class LayoutChooserViewController: UIViewController {
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule
         configuration.title = "确认切换"
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 17, weight: .semibold)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 17, weight: .semibold))
         let button = UIButton(configuration: configuration)
         button.accessibilityIdentifier = "layout-chooser-confirm-button"
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -54,11 +50,7 @@ final class LayoutChooserViewController: UIViewController {
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule
         configuration.title = "开始使用"
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 17, weight: .semibold)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 17, weight: .semibold))
         let button = UIButton(configuration: configuration)
         button.accessibilityIdentifier = "layout-chooser-start-button"
         button.translatesAutoresizingMaskIntoConstraints = false

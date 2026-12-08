@@ -715,11 +715,7 @@ private final class MeProfileCardView: UIControl {
         configuration.cornerStyle = .capsule
         configuration.title = "登录"
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 16, bottom: 7, trailing: 16)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 15, weight: .semibold)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 15, weight: .semibold))
         loginButton.configuration = configuration
         loginButton.accessibilityIdentifier = "me-login-button"
         loginButton.setContentHuggingPriority(.required, for: .horizontal)

@@ -25,10 +25,10 @@ struct CheckInStatisticsRoot: View {
             } else if resolved {
                 VStack(spacing: 10) {
                     Image(systemName: "person.crop.circle")
-                        .font(.largeTitle)
+                        .font(.fixed(.largeTitle))
                         .foregroundStyle(.tertiary)
                     Text(UserContentL10n.text("登录后可查看签到统计"))
-                        .font(.system(size: AppTextSizeSettings.adjustedPointSize(basePointSize: 15)))
+                        .font(.app(basePointSize: 15))
                         .foregroundStyle(.secondary)
                 }
                 .padding(24)
@@ -67,7 +67,7 @@ struct CheckInStatisticsScreen: View {
     private let calendar = CheckInLedger.calendar
 
     private func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: AppTextSizeSettings.adjustedPointSize(basePointSize: size, pointOffset: pointOffset), weight: weight)
+        .app(basePointSize: size, weight: weight, pointOffset: pointOffset)
     }
 
     var body: some View {
@@ -190,7 +190,7 @@ struct CheckInStatisticsScreen: View {
             }
         } label: {
             Image(systemName: direction < 0 ? "chevron.backward" : "chevron.forward")
-                .font(.footnote.weight(.semibold))
+                .font(.fixed(.footnote).weight(.semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 30, height: 30)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
@@ -330,7 +330,7 @@ struct CheckInStatisticsScreen: View {
             if points.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "chart.xyaxis.line")
-                        .font(.title2)
+                        .font(.fixed(.title2))
                         .foregroundStyle(.tertiary)
                     Text(UserContentL10n.text(summary.isComplete ? "暂无签到收益" : "已读取范围内暂无签到收益"))
                         .font(font(13))
@@ -741,7 +741,7 @@ struct CheckInStatisticsScreen: View {
                         .monospacedDigit()
                         .foregroundStyle(avgColor)
                     Image(systemName: "chevron.forward")
-                        .font(.caption.weight(.semibold))
+                        .font(.fixed(.caption).weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
             }

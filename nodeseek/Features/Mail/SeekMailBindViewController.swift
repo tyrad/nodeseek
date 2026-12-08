@@ -35,7 +35,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
         configuration.buttonSize = .large
-        configuration.titleTextAttributesTransformer = Self.titleFont(.body)
+        configuration.setTitleFont(AppTypography.font(.body))
         let button = UIButton(configuration: configuration)
         button.accessibilityIdentifier = "seek-mail-bind-save"
         button.configurationUpdateHandler = { [weak self] button in
@@ -149,7 +149,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         pasteConfiguration.cornerStyle = .capsule
         pasteConfiguration.baseForegroundColor = .label
         pasteConfiguration.buttonSize = .small
-        pasteConfiguration.titleTextAttributesTransformer = Self.titleFont(.subheadline)
+        pasteConfiguration.setTitleFont(AppTypography.font(.subheadline))
         let pasteButton = UIButton(configuration: pasteConfiguration)
         pasteButton.accessibilityIdentifier = "seek-mail-bind-paste"
         pasteButton.addAction(UIAction { [weak self] _ in self?.pasteTapped() }, for: .touchUpInside)
@@ -203,7 +203,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         linkConfiguration.imagePadding = 4
         linkConfiguration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
         linkConfiguration.baseForegroundColor = .label
-        linkConfiguration.titleTextAttributesTransformer = Self.titleFont(.body)
+        linkConfiguration.setTitleFont(AppTypography.font(.body))
         let linkButton = UIButton(configuration: linkConfiguration)
         linkButton.accessibilityIdentifier = "seek-mail-bind-open-console"
         linkButton.addAction(UIAction { [weak self] _ in self?.openConsole() }, for: .touchUpInside)
@@ -337,14 +337,6 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
     }
 
     /// 按钮默认标题字号是系统默认档的固定值，换成对应样式的 App 字号。
-    private static func titleFont(_ style: UIFont.TextStyle) -> UIConfigurationTextAttributesTransformer {
-        UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(style)
-            return outgoing
-        }
-    }
-
     private static func makeDisclosureButton(title: String, symbolName: String) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         configuration.title = title
@@ -352,7 +344,7 @@ final class SeekMailBindViewController: UIViewController, UITextFieldDelegate {
         configuration.imagePadding = 10
         configuration.baseForegroundColor = .label
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 36)
-        configuration.titleTextAttributesTransformer = titleFont(.body)
+        configuration.setTitleFont(AppTypography.font(.body))
         let button = UIButton(configuration: configuration)
         button.contentHorizontalAlignment = .leading
         let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))

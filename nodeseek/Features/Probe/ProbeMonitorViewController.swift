@@ -365,11 +365,7 @@ final class ProbeMonitorViewController: UIViewController {
         config.baseBackgroundColor = .label
         config.baseForegroundColor = .systemBackground
         config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 22, bottom: 10, trailing: 22)
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(.body)
-            return outgoing
-        }
+        config.setTitleFont(AppTypography.font(.body))
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.presentEditor(for: nil) })
         button.accessibilityIdentifier = "probe-empty-add"
         let stack = UIStackView(arrangedSubviews: [icon, title, body, button])

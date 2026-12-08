@@ -459,11 +459,7 @@ final class UserProfileViewController: UIViewController {
         )
         configuration.imagePadding = 4
         configuration.title = title
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = AppTypography.font(basePointSize: 14, weight: .semibold)
-            return attributes
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 14, weight: .semibold))
         configuration.baseForegroundColor = .label
         configuration.background.backgroundColor = .tertiarySystemFill
         configuration.cornerStyle = .capsule

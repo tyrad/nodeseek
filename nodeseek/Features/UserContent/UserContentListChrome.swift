@@ -111,11 +111,7 @@ final class UserContentErrorView: UIStackView {
         configuration.title = UserContentL10n.text("重试")
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(.body)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(.body))
         retryButton.configuration = configuration
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
 

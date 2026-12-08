@@ -102,11 +102,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
         var doneConfiguration = UIButton.Configuration.plain()
         doneConfiguration.title = "完成"
         doneConfiguration.baseForegroundColor = .label
-        doneConfiguration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var updated = attributes
-            updated.font = AppTypography.font(.body).withSymbolicTraits(.traitBold)
-            return updated
-        }
+        doneConfiguration.setTitleFont(AppTypography.font(.body).withSymbolicTraits(.traitBold))
         let doneButton = UIButton(configuration: doneConfiguration)
         doneButton.setContentHuggingPriority(.required, for: .horizontal)
         doneButton.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)

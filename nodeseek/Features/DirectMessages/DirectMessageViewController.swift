@@ -471,7 +471,7 @@ final class DirectMessageViewController: UIViewController {
         latestConfig.baseForegroundColor = .label
         latestConfig.title = DirectMessageL10n.text("最新消息")
         latestConfig.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
-        latestConfig.titleTextAttributesTransformer = buttonTypography(.footnote, weight: .semibold)
+        latestConfig.setTitleFont(DirectMessageCell.font(.footnote, weight: .semibold))
         latest.configuration = latestConfig
         latest.addTarget(self, action: #selector(latestTapped), for: .touchUpInside)
         latest.isHidden = true
@@ -570,7 +570,7 @@ final class DirectMessageViewController: UIViewController {
         actionConfig.baseForegroundColor = .systemBackground
         actionConfig.cornerStyle = .capsule
         actionConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 22, bottom: 10, trailing: 22)
-        actionConfig.titleTextAttributesTransformer = buttonTypography(.body, weight: .medium)
+        actionConfig.setTitleFont(DirectMessageCell.font(.body, weight: .medium))
         stateAction.configuration = actionConfig
         stateAction.addTarget(self, action: #selector(stateActionTapped), for: .touchUpInside)
         stateAction.accessibilityIdentifier = "direct-message-state-action"
@@ -614,23 +614,14 @@ final class DirectMessageViewController: UIViewController {
         placeholder.font = input.font
         stateLabel.font = input.font
         deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium)
-        stateAction.configuration?.titleTextAttributesTransformer = buttonTypography(.body, weight: .medium)
-        latest.configuration?.titleTextAttributesTransformer = buttonTypography(.footnote, weight: .semibold)
+        stateAction.configuration?.setTitleFont(DirectMessageCell.font(.body, weight: .medium))
+        latest.configuration?.setTitleFont(DirectMessageCell.font(.footnote, weight: .semibold))
         peerTitleButton.updateTypography()
         updateDraft()
         Task { [weak self] in
             guard let self else { return }
             await prepareLayouts(for: visibleRowsToLayout())
             if isSessionVerified { reloadRows(anchor: anchor, stickToBottom: stickToBottom) }
-        }
-    }
-
-    private func buttonTypography(_ textStyle: UIFont.TextStyle, weight: UIFont.Weight = .regular) -> UIConfigurationTextAttributesTransformer {
-        let font = DirectMessageCell.font(textStyle, weight: weight)
-        return UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = font
-            return attributes
         }
     }
 
@@ -1032,7 +1023,7 @@ final class DirectMessageViewController: UIViewController {
         var config = UIButton.Configuration.filled()
         config.cornerStyle = .capsule
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15, weight: .bold)
-        config.titleTextAttributesTransformer = buttonTypography(.footnote, weight: .semibold)
+        config.setTitleFont(DirectMessageCell.font(.footnote, weight: .semibold))
 
         let label: String
         var statusIconName: String?

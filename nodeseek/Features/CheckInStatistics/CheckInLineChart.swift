@@ -196,7 +196,7 @@ private struct CheckInSwiftChartView: View {
                 .annotation(position: .overlay) {
                     if showsLabel(for: unloaded) {
                         Text(UserContentL10n.text("未读取区间"))
-                            .font(.caption2)
+                            .font(.fixed(.caption2))
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -285,11 +285,11 @@ private struct CheckInSwiftChartView: View {
                     AxisValueLabel {
                         if isBaseline {
                             Text(UserContentL10n.text("保底5"))
-                                .font(.caption2.weight(.semibold))
+                                .font(.fixed(.caption2).weight(.semibold))
                                 .foregroundStyle(.secondary)
                         } else {
                             Text(num.formatted(.number.precision(.fractionLength(0))))
-                                .font(.caption2)
+                                .font(.fixed(.caption2))
                                 .monospacedDigit()
                                 .foregroundStyle(colorScheme == .dark ? Color.secondary.opacity(0.8) : Color.secondary.opacity(0.65))
                         }
@@ -304,7 +304,7 @@ private struct CheckInSwiftChartView: View {
                     let isFirst = date == xTicks.first
                     AxisValueLabel(anchor: isLast ? .topTrailing : (isFirst ? .topLeading : .top)) {
                         Text(CheckInLineChart.axisDateLabel(date, scope: scope))
-                            .font(.caption2)
+                            .font(.fixed(.caption2))
                             .monospacedDigit()
                             .foregroundStyle(colorScheme == .dark ? Color.secondary.opacity(0.8) : Color.secondary.opacity(0.65))
                     }
@@ -388,7 +388,7 @@ private struct CheckInFallbackAreaChart: View {
                         style: isBaseline ? StrokeStyle(lineWidth: 1.2, dash: [3.5, 3.5]) : StrokeStyle(lineWidth: 0.6)
                     )
                     Text(isBaseline ? UserContentL10n.text("保底5") : tick.formatted(.number.precision(.fractionLength(0))))
-                        .font(.caption2.weight(isBaseline ? .semibold : .regular))
+                        .font(.fixed(.caption2).weight(isBaseline ? .semibold : .regular))
                         .monospacedDigit()
                         .foregroundStyle(isBaseline ? .secondary : .tertiary)
                         .position(x: padL + plotW + 20, y: yOf(tick))
@@ -436,7 +436,7 @@ private struct CheckInFallbackAreaChart: View {
 
                 ForEach(xTicks, id: \.self) { tick in
                     Text(CheckInLineChart.axisDateLabel(tick, scope: scope))
-                        .font(.caption2)
+                        .font(.fixed(.caption2))
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
                         .position(x: xOf(tick), y: proxy.size.height - 9)

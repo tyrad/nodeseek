@@ -633,11 +633,7 @@ final class ProfileEditStatusView: UIView {
         configuration.cornerStyle = .capsule
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(.body)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(.body))
         let button = UIButton(configuration: configuration)
         button.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .touchUpInside)
         return button

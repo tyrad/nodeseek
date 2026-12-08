@@ -108,11 +108,7 @@ extension UIButton {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
         )
         configuration.imagePadding = 3
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-            var attributes = attributes
-            attributes.font = AppTypography.font(basePointSize: 14, weight: .semibold)
-            return attributes
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 14, weight: .semibold))
         configuration.baseForegroundColor = followed ? .secondaryLabel : .systemBackground
         configuration.background.backgroundColor = followed ? .tertiarySystemFill : .label
         configuration.cornerStyle = .capsule

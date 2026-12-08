@@ -88,11 +88,6 @@ enum PostDetailReplySendButtonStyle {
     static let foregroundColor = UIColor.systemBackground
     static let backgroundColor = UIColor.label
     static var font: UIFont { AppTypography.font(basePointSize: 13, weight: .semibold) }
-    static let titleAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-        var outgoing = incoming
-        outgoing.font = font
-        return outgoing
-    }
     static let activityIndicatorColorTransformer = UIConfigurationColorTransformer { _ in
         foregroundColor
     }
@@ -523,7 +518,7 @@ class PostDetailViewController: UIViewController {
         configuration.baseForegroundColor = PostDetailReplySendButtonStyle.foregroundColor
         configuration.background.backgroundColor = PostDetailReplySendButtonStyle.backgroundColor
         configuration.background.cornerRadius = 8
-        configuration.titleTextAttributesTransformer = PostDetailReplySendButtonStyle.titleAttributesTransformer
+        configuration.setTitleFont(PostDetailReplySendButtonStyle.font)
         configuration.activityIndicatorColorTransformer = PostDetailReplySendButtonStyle.activityIndicatorColorTransformer
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
         button.configuration = configuration
@@ -569,11 +564,7 @@ class PostDetailViewController: UIViewController {
         configuration.imagePadding = 4
         configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in .secondaryLabel }
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.monospacedDigitFont(basePointSize: 13, weight: .semibold)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.monospacedDigitFont(basePointSize: 13, weight: .semibold))
         button.configuration = configuration
         if #unavailable(iOS 26.0) {
             button.layer.shadowColor = UIColor.black.cgColor

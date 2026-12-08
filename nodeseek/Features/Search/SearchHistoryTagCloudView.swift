@@ -35,11 +35,7 @@ final class SearchHistoryTagCloudView: UIView {
         configuration.imagePadding = 2
         configuration.baseForegroundColor = .secondaryLabel
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 0)
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 13, weight: .regular)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 13, weight: .regular))
 
         let button = UIButton(type: .system)
         button.configuration = configuration
@@ -223,11 +219,7 @@ final class SearchHistoryChipButton: UIButton {
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 14, bottom: 7, trailing: trailing)
         configuration.titleLineBreakMode = .byTruncatingTail
-        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = AppTypography.font(basePointSize: 14, weight: .regular)
-            return outgoing
-        }
+        configuration.setTitleFont(AppTypography.font(basePointSize: 14, weight: .regular))
         self.configuration = configuration
         contentHorizontalAlignment = .leading
         accessibilityLabel = tag.map { "\(title)，\($0)" } ?? title

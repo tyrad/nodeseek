@@ -92,7 +92,7 @@ final class PostListView: UIView {
         config.title = NSLocalizedString("challenge.action", tableName: "PostList", comment: "")
         config.cornerStyle = .capsule
         config.buttonSize = .large
-        config.titleTextAttributesTransformer = PostListView.errorButtonTitleTransformer
+        config.setTitleFont(AppTypography.font(.body))
         let button = UIButton(configuration: config)
         button.addAction(UIAction { [weak self] _ in self?.webAction?() }, for: .touchUpInside)
         button.accessibilityIdentifier = "post-list-first-page-web-button"
@@ -224,7 +224,7 @@ final class PostListView: UIView {
         retryConfiguration.title = NSLocalizedString("重试", tableName: "Search", comment: "")
         retryConfiguration.cornerStyle = .capsule
         retryConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)
-        retryConfiguration.titleTextAttributesTransformer = Self.errorButtonTitleTransformer
+        retryConfiguration.setTitleFont(AppTypography.font(.body))
         retryButton.configuration = retryConfiguration
         retryButton.isHidden = !isError
         errorMessageLabel.text = message
@@ -296,12 +296,6 @@ final class PostListView: UIView {
         tableView.visibleCells.forEach { cell in
             (cell as? PostSummaryCell)?.applyCurrentTheme()
         }
-    }
-
-    private static let errorButtonTitleTransformer = UIConfigurationTextAttributesTransformer { incoming in
-        var outgoing = incoming
-        outgoing.font = AppTypography.font(.body)
-        return outgoing
     }
 
     private func updateErrorTextSize() {
