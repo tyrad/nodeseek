@@ -21,6 +21,12 @@ final class AvatarImageLoader {
     static let shared = AvatarImageLoader()
 
     private let downloader: ImageDownloader
+    // 单独的下载器避免同一 URL 的回源请求被合并到正在进行的普通加载。
+    private lazy var originDownloader: ImageDownloader = {
+        let downloader = AvatarImageLoadingOptions.makeDownloader(name: "NodeSeekAvatarOrigin")
+        downloader.downloadTimeout = 20
+        return downloader
+    }()
     private let cookieSession: NodeSeekCookieSessionManaging
     private var activeRequestTokens: [ObjectIdentifier: UUID] = [:]
     private var activePrefetchers: [UUID: ImagePrefetcher] = [:]
@@ -36,6 +42,23 @@ final class AvatarImageLoader {
     init(cookieSession: NodeSeekCookieSessionManaging) {
         self.cookieSession = cookieSession
         self.downloader = AvatarImageLoadingOptions.makeDownloader()
+    }
+
+    /// 返回可直接显示的头像。回源成功并解码后才更新缓存。
+    func avatarImage(from url: URL?, refreshFromOrigin: Bool) async -> UIImage? {
+        guard let url = ImageURLResolver.resolve(url) else { return nil }
+        let options = refreshFromOrigin
+            ? AvatarImageLoadingOptions.makeOptions(downloader: originDownloader, refreshFromOrigin: true) + [.forceRefresh]
+            : kingfisherOptions
+        let manager = KingfisherManager.shared
+        do {
+            return try await manager.retrieveImage(with: url, options: options).image
+        } catch let error as KingfisherError where AvatarImageLoadFailure.isHTMLPayload(error) && !Task.isCancelled {
+            await cookieSession.prepareMediaRequest()
+            return try? await manager.retrieveImage(with: url, options: options).image
+        } catch {
+            return nil
+        }
     }
 
     /// 提前把头像放进内存缓存：磁盘已有的直接读入内存，没有的先下载。

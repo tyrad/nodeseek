@@ -8,6 +8,8 @@ import UIKit
 
 /// 原生的个人信息编辑页：头像、Bio、签名、Readme。每一项单独保存，签名和 Readme 复用发帖编辑器。
 final class ProfileEditViewController: UIViewController {
+    var onAvatarUploaded: ((UIImage) -> Void)?
+
     private enum Row: Int, CaseIterable {
         case bio
         case signature
@@ -377,7 +379,8 @@ final class ProfileEditViewController: UIViewController {
             do {
                 try await avatarUploader.upload(pngData: data)
                 guard let self else { return }
-                await AvatarImageLoadingOptions.refreshFromOrigin(url: account.avatarURL)
+                let refreshed = await AvatarImageLoader.shared.avatarImage(from: account.avatarURL, refreshFromOrigin: true)
+                onAvatarUploaded?(refreshed ?? image)
                 headerView.setUploading(false, preview: image)
                 BottomToast.show(Self.text("头像已更新"), in: view)
             } catch {

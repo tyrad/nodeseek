@@ -31,7 +31,8 @@ final class MeViewController: UIViewController {
     private let scrollView = UIScrollView()
     private let refreshControl = UIRefreshControl()
     private let contentStack = UIStackView()
-    private lazy var profileCard = MeProfileCardView { [weak self] destination in
+    private let avatarView: MeProfileAvatarView
+    private lazy var profileCard = MeProfileCardView(avatarView: avatarView) { [weak self] destination in
         self?.openStat(destination)
     }
     private let discussionsRow = MeListRowView(symbolName: "doc.text", title: "我的帖子")
@@ -48,12 +49,14 @@ final class MeViewController: UIViewController {
         accountController: PostListSideMenuAccountController? = nil,
         client: NodeSeekUserContentClient? = nil,
         notificationClient: NodeSeekNotificationClientProtocol? = nil,
-        visitedStore: VisitedPostStoreProtocol? = nil
+        visitedStore: VisitedPostStoreProtocol? = nil,
+        avatarView: MeProfileAvatarView? = nil
     ) {
         self.accountController = accountController ?? PostListSideMenuAccountController()
         self.client = client ?? NodeSeekUserContentClient()
         self.notificationClient = notificationClient ?? NodeSeekNotificationClient()
         self.visitedStore = visitedStore ?? VisitedPostStore.shared
+        self.avatarView = avatarView ?? MeProfileAvatarView()
         super.init(nibName: nil, bundle: nil)
         title = "我的"
     }
@@ -119,6 +122,7 @@ final class MeViewController: UIViewController {
         isPageVisible = true
         // 每次出现都刷新：账号走缓存（登录后已标记过期），资料与通知未读数直接请求
         accountController.refreshIfNeeded()
+        avatarView.retryIfNeeded()
         loadProfile()
         refreshNotificationUnreadCount()
     }
@@ -267,21 +271,17 @@ final class MeViewController: UIViewController {
     @objc private func pullToRefresh() {
         Task { [weak self] in
             guard let self else { return }
+            defer { refreshControl.endRefreshing() }
             // 先等账号刷新回来，避免用游客或上一个账号去拉资料和头像
             await accountController.refreshNow()
-            guard account.isLoggedIn else {
-                refreshControl.endRefreshing()
-                return
-            }
+            guard account.isLoggedIn else { return }
             refreshNotificationUnreadCount()
             // 正在请求的资料作废，重新拉一次最新的
             loadingUID = nil
             loadProfile()
             let profileTask = loadTask
-            await AvatarImageLoadingOptions.refreshFromOrigin(url: account.avatarURL)
+            await avatarView.refresh()
             await profileTask?.value
-            render()
-            refreshControl.endRefreshing()
         }
     }
 
@@ -334,8 +334,12 @@ final class MeViewController: UIViewController {
             navigationController?.pushViewController(NodeSeekWebViewController(url: NodeSeekSite.profileSettingsURL), animated: true)
             return
         }
-        let editor = ProfileEditViewController(uid: uid, account: account) { [weak self] in
+        let editedAccount = account
+        let editor = ProfileEditViewController(uid: uid, account: editedAccount) { [weak self] in
             self?.didLogOut()
+        }
+        editor.onAvatarUploaded = { [weak avatarView] image in
+            avatarView?.showUploadedAvatar(image, for: editedAccount)
         }
         navigationController?.pushViewController(editor, animated: true)
     }
@@ -522,13 +526,8 @@ private final class MeProfileCardView: UIControl {
     var onLoginTap: (() -> Void)?
     var onSwitchAccountTap: (() -> Void)?
 
-    private static let defaultAvatarImage = UIImage(
-        systemName: "person",
-        withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .regular)
-    )
-
     private let headerView = UIControl()
-    private let avatarImageView = UIImageView()
+    private let avatarView: MeProfileAvatarView
     private let nameLabel = UILabel()
     private let metaLabel = UILabel()
     private lazy var memberHeaderHeight = headerView.heightAnchor.constraint(greaterThanOrEqualToConstant: 0)
@@ -553,7 +552,11 @@ private final class MeProfileCardView: UIControl {
     private let todayLabel = UILabel()
     private let levelBar = MeProgressBar()
 
-    init(onStatTap: @escaping (MeStatDestination) -> Void) {
+    init(
+        avatarView: MeProfileAvatarView,
+        onStatTap: @escaping (MeStatDestination) -> Void
+    ) {
+        self.avatarView = avatarView
         statViews = [
             UserProfileStatView(value: "–", title: "等级"),
             UserProfileStatView(value: "–", title: "鸡腿") { onStatTap(.credit) },
@@ -634,9 +637,7 @@ private final class MeProfileCardView: UIControl {
         setSwitchAccountVisible(true)
         loginButton.isHidden = true
 
-        ImageLoad.url(account.avatarURL)
-            .toAvatar(requestID: account.profileURL?.lastPathComponent ?? account.displayName)
-            .into(avatarImageView)
+        avatarView.render(for: account)
 
         let values: [String] = profile.map {
             ["Lv \($0.rank)", "\($0.coin)", "\($0.stardust)", "\($0.fans)", "\($0.follows)"]
@@ -667,8 +668,7 @@ private final class MeProfileCardView: UIControl {
         setSwitchAccountVisible(showsSwitchAccount)
         loginButton.isHidden = false
         updateAccessibility(loggedIn: false)
-        AvatarImageLoader.shared.cancel(on: avatarImageView)
-        avatarImageView.image = Self.defaultAvatarImage
+        avatarView.render(for: nil)
         statsSeparator.isHidden = true
         statsStack.isHidden = true
         levelSeparator.isHidden = true
@@ -691,14 +691,6 @@ private final class MeProfileCardView: UIControl {
     }
 
     private func setupHeader() {
-        avatarImageView.contentMode = .scaleAspectFill
-        avatarImageView.clipsToBounds = true
-        avatarImageView.layer.cornerRadius = 16
-        avatarImageView.layer.cornerCurve = .continuous
-        avatarImageView.backgroundColor = .tertiarySystemFill
-        avatarImageView.tintColor = .tertiaryLabel
-        avatarImageView.translatesAutoresizingMaskIntoConstraints = false
-
         nameLabel.textColor = ReadingColors.text
         metaLabel.textColor = .secondaryLabel
         metaLabel.numberOfLines = 2
@@ -727,17 +719,16 @@ private final class MeProfileCardView: UIControl {
         textStack.spacing = 4
         textStack.isUserInteractionEnabled = false
 
-        let row = UIStackView(arrangedSubviews: [avatarImageView, textStack, switchAccountPlaceholder, loginButton])
+        let row = UIStackView(arrangedSubviews: [avatarView, textStack, switchAccountPlaceholder, loginButton])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 14
         row.translatesAutoresizingMaskIntoConstraints = false
-        avatarImageView.isUserInteractionEnabled = false
         headerView.addSubview(row)
 
         NSLayoutConstraint.activate([
-            avatarImageView.widthAnchor.constraint(equalToConstant: 64),
-            avatarImageView.heightAnchor.constraint(equalToConstant: 64),
+            avatarView.widthAnchor.constraint(equalToConstant: 64),
+            avatarView.heightAnchor.constraint(equalToConstant: 64),
             row.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
             row.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -16),
             row.topAnchor.constraint(equalTo: headerView.topAnchor, constant: 16),
