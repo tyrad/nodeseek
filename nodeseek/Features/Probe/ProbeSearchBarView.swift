@@ -16,8 +16,8 @@ final class ProbeSearchBarView: UIView, UITextFieldDelegate {
     private var cancelHiddenConstraint: NSLayoutConstraint!
     static let height: CGFloat = 46
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(textBasePointSize: CGFloat) {
+        super.init(frame: .zero)
         capsule.layer.cornerRadius = Self.height / 2
         capsule.layer.cornerCurve = .continuous
         capsule.clipsToBounds = true
@@ -33,7 +33,7 @@ final class ProbeSearchBarView: UIView, UITextFieldDelegate {
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         icon.setContentHuggingPriority(.required, for: .horizontal)
         textField.placeholder = "搜索名称、地区、分组"
-        textField.font = AppTypography.font(basePointSize: 16)
+        textField.font = AppTypography.font(basePointSize: textBasePointSize)
         textField.textColor = .label
         textField.clearButtonMode = .whileEditing
         textField.returnKeyType = .search

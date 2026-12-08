@@ -9,7 +9,7 @@ final class ProbeMonitorViewController: UIViewController {
     private let chipsView = ProbeFilterChipsView()
     private let errorLabel = ProbeStyle.label(AppTypography.font(basePointSize: 12, weight: .medium), .systemRed, lines: 0)
     private let headerContainer = UIView()
-    private let searchBar = ProbeSearchBarView()
+    private let searchBar = ProbeSearchBarView(textBasePointSize: 14)
     private lazy var emptyView = makeEmptyView()
     private var relativeTimer: Timer?
     #if DEBUG && targetEnvironment(simulator)

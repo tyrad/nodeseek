@@ -17,7 +17,7 @@ final class SeekMailInboxViewController: UIViewController {
     var onOpenSettings: (() -> Void)?
 
     /// 不用系统 searchController：iOS 26 会把它放到底部并占用导航栈的底部安全区，返回时底部 Tab 会跳一下。
-    let searchBar = ProbeSearchBarView()
+    let searchBar = ProbeSearchBarView(textBasePointSize: 16)
     private let searchContainer = UIView()
 
     private let tableView = UITableView(frame: .zero, style: .plain)
