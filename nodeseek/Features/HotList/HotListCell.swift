@@ -125,10 +125,7 @@ final class HotListCell: UITableViewCell {
         representedPostID = String(entry.postID)
         rankLabel.text = "\(rank)"
         let isTop = rank <= 3
-        rankLabel.font = UIFont.monospacedDigitSystemFont(
-            ofSize: AppTextSizeSettings.adjustedPointSize(basePointSize: isTop ? 19 : 16),
-            weight: isTop ? .heavy : .medium
-        )
+        rankLabel.font = AppTypography.monospacedDigitFont(basePointSize: isTop ? 19 : 16, weight: isTop ? .heavy : .medium)
         rankLabel.textColor = isTop ? .label : .secondaryLabel
         titleLabel.text = entry.title
         titleLabel.textColor = isVisited ? .secondaryLabel : ReadingColors.unreadTitle
@@ -180,7 +177,7 @@ final class HotListCell: UITableViewCell {
         for (index, item) in items.enumerated() {
             let color: UIColor = item.2 ? .label : .secondaryLabel
             let attributes: [NSAttributedString.Key: Any] = [
-                .font: item.2 ? UIFont.systemFont(ofSize: font.pointSize, weight: .semibold) : font,
+                .font: item.2 ? AppTypography.font(exactPointSize: font.pointSize, weight: .semibold) : font,
                 .foregroundColor: color
             ]
             if index > 0 { result.append(NSAttributedString(string: "  ", attributes: attributes)) }

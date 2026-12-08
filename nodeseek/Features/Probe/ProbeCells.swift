@@ -37,10 +37,10 @@ struct ProbeRowContent {
         let text = NSMutableAttributedString()
         func add(_ string: String, _ color: UIColor = .secondaryLabel, bold: Bool = false) {
             if text.length > 0 {
-                text.append(NSAttributedString(string: " · ", attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.tertiaryLabel]))
+                text.append(NSAttributedString(string: " · ", attributes: [.font: AppTypography.font(exactPointSize: 12), .foregroundColor: UIColor.tertiaryLabel]))
             }
             text.append(NSAttributedString(string: string, attributes: [
-                .font: UIFont.systemFont(ofSize: 12, weight: bold ? .semibold : .regular), .foregroundColor: color,
+                .font: AppTypography.font(exactPointSize: 12, weight: bold ? .semibold : .regular), .foregroundColor: color,
             ]))
         }
         if let expiry = summary?.expiry {

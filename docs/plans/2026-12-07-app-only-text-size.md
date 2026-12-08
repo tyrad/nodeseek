@@ -54,6 +54,7 @@
 | 12 | 探针 ✅ `8c19c50` | `Probe/*` | 空态、无结果与出错提示、搜索栏、地球国家列表、添加与编辑探针页跟随 App 字号；监控卡片、概览卡、服务器详情属于仪表盘，数字与标签排得很密，+8 档会截断成「…」，保持固定 |
 | 13 | 运行时公共视图与收尾 ✅ `dc45abc` `f8c8969` `66ccedc` | `AppRuntime/UI/BottomToast.swift`、`AppRuntime/Web/*`、`Me/ProfileEdit/ProfileEditViewController.swift`、`PostList/List/PostListView.swift` | 底部提示、网页验证页与登录页提示、资料编辑页出错态跟随 App 字号；首页列表去掉系统文字大小监听；图片加载失败占位高度参与正文测高，保持固定；`AppTypography` 现有接口都仍在使用，未删减；AGENTS.md 改为新的用法约定 |
 | 14 | iOS 15/16 同样锁定系统字号 | `App/main.swift`、`App/AppDelegate.swift`、`App/SceneDelegate.swift` | 用 `UIApplication` 子类把 App 的系统字号档固定为默认档，替代仅 iOS 17+ 生效的窗口 traitOverrides；窗口的字号上下限对窗口自身无效，已实测排除 |
+| 15 | 清理与检查 | 全局 | 删除系统超大字号专用的排版分支与字号档监听；固定字号统一改用 `AppTypography.font(exactPointSize:)` 等具名接口；新增 `AppTypographyGuardTests` 扫描源码，出现直接写的系统字体或系统字号档接口即失败 |
 
 ## 换算注意
 

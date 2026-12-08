@@ -81,7 +81,7 @@ final class ProbeRingView: UIView {
         ])
         if percent != nil {
             text.append(NSAttributedString(string: "%", attributes: [
-                .font: UIFont.systemFont(ofSize: 8, weight: .semibold), .foregroundColor: textColor,
+                .font: AppTypography.font(exactPointSize: 8, weight: .semibold), .foregroundColor: textColor,
             ]))
         }
         valueLabel.attributedText = text
@@ -274,7 +274,7 @@ final class ProbeHeroCardView: UIView {
             .font: ProbeStyle.digits(17, .semibold), .foregroundColor: palette.secondary,
         ]))
         count.append(NSAttributedString(string: "  在线", attributes: [
-            .font: UIFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: palette.secondary,
+            .font: AppTypography.font(exactPointSize: 12, weight: .semibold), .foregroundColor: palette.secondary,
         ]))
         countLabel.attributedText = count
 

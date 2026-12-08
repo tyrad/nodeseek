@@ -17,7 +17,7 @@ enum SeekMailFont {
     }
 
     static func digits(_ basePointSize: CGFloat, weight: UIFont.Weight) -> UIFont {
-        UIFont.monospacedDigitSystemFont(ofSize: AppTextSizeSettings.adjustedPointSize(basePointSize: basePointSize), weight: weight)
+        AppTypography.monospacedDigitFont(basePointSize: basePointSize, weight: weight)
     }
 
     /// HTML 正文的字号（px），和纯文本正文一致。

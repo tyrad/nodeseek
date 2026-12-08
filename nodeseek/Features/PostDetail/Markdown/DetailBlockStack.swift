@@ -133,7 +133,7 @@ final class DetailBlockStack: UIStackView {
         button.accessibilityIdentifier = "detail-disclosure-\(line)"
         button.contentHorizontalAlignment = .leading
         let label = title.isEmpty ? DetailListStrings.text("details-title") : title
-        let font = UIFont.systemFont(ofSize: appearance?.pointSize ?? AppTypography.commentBodyFont().pointSize, weight: .semibold)
+        let font = AppTypography.font(exactPointSize: appearance?.pointSize ?? AppTypography.commentBodyFont().pointSize, weight: .semibold)
         // 网页左右各留 2em；窄屏和嵌套折叠区按实际宽度收窄留白。
         let horizontalInset = min(2 * font.pointSize, floor(width / 16))
         let bodyWidth = max(1, width - 2 * horizontalInset)

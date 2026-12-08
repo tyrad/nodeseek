@@ -135,6 +135,20 @@ nonisolated enum AppTypography {
         )
     }
 
+    /// 按给定字号原样取系统字体，不再叠加 App 偏移。只用于两类：
+    /// 字号已由 App 字号算出（如正文渲染、在已有字体上换字重），或刻意保持固定（如探针仪表盘）。
+    static func font(exactPointSize: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        UIFont.systemFont(ofSize: exactPointSize, weight: weight)
+    }
+
+    static func monospacedFont(exactPointSize: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        UIFont.monospacedSystemFont(ofSize: exactPointSize, weight: weight)
+    }
+
+    static func monospacedDigitFont(exactPointSize: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        UIFont.monospacedDigitSystemFont(ofSize: exactPointSize, weight: weight)
+    }
+
     static func listTitleFont(pointOffset: CGFloat = AppTextSizeSettings.shared.pointOffset) -> UIFont {
         font(basePointSize: 17, weight: .medium, pointOffset: pointOffset)
     }

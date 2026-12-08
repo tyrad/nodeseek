@@ -48,9 +48,9 @@
 
 ### 动态字号
 - 全 App 文字只跟随 App 内字号设置，不随系统文字大小（Dynamic Type）变化。`NodeSeekApplication`（`App/main.swift`）把整个 App 固定为系统默认字号档，iOS 15 起生效。
-- 界面文字用 `AppTypography.font(_:)`（语义样式）或 `AppTypography.font(basePointSize:weight:)`，等宽用 `monospacedFont` / `monospacedDigitFont`，不要直接写 `UIFont.systemFont` 或 `UIFont.preferredFont`，也不要再设 `adjustsFontForContentSizeCategory`。
+- 界面文字用 `AppTypography.font(_:)`（语义样式）或 `AppTypography.font(basePointSize:weight:)`，等宽用 `monospacedFont` / `monospacedDigitFont`。字号已由 App 字号算出或刻意固定时，用同名的 `exactPointSize:` 版本。不要直接写 `UIFont.systemFont`、`UIFont.preferredFont`、`UIFontMetrics`，也不要读写系统字号档；`AppTypographyGuardTests` 会扫描源码并指出改法。
 - 系统样式列表单元格在 `cellForRowAt` 返回前调用 `AppTypography.applyTextSize(to:)`；`UIButton.Configuration` 在 `titleTextAttributesTransformer` 里换成 App 字号（`.small` 对应 subheadline，`.medium`/`.large` 对应 body）。
-- 以下不跟随 App 字号，用 `AppTypography.preferredFont(forTextStyle:)` 或固定字号，保持系统默认字号：导航栏按钮与标题、键盘工具栏、分段控件与筛选标签、系统分组标题与脚注、图表坐标、探针仪表盘卡片、图片占位。
+- 以下不跟随 App 字号，用 `AppTypography.preferredFont(forTextStyle:)` 或 `font(exactPointSize:)`，保持系统默认字号：导航栏按钮与标题、键盘工具栏、分段控件与筛选标签、系统分组标题与脚注、图表坐标、探针仪表盘卡片、图片占位。
 - 字号变化后同步刷新字体和布局，避免固定高度导致大字号截断、重叠或按钮不可点；必要时允许换行和滚动。
 - 新增或修改文本布局时，验证 App 字号「标准」和最大档；图标与点击区域不得随文字缩小到不可用。
 

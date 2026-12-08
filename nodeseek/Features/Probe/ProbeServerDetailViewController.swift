@@ -489,7 +489,7 @@ final class ProbeDetailTile: UIView {
             .font: ProbeStyle.digits(22), .foregroundColor: color ?? (dimmed ? .secondaryLabel : .label),
         ])
         if metric == .network, value != "—" {
-            text.append(NSAttributedString(string: "/s", attributes: [.font: UIFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: UIColor.secondaryLabel]))
+            text.append(NSAttributedString(string: "/s", attributes: [.font: AppTypography.font(exactPointSize: 11, weight: .bold), .foregroundColor: UIColor.secondaryLabel]))
         }
         valueLabel.attributedText = text
         meter.isHidden = true

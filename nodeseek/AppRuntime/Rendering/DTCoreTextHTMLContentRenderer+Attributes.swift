@@ -136,8 +136,8 @@ nonisolated extension DTCoreTextHTMLContentRenderer {
         let traits = font.fontDescriptor.symbolicTraits
         let weight: UIFont.Weight = traits.contains(.traitBold) ? .semibold : .regular
         let baseFont = isMonospaced(font)
-            ? UIFont.monospacedSystemFont(ofSize: pointSize, weight: weight)
-            : UIFont.systemFont(ofSize: pointSize, weight: weight)
+            ? AppTypography.monospacedFont(exactPointSize: pointSize, weight: weight)
+            : AppTypography.font(exactPointSize: pointSize, weight: weight)
         guard traits.contains(.traitItalic),
               let descriptor = baseFont.fontDescriptor.withSymbolicTraits(
                 baseFont.fontDescriptor.symbolicTraits.union(.traitItalic)

@@ -129,7 +129,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
 
     /// 页码宽度按数字实际测量，三位数页码也不会被挤压；点击区至少 36pt 宽、44pt 高。
     private func width(for item: Item) -> CGFloat {
-        let font = UIFont.monospacedDigitSystemFont(ofSize: chipFont.pointSize, weight: .semibold)
+        let font = AppTypography.monospacedDigitFont(exactPointSize: chipFont.pointSize, weight: .semibold)
         let text = title(for: item).map { ($0 as NSString).size(withAttributes: [.font: font]).width } ?? 0
         let padding: CGFloat = item == .compactPicker ? 28 : 14
         return max(36, chipHeight, ceil(text) + padding)
@@ -167,7 +167,7 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
             config.background.backgroundColor = .label
             config.baseForegroundColor = .systemBackground
         }
-        let font = UIFont.monospacedDigitSystemFont(ofSize: chipFont.pointSize, weight: selected ? .semibold : .regular)
+        let font = AppTypography.monospacedDigitFont(exactPointSize: chipFont.pointSize, weight: selected ? .semibold : .regular)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
             attributes.font = font

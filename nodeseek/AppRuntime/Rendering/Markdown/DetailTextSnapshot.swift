@@ -140,8 +140,8 @@ nonisolated enum DetailTextTypesetter {
                 let gap = NSMutableParagraphStyle()
                 gap.minimumLineHeight = segments[index-1].spacingAfter + segment.spacingBefore
                 gap.maximumLineHeight = gap.minimumLineHeight
-                storage.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: segments[index-1].pointSize), .paragraphStyle: paragraph]))
-                storage.append(NSAttributedString(string: "\n", attributes: [.font: UIFont.systemFont(ofSize: 1), .paragraphStyle: gap]))
+                storage.append(NSAttributedString(string: "\n", attributes: [.font: AppTypography.font(exactPointSize: segments[index-1].pointSize), .paragraphStyle: paragraph]))
+                storage.append(NSAttributedString(string: "\n", attributes: [.font: AppTypography.font(exactPointSize: 1), .paragraphStyle: gap]))
             }
             let pointSize = segment.pointSize
             let start = storage.length
@@ -152,8 +152,8 @@ nonisolated enum DetailTextTypesetter {
                 switch run {
                 case let .text(string, style, url):
                     // 行内代码与正文同字号，靠等宽字体和底色区分。
-                    var font = style.contains(.code) ? UIFont.monospacedSystemFont(ofSize: pointSize, weight: .regular)
-                        : UIFont.systemFont(ofSize: pointSize)
+                    var font = style.contains(.code) ? AppTypography.monospacedFont(exactPointSize: pointSize, weight: .regular)
+                        : AppTypography.font(exactPointSize: pointSize)
                     var options = font.fontDescriptor.symbolicTraits
                     if style.contains(.bold) && !segment.isSignature { options.insert(.traitBold) }
                     if style.contains(.italic) && !segment.isSignature { options.insert(.traitItalic) }

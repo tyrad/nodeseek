@@ -160,7 +160,7 @@ struct PostSummaryLayout: @unchecked Sendable {
         return mutable
     }
 
-    private static let labelDefaultFont = UIFont.systemFont(ofSize: 17)
+    private static let labelDefaultFont = AppTypography.font(exactPointSize: 17)
 
     private static func pixelCeil(_ value: CGFloat, scale: CGFloat) -> CGFloat {
         ceil(value * scale) / scale

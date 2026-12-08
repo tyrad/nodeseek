@@ -57,7 +57,7 @@ enum ProbeStyle {
         ])
         if value != "—" {
             text.append(NSAttributedString(string: unit, attributes: [
-                .font: UIFont.systemFont(ofSize: size * 0.45, weight: .bold), .foregroundColor: color,
+                .font: AppTypography.font(exactPointSize: size * 0.45, weight: .bold), .foregroundColor: color,
             ]))
         }
         return text
@@ -357,7 +357,7 @@ final class ProbeFilterChipsView: UIView {
             config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
             config.baseBackgroundColor = isOn ? .label : ProbeStyle.card
             let title = NSMutableAttributedString(string: filter.title, attributes: [
-                .font: UIFont.systemFont(ofSize: 13, weight: .semibold),
+                .font: AppTypography.font(exactPointSize: 13, weight: .semibold),
                 .foregroundColor: isOn ? UIColor.systemBackground : UIColor.label,
             ])
             title.append(NSAttributedString(string: " \(counts[filter] ?? 0)", attributes: [
@@ -389,7 +389,7 @@ final class ProbeFilterChipsView: UIView {
         config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 0)
         if showsTitle {
             config.attributedTitle = AttributedString(sort.title, attributes: AttributeContainer([
-                .font: UIFont.systemFont(ofSize: 13, weight: .medium),
+                .font: AppTypography.font(exactPointSize: 13, weight: .medium),
             ]))
         } else {
             config.image = UIImage(systemName: "arrow.up.arrow.down")
