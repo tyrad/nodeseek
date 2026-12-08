@@ -244,7 +244,7 @@ final class DetailBlockStack: UIStackView {
             stack.backgroundColor = style.color.withAlphaComponent(0.08)
             stack.layer.cornerRadius = 0
             let title = UILabel()
-            title.font = .systemFont(ofSize: appearance?.pointSize ?? AppTypography.commentBodyFont().pointSize, weight: .semibold)
+            title.font = AppTypography.font(exactPointSize: appearance?.pointSize ?? AppTypography.commentBodyFont().pointSize, weight: .semibold)
             title.textColor = style.color
             title.numberOfLines = 0
             title.text = callout.title.isEmpty ? DetailListStrings.text("callout-\(callout.kind.rawValue)") : callout.title

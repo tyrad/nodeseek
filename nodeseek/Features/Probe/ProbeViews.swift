@@ -43,11 +43,11 @@ enum ProbeStyle {
     static let cardRadius: CGFloat = 20
 
     static func mono(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont {
-        .monospacedSystemFont(ofSize: size, weight: weight)
+        AppTypography.monospacedFont(exactPointSize: size, weight: weight)
     }
 
     static func digits(_ size: CGFloat, _ weight: UIFont.Weight = .heavy) -> UIFont {
-        .monospacedDigitSystemFont(ofSize: size, weight: weight)
+        AppTypography.monospacedDigitFont(exactPointSize: size, weight: weight)
     }
 
     /// “0.9%” 这类数字加较小单位。
@@ -241,7 +241,7 @@ final class ProbeSegmentMeterView: UIView {
 final class ProbeStatusView: UIView {
     private let dot = UIView()
     private let halo = UIView()
-    private let label = ProbeStyle.label(.systemFont(ofSize: 12, weight: .semibold), .secondaryLabel)
+    private let label = ProbeStyle.label(AppTypography.font(exactPointSize: 12, weight: .semibold), .secondaryLabel)
 
     override init(frame: CGRect) {
         super.init(frame: frame)

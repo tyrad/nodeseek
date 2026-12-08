@@ -24,8 +24,8 @@ final class CategoryTabButton: UIButton {
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
-        titleLabel?.font = .systemFont(
-            ofSize: PostListTopBarStyle.Tab.pointSize,
+        titleLabel?.font = AppTypography.font(
+            exactPointSize: PostListTopBarStyle.Tab.pointSize,
             weight: PostListTopBarStyle.Tab.normalWeight
         )
         setTitleColor(.secondaryLabel, for: .normal)
@@ -52,8 +52,8 @@ final class CategoryTabButton: UIButton {
     }
 
     func applySelectedStyle(isSelected: Bool) {
-        titleLabel?.font = .systemFont(
-            ofSize: PostListTopBarStyle.Tab.pointSize,
+        titleLabel?.font = AppTypography.font(
+            exactPointSize: PostListTopBarStyle.Tab.pointSize,
             weight: isSelected ? PostListTopBarStyle.Tab.selectedWeight : PostListTopBarStyle.Tab.normalWeight
         )
         setTitleColor(isSelected ? .label : .secondaryLabel, for: .normal)

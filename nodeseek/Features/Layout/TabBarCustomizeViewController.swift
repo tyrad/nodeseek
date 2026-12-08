@@ -256,7 +256,7 @@ final class TabBarCustomizeViewController: UIViewController {
 
         let label = UILabel()
         label.text = item.title
-        label.font = .systemFont(ofSize: 10, weight: .semibold)
+        label.font = AppTypography.font(exactPointSize: 10, weight: .semibold)
         label.textColor = isSelected ? .label : .secondaryLabel
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true

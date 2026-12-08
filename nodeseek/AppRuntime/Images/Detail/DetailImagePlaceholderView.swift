@@ -19,7 +19,7 @@ final class DetailImagePlaceholderView: UIView {
         iconView.tintColor = .secondaryLabel
         iconView.contentMode = .scaleAspectFit
         label.text = "图片加载失败"
-        label.font = .systemFont(ofSize: 13)
+        label.font = AppTypography.font(exactPointSize: 13)
         label.textColor = .secondaryLabel
         addSubview(iconView)
         addSubview(label)

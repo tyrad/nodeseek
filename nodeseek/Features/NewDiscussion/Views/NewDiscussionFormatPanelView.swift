@@ -46,7 +46,7 @@ final class NewDiscussionFormatPanelView: UIInputView {
 
         let inlineRow = makeRow([
             makeButton(title: "B", font: AppTypography.font(basePointSize: 17, weight: .heavy), snippet: .bold, accessibility: "粗体"),
-            makeButton(title: "I", font: .italicSystemFont(ofSize: AppTextSizeSettings.adjustedPointSize(basePointSize: 17)), snippet: .italic, accessibility: "斜体"),
+            makeButton(title: "I", font: AppTypography.italicFont(basePointSize: 17), snippet: .italic, accessibility: "斜体"),
             makeButton(title: "S", font: AppTypography.font(basePointSize: 17), snippet: .strikethrough, accessibility: "删除线", strikethrough: true),
             makeButton(title: "`code`", font: AppTypography.monospacedFont(basePointSize: 13), snippet: .inlineCode, accessibility: "行内代码")
         ])

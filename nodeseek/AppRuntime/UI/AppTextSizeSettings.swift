@@ -121,6 +121,10 @@ nonisolated enum AppTypography {
         )
     }
 
+    static func italicFont(basePointSize: CGFloat) -> UIFont {
+        UIFont.italicSystemFont(ofSize: AppTextSizeSettings.adjustedPointSize(basePointSize: basePointSize))
+    }
+
     static func monospacedFont(
         basePointSize: CGFloat,
         weight: UIFont.Weight = .regular,

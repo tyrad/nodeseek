@@ -76,7 +76,7 @@ final class UserCreditViewController: UIViewController, UITableViewDataSource, U
     private func setupHeader() {
         let icon = UILabel()
         icon.text = "🍗"
-        icon.font = .systemFont(ofSize: 40)
+        icon.font = AppTypography.font(exactPointSize: 40)
         icon.textAlignment = .center
         icon.isAccessibilityElement = false
         icon.translatesAutoresizingMaskIntoConstraints = false

@@ -23,7 +23,7 @@ final class DetailStardustView: UIStackView {
         footer.accessibilityIdentifier = "stardust-ledger"
         footer.titleLabel?.numberOfLines = 0
         footer.titleLabel?.textAlignment = .center
-        footer.titleLabel?.font = .italicSystemFont(ofSize: AppTextSizeSettings.adjustedPointSize(basePointSize: 12))
+        footer.titleLabel?.font = AppTypography.italicFont(basePointSize: 12)
         footer.setTitleColor(.secondaryLabel, for: .normal)
         footer.addAction(UIAction { [weak self] _ in
             guard let self else { return }

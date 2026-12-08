@@ -174,7 +174,7 @@ final class ProbeMeterRow: UIView {
 final class ProbeServerCardCell: ProbeCardContainerCell {
     static let reuseIdentifier = "ProbeServerCardCell"
 
-    private let titleLabel = ProbeStyle.label(.systemFont(ofSize: 16, weight: .semibold))
+    private let titleLabel = ProbeStyle.label(AppTypography.font(exactPointSize: 16, weight: .semibold))
     private let statusView = ProbeStatusView()
     private let metaLabel = ProbeStyle.label(ProbeStyle.mono(11), .secondaryLabel)
     private let cpuCaption = ProbeStyle.label(ProbeStyle.mono(10.5, .medium), .secondaryLabel)
@@ -315,7 +315,7 @@ final class ProbeServerCompactCell: UITableViewCell {
     }
 
     private let dot = UIView()
-    private let titleLabel = ProbeStyle.label(.systemFont(ofSize: 15, weight: .semibold))
+    private let titleLabel = ProbeStyle.label(AppTypography.font(exactPointSize: 15, weight: .semibold))
     private let metaLabel = ProbeStyle.label(ProbeStyle.mono(10), .secondaryLabel)
     private let cpu = Column(metric: .cpu)
     private let memory = Column(metric: .memory)
@@ -386,7 +386,7 @@ final class ProbeSectionHeaderView: UITableViewHeaderFooterView {
     static let reuseIdentifier = "ProbeSectionHeaderView"
 
     var onToggle: (() -> Void)?
-    private let titleLabel = ProbeStyle.label(.systemFont(ofSize: 13, weight: .semibold), .secondaryLabel)
+    private let titleLabel = ProbeStyle.label(AppTypography.font(exactPointSize: 13, weight: .semibold), .secondaryLabel)
     private let countLabel = ProbeStyle.label(ProbeStyle.mono(11), .tertiaryLabel)
     private let chevron = UIImageView()
     let menuButton = UIButton(type: .system)

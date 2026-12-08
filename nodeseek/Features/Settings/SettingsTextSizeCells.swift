@@ -13,7 +13,7 @@ final class SettingsTextSizeAdjustmentCell: UITableViewCell {
     private let titleLabel: UILabel = {
         let label = UILabel()
         label.text = "字体大小"
-        label.font = .systemFont(ofSize: 17, weight: .regular)
+        label.font = AppTypography.font(exactPointSize: 17, weight: .regular)
         label.textColor = ReadingColors.text
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
@@ -21,7 +21,7 @@ final class SettingsTextSizeAdjustmentCell: UITableViewCell {
 
     private let valueLabel: UILabel = {
         let label = UILabel()
-        label.font = .systemFont(ofSize: 15, weight: .regular)
+        label.font = AppTypography.font(exactPointSize: 15, weight: .regular)
         label.textColor = .secondaryLabel
         label.textAlignment = .right
         label.translatesAutoresizingMaskIntoConstraints = false

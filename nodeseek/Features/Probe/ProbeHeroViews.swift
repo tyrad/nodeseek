@@ -127,16 +127,16 @@ private final class ProbeHeroFooterControl: UIControl {
 final class ProbeHeroCardView: UIView {
     var onSpotlight: ((String) -> Void)?
 
-    private let titleLabel = ProbeStyle.label(.systemFont(ofSize: 17, weight: .bold))
+    private let titleLabel = ProbeStyle.label(AppTypography.font(exactPointSize: 17, weight: .bold))
     private let statusTag = ProbeTagLabel()
-    private let metaLabel = ProbeStyle.label(.systemFont(ofSize: 12, weight: .regular))
+    private let metaLabel = ProbeStyle.label(AppTypography.font(exactPointSize: 12, weight: .regular))
     private let countLabel = UILabel()
     private let rings = (0..<3).map { _ in ProbeRingView() }
-    private let ringCaptions = (0..<3).map { _ in ProbeStyle.label(.systemFont(ofSize: 10, weight: .medium)) }
+    private let ringCaptions = (0..<3).map { _ in ProbeStyle.label(AppTypography.font(exactPointSize: 10, weight: .medium)) }
     private let divider = UIView()
     private let footer = ProbeHeroFooterControl()
     private let footerTag = ProbeTagLabel()
-    private let footerTitle = ProbeStyle.label(.systemFont(ofSize: 14, weight: .semibold))
+    private let footerTitle = ProbeStyle.label(AppTypography.font(exactPointSize: 14, weight: .semibold))
     private let footerDetail = ProbeStyle.label(ProbeStyle.mono(12, .medium))
     private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
     private let glassView = UIVisualEffectView()
@@ -160,10 +160,10 @@ final class ProbeHeroCardView: UIView {
         addSubview(glassView)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        statusTag.font = .systemFont(ofSize: 11, weight: .semibold)
+        statusTag.font = AppTypography.font(exactPointSize: 11, weight: .semibold)
         metaLabel.lineBreakMode = .byTruncatingMiddle
         countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        footerTag.font = .systemFont(ofSize: 11, weight: .semibold)
+        footerTag.font = AppTypography.font(exactPointSize: 11, weight: .semibold)
         footerTag.insets = Self.tagInsets
         footerTitle.lineBreakMode = .byTruncatingTail
         footerTitle.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -298,14 +298,14 @@ final class ProbeHeroCardView: UIView {
             chevron.isHidden = true
             footerDetail.text = nil
             footerTitle.text = card.hasError ? "连接失败，下拉可重试" : "暂无在线服务器的数据"
-            footerTitle.font = .systemFont(ofSize: 13, weight: .regular)
+            footerTitle.font = AppTypography.font(exactPointSize: 13, weight: .regular)
             footerTitle.textColor = palette.secondary
             footer.accessibilityLabel = footerTitle.text
             return
         }
         footerTag.isHidden = false
         chevron.isHidden = false
-        footerTitle.font = .systemFont(ofSize: 14, weight: .semibold)
+        footerTitle.font = AppTypography.font(exactPointSize: 14, weight: .semibold)
         footerTitle.text = spotlight.title
         footerTitle.textColor = palette.primary
         footerDetail.text = spotlight.detail
