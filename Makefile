@@ -4,6 +4,13 @@ SHELL := /bin/bash
 PROJECT ?= nodeseek.xcodeproj
 SCHEME ?= nodeseek
 CONFIGURATION ?= Debug
+# 本地单测优先复用专用开发机；显式目标和发布验证沿用各自的设备选择。
+ifeq ($(MAKECMDGOALS),xcode-test-class)
+ifeq ($(strip $(CI)$(SIMULATOR_ID)$(SIMULATOR_NAME)$(SIMULATOR_OS)$(TEST_DESTINATION)$(BUILD_DESTINATION)),)
+SIMULATOR_ID := $(shell xcrun simctl list devices available --json 2>/dev/null | jq -r '[.devices[][] | select(.name == "NodeSeek Dev Slim")] | if length == 1 then .[0].udid else empty end' 2>/dev/null)
+export SIMULATOR_ID
+endif
+endif
 SIMULATOR_NAME ?= iPhone 16
 SIMULATOR_OS ?= 18.0
 SIMULATOR_ID ?=

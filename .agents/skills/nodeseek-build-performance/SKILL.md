@@ -9,14 +9,14 @@ description: 优化 NodeSeek 本地构建与测试，处理新 worktree 冷构�
 
 - 纯 `SharedCore` 改动用 `make spm-test`。依赖 App 的测试用 `make xcode-test-class TEST="类名 …"`，将相关类合在一次调用中，共用一次构建。
 - 同一 worktree 复用 DerivedData 做增量构建。每个并行 worktree 使用自己的 DerivedData，默认的 `.build/XcodeDerivedData` 是相对当前工作树的路径。同一个 DerivedData 同时只交给一个 Xcode 构建写入。
-- 从 `xcrun simctl list devices booted` 选择合适的普通 iPhone。需要换设备时用 `xcrun simctl list devices available` 查 UDID，并传入 `SIMULATOR_ID`，让构建和测试使用同一个目标。
+- App 宿主单测用 `make xcode-test-class` 默认选机。任务指定机型或系统版本时，用 `xcrun simctl list devices available` 查对应 UDID，再传入 `SIMULATOR_ID`。
 
 ## 控制 Mac 内存压力
 
 并发与暂停条件见 [AGENTS.md 的本地构建、模拟器与内存](../../../AGENTS.md#本地构建模拟器与内存)。执行时按以下步骤检查：
 
 1. 用 `xcrun simctl list devices booted` 记录已有设备，用 `pgrep -fl 'xcodebuild|swift-build|swift-test'` 查看已有构建或测试，再用 `sysctl kern.memorystatus_vm_pressure_level vm.swapusage` 查看整机内存压力。本机压力值 1 为正常、2 为警告、4 为危急。交换空间在压力恢复后仍可能保持占用，以当前压力等级决定是否继续。
-2. 单测、E2E 和手工验证复用选定的 UDID。切换机型时，等当前测试退出，对本轮专用且已用完的设备执行 `xcrun simctl shutdown "$simulator_id"`，再启动下一台。真机安装可复用与当前代码一致的签名产物。
+2. 单测与 E2E 使用各自选定的设备。切换机型时，等当前测试退出，对本轮专用且已用完的设备执行 `xcrun simctl shutdown "$simulator_id"`，再启动下一台。真机安装可复用与当前代码一致的签名产物。
 3. 出现内存警告时，用 `ps -axo rss,pid,comm | sort -nr | head -15` 定位占用较大的进程（RSS 单位为 KiB）。结束本任务多余的进程后，重新检查压力。恢复构建时可设 `XCODE_JOBS=1`，该参数只限制单次 Xcode 构建的并发数。
 
 ## 跨 worktree 复用编译结果

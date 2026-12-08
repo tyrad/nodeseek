@@ -1,0 +1,6 @@
+{
+  "name": "nodeseek-dev",
+  "description": "App 宿主单元测试，保留推送、通用链接、照片和商店服务",
+  "except": ["store", "web", "photos"],
+  "keep": ["com.apple.akd", "com.apple.searchd"]
+}

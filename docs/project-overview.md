@@ -67,7 +67,7 @@
 
 真机运行规则：
 
-- 当用户明确说“真机运行/跑真机”时，默认执行 `./run-local-device-fast.sh`。
+- 普通 UI 验证及用户要求真机运行时，默认执行 `./run-local-device-fast.sh`。
 - 只有在用户明确要求“非 fast/用普通脚本/需要完整流程”时，才改用 `./run-local-device.sh`。
 
 测试选择规则：
@@ -89,6 +89,10 @@ App-hosted 单测先复用构建产物，多个测试类用空格分隔：
 make xcode-test-class TEST=NodeSeekServiceTests
 make xcode-test-class TEST="NodeSeekServiceTests CookieBridgeTests"
 ```
+
+本地运行 `xcode-test-class` 时，若有唯一可用的 `NodeSeek Dev Slim` 模拟器，构建与单测会自动选用它。显式指定的设备、CI、完整测试和 E2E 继续使用原有的选机规则。
+
+在新的开发机上，创建同名普通 iPhone 后，对它运行一次 `simslim on <UDID> --profile scripts/simslim-dev.json`。日常配置保留商店与推送、Web、照片三组服务；小组件和系统集成回归使用完整配置的专用机。重启后可用 `simslim verify <UDID> --profile scripts/simslim-dev.json` 核对，`simslim off <UDID>` 可恢复完整服务。
 
 不要手写 `xcodebuild test` / `test-without-building`。make 目标带了 `-collect-test-diagnostics never`；手写命令缺这个参数时，测试跑完后 xcodebuild 会一直等模拟器诊断收集，常卡到 600 秒超时才退出。
 
