@@ -106,7 +106,7 @@ final class HotListViewController: UIViewController, TabReselectHandling {
             let button = CategoryTabButton()
             button.setTitle(kind.tabTitle, for: .normal)
             button.accessibilityIdentifier = "hot-list-tab-\(kind.rawValue)"
-            button.addAction(UIAction { [weak self] _ in self?.select(kind) }, for: .touchUpInside)
+            button.addAction(UIAction { [weak self] _ in self?.select(kind, animated: false) }, for: .touchUpInside)
             tabButtons[kind] = button
         }
         arrangeTabButtons()

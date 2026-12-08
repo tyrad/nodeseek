@@ -121,6 +121,23 @@ struct HotListViewControllerTests {
         withExtendedLifetime(window) {}
     }
 
+    @Test func rapidTabTapsImmediatelyDisplayTheSelectedPage() async throws {
+        let (controller, window) = try makeViewController(HotListFakeLoader())
+        defer { window.isHidden = true }
+        let tabs = try #require(controller.navigationItem.titleView)
+        let pager = try #require(controller.children.first as? UIPageViewController)
+        let sequence: [HotListKind] = [.daily, .realtime, .daily, .weekly, .realtime, .weekly, .daily, .realtime]
+        for interval: UInt64 in [100, 60, 30] {
+            for kind in sequence {
+                let button = try #require(tabs.hotListFirstView(accessibilityIdentifier: "hot-list-tab-\(kind.rawValue)") as? UIButton)
+                button.sendActions(for: .touchUpInside)
+                #expect(controller.selectedKind == kind)
+                #expect(pager.viewControllers?.first === controller.page(for: kind))
+                try await Task.sleep(nanoseconds: interval * 1_000_000)
+            }
+        }
+    }
+
     @Test func savedOrderPutsWeeklyFirstAndOpensIt() async throws {
         let loader = HotListFakeLoader()
         let settings = makeSettings()
