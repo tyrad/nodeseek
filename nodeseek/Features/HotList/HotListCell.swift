@@ -13,11 +13,20 @@ final class HotListCell: UITableViewCell {
         static let horizontalInset: CGFloat = 16
         static let verticalInset: CGFloat = 12
         static let rankWidth: CGFloat = 28
+        static let rankLeadingInset = horizontalInset - 4
+        static let contentLeadingInset = rankLeadingInset + rankWidth + 8
         static let avatarSize: CGFloat = 16
+        static let avatarSpacing: CGFloat = 6
+        static let timeSpacing: CGFloat = 8
+        static let statsSpacing: CGFloat = 10
     }
 
     private let avatarLoader = AvatarImageLoader.shared
     private var representedPostID: String?
+    private var authorText = ""
+    private var identityText = ""
+    private var fullMetadataText = ""
+    private var measuredMetadataWidth: CGFloat?
 
     private let rankLabel: UILabel = {
         let label = UILabel()
@@ -57,6 +66,15 @@ final class HotListCell: UITableViewCell {
         return label
     }()
 
+    private let timeLabel: UILabel = {
+        let label = UILabel()
+        label.textColor = .secondaryLabel
+        label.isHidden = true
+        label.setContentCompressionResistancePriority(.required, for: .horizontal)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        return label
+    }()
+
     private let statsLabel: UILabel = {
         let label = UILabel()
         label.textColor = .secondaryLabel
@@ -67,11 +85,12 @@ final class HotListCell: UITableViewCell {
     }()
 
     private lazy var metaRow: UIStackView = {
-        let stack = UIStackView(arrangedSubviews: [avatarImageView, metaLabel, statsLabel])
+        let stack = UIStackView(arrangedSubviews: [avatarImageView, metaLabel, timeLabel, statsLabel])
         stack.axis = .horizontal
         stack.alignment = .center
-        stack.spacing = 6
-        stack.setCustomSpacing(10, after: metaLabel)
+        stack.spacing = Layout.avatarSpacing
+        stack.setCustomSpacing(Layout.statsSpacing, after: metaLabel)
+        stack.setCustomSpacing(Layout.statsSpacing, after: timeLabel)
         return stack
     }()
 
@@ -91,14 +110,14 @@ final class HotListCell: UITableViewCell {
         separatorInset = UIEdgeInsets(top: 0, left: Layout.horizontalInset + Layout.rankWidth + 8, bottom: 0, right: 0)
 
         NSLayoutConstraint.activate([
-            rankLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Layout.horizontalInset - 4),
+            rankLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Layout.rankLeadingInset),
             rankLabel.widthAnchor.constraint(equalToConstant: Layout.rankWidth),
             rankLabel.firstBaselineAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor),
 
             avatarImageView.widthAnchor.constraint(equalToConstant: Layout.avatarSize),
             avatarImageView.heightAnchor.constraint(equalToConstant: Layout.avatarSize),
 
-            contentStack.leadingAnchor.constraint(equalTo: rankLabel.trailingAnchor, constant: 8),
+            contentStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Layout.contentLeadingInset),
             contentStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Layout.horizontalInset),
             contentStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Layout.verticalInset),
             contentStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Layout.verticalInset)
@@ -108,6 +127,11 @@ final class HotListCell: UITableViewCell {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateMetadataLayout()
     }
 
     override func prepareForReuse() {
@@ -129,14 +153,22 @@ final class HotListCell: UITableViewCell {
         rankLabel.textColor = isTop ? .label : .secondaryLabel
         titleLabel.text = entry.title
         titleLabel.textColor = isVisited ? .secondaryLabel : ReadingColors.unreadTitle
-        metaLabel.text = [entry.authorName, entry.categoryTitle, timeText]
+        authorText = entry.authorName
+        identityText = [entry.authorName, entry.categoryTitle]
             .compactMap { $0?.isEmpty == false ? $0 : nil }
             .joined(separator: " · ")
+        fullMetadataText = [identityText, timeText]
+            .compactMap { $0?.isEmpty == false ? $0 : nil }
+            .joined(separator: " · ")
+        timeLabel.text = timeText
         statsLabel.attributedText = Self.stats(entry: entry, font: metaLabel.font)
+        measuredMetadataWidth = nil
+        updateMetadataLayout()
+        setNeedsLayout()
         accessibilityLabel = [
             HotListL10n.format("第 %ld 名", rank),
             entry.title,
-            metaLabel.text,
+            fullMetadataText,
             HotListL10n.format("浏览 %ld", entry.viewCount),
             HotListL10n.format("回复 %ld", entry.commentCount),
             HotListL10n.format("热度 %ld", Self.scoreValue(entry.score))
@@ -152,7 +184,35 @@ final class HotListCell: UITableViewCell {
     private func applyFonts() {
         titleLabel.font = AppTypography.listTitleFont()
         metaLabel.font = AppTypography.listMetadataFont()
+        timeLabel.font = metaLabel.font
         statsLabel.font = metaLabel.font
+    }
+
+    private func updateMetadataLayout() {
+        let rowWidth = contentView.bounds.width - Layout.contentLeadingInset - Layout.horizontalInset
+        guard rowWidth != measuredMetadataWidth else { return }
+        // 初次配置时列表可能还没给单元格宽度，等布局后再测。
+        measuredMetadataWidth = rowWidth > 0 ? rowWidth : nil
+        let availableWidth = rowWidth - Layout.avatarSize - Layout.avatarSpacing
+            - Layout.statsSpacing - statsLabel.intrinsicContentSize.width
+        var text = fullMetadataText
+        var showsSeparateTime = false
+        if rowWidth > 0, timeLabel.text?.isEmpty == false, textWidth(text) > availableWidth {
+            let identityWidth = availableWidth - Layout.timeSpacing - timeLabel.intrinsicContentSize.width
+            // 作者连两个字符都放不下时，整段省略时间，避免留下读不懂的名字片段。
+            let minimumAuthor = authorText.count > 2 ? String(authorText.prefix(2)) + "…" : authorText
+            showsSeparateTime = textWidth(minimumAuthor) <= identityWidth
+            text = showsSeparateTime && textWidth(identityText) <= identityWidth
+                ? identityText : authorText
+        }
+        metaLabel.text = text
+        timeLabel.isHidden = !showsSeparateTime
+        metaRow.setCustomSpacing(showsSeparateTime ? Layout.timeSpacing : Layout.statsSpacing, after: metaLabel)
+    }
+
+    private func textWidth(_ text: String) -> CGFloat {
+        let font: UIFont = metaLabel.font
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 
     /// 自定义接口的热度可能超出整数范围，直接转换会崩溃。

@@ -166,6 +166,37 @@ struct HotListViewControllerTests {
         return cell?.contentView.hotListLabels().first { $0.numberOfLines == 2 }?.textColor
     }
 
+    @Test func crowdedRowKeepsWholeTimeWhenWidthAllows() throws {
+        let previousOffset = AppTextSizeSettings.shared.pointOffset
+        AppTextSizeSettings.shared.setPointOffset(2)
+        defer { AppTextSizeSettings.shared.setPointOffset(previousOffset) }
+
+        let cell = HotListCell(style: .default, reuseIdentifier: nil)
+        let entry = HotListEntry(
+            postID: 1, title: "帖子", authorName: "abc0987", authorID: nil, postedAt: nil,
+            viewCount: 1266, commentCount: 33, categorySlug: "daily", score: 410
+        )
+        cell.frame = CGRect(x: 0, y: 0, width: 402, height: 76)
+        cell.configure(rank: 1, kind: .realtime, entry: entry, timeText: "21分钟前", isVisited: false)
+        cell.layoutIfNeeded()
+
+        let labels = cell.contentView.hotListLabels()
+        let time = try #require(labels.first { $0.text == "21分钟前" })
+        #expect(!time.isHidden)
+        #expect(time.bounds.width >= time.intrinsicContentSize.width - 0.5)
+        #expect(labels.contains { $0.text == entry.authorName })
+
+        cell.frame.size.width = 330
+        cell.layoutIfNeeded()
+        #expect(time.isHidden)
+        #expect(labels.contains { $0.text == entry.authorName })
+        #expect(cell.accessibilityLabel?.contains("21分钟前") == true)
+
+        cell.frame.size.width = 402
+        cell.layoutIfNeeded()
+        #expect(!time.isHidden)
+    }
+
     @Test func failureWithoutCacheShowsRetryAndRecovers() async throws {
         let loader = HotListFakeLoader()
         loader.setFails(true)
