@@ -25,6 +25,44 @@ struct NotificationViewControllerTests {
         #expect(await client.loadedTabs() == [tab])
     }
 
+    @Test func previewDoesNotLoadOrOpenRowsUntilPagingCommits() async throws {
+        let client = StubNotificationViewClient(
+            unreadCount: .zero,
+            atMeRecords: [makeNotificationRecord(id: 1, viewed: 0)],
+            replyRecords: [makeNotificationRecord(id: 2, viewed: 0)]
+        )
+        let screen = try makeNotificationScreen(client: client)
+        defer { screen.window.isHidden = true }
+        try await waitUntil { screen.table.numberOfRows(inSection: 0) == 1 }
+
+        let pager = screen.pager
+        let firstPage = try #require(pager.viewControllers?.first)
+        let firstTable = screen.table
+        let replyPage = try #require(pager.pageViewController(pager, viewControllerAfter: firstPage))
+        let messagePage = try #require(pager.pageViewController(pager, viewControllerAfter: replyPage))
+        #expect(pager.pageViewController(pager, viewControllerBefore: firstPage) == nil)
+        #expect(pager.pageViewController(pager, viewControllerAfter: messagePage) == nil)
+        replyPage.loadViewIfNeeded()
+
+        pager.pageViewController(pager, willTransitionTo: [replyPage])
+        screen.select(.message)
+        screen.controller.tableView(firstTable, didSelectRowAt: IndexPath(row: 0, section: 0))
+        #expect(screen.control.selectedSegmentIndex == NodeSeekNotificationTab.atMe.rawValue)
+        #expect(screen.controller.navigationController?.topViewController === screen.controller)
+        pager.pageViewController(pager, didFinishAnimating: true, previousViewControllers: [firstPage], transitionCompleted: false)
+        #expect(screen.control.selectedSegmentIndex == NodeSeekNotificationTab.atMe.rawValue)
+        #expect(await client.loadedTabs() == [.atMe])
+        #expect(await client.markViewedCalls().isEmpty)
+
+        pager.pageViewController(pager, willTransitionTo: [replyPage])
+        pager.setViewControllers([replyPage], direction: .forward, animated: false)
+        pager.pageViewController(pager, didFinishAnimating: true, previousViewControllers: [firstPage], transitionCompleted: true)
+        #expect(screen.control.selectedSegmentIndex == NodeSeekNotificationTab.reply.rawValue)
+        try await waitUntil { screen.table.numberOfRows(inSection: 0) == 1 }
+        #expect(screen.table !== firstTable)
+        #expect(await client.loadedTabs() == [.atMe, .reply])
+    }
+
     @Test(arguments: NodeSeekNotificationTab.allCases)
     func switchingToUnloadedTabClearsRowsBeforeScrolling(tab: NodeSeekNotificationTab) async throws {
         let notifications = NotificationLoadQueue<[NodeSeekNotificationRecord]>()
@@ -48,8 +86,11 @@ struct NotificationViewControllerTests {
         }
         try await waitUntil { screen.table.numberOfRows(inSection: 0) == 80 }
         screen.window.layoutIfNeeded()
-        screen.table.setContentOffset(CGPoint(x: 0, y: 500), animated: false)
+        let previousTable = screen.table
+        previousTable.setContentOffset(CGPoint(x: 0, y: 500), animated: false)
         try await Task.sleep(nanoseconds: 100_000_000)
+        let previousOffset = previousTable.contentOffset.y
+        #expect(previousOffset > 0)
 
         screen.select(tab)
 
@@ -67,6 +108,13 @@ struct NotificationViewControllerTests {
         }
         try await waitUntil { screen.table.backgroundView is UILabel }
         #expect(screen.table.numberOfRows(inSection: 0) == 0)
+        #expect(screen.table !== previousTable)
+
+        screen.select(tab == .atMe ? .reply : .atMe)
+        screen.window.layoutIfNeeded()
+        #expect(screen.table === previousTable)
+        #expect(screen.table.numberOfRows(inSection: 0) == 80)
+        #expect(abs(screen.table.contentOffset.y - previousOffset) < 1)
     }
 
     @Test(arguments: NodeSeekNotificationTab.allCases)
@@ -608,8 +656,10 @@ private func nextLoadID<Value: Sendable>(
 private struct NotificationScreen {
     let window: UIWindow
     let controller: NotificationViewController
-    let table: UITableView
+    let pager: HorizontalPageViewController
     let control: UISegmentedControl
+
+    var table: UITableView { pager.viewControllers!.first!.view as! UITableView }
 
     var markAllButton: UIBarButtonItem? { controller.navigationItem.rightBarButtonItems?.first }
 
@@ -651,9 +701,9 @@ private func makeNotificationScreen(
     window.makeKeyAndVisible()
     controller.loadViewIfNeeded()
     window.layoutIfNeeded()
-    let table = try #require(controller.view.firstSubview(of: UITableView.self))
+    let pager = try #require(controller.children.first as? HorizontalPageViewController)
     let control = try #require(controller.view.firstSubview(of: UISegmentedControl.self))
-    return NotificationScreen(window: window, controller: controller, table: table, control: control)
+    return NotificationScreen(window: window, controller: controller, pager: pager, control: control)
 }
 
 private func makeMessageRecord() -> NodeSeekMessageConversationRecord {

@@ -19,15 +19,14 @@ final class NotificationViewController: UIViewController {
 
     private let client: NodeSeekNotificationClientProtocol
     private let currentAccountStore: CurrentAccountStore
-    private let tableView = UITableView(frame: .zero, style: .plain)
-    private let refreshControl = UIRefreshControl()
+    private let pages = NodeSeekNotificationTab.allCases.map { NotificationListPage(tab: $0) }
+    private lazy var pager = HorizontalPageViewController(pages: pages, initialIndex: selectedTab.rawValue)
+    private var currentPage: NotificationListPage { pages[selectedTab.rawValue] }
     private let segmentedControl = UISegmentedControl()
     private let errorView = UserContentErrorView(accessibilityIdentifier: "notification-error-view")
     private let loginPromptView = NotificationLoginPromptView()
     /// 加载失败时判断是否因为未登录；可注入，测试里不走网络
     private let isLoggedIn: @MainActor () async -> Bool
-    private let loadingView = NotificationLoadingView()
-    private let emptyLabel = UILabel()
     private var browserButton: UIBarButtonItem?
     private var markAllButton: UIBarButtonItem?
     private var isMarkingAllRead = false
@@ -97,12 +96,10 @@ final class NotificationViewController: UIViewController {
 
     @objc private func appTextSizeDidChange() {
         updateStateTextSize()
-        tableView.reloadData()
+        pages.forEach { $0.updateTextSize() }
     }
 
     private func updateStateTextSize() {
-        emptyLabel.font = AppTypography.font(.subheadline)
-        loadingView.updateTextSize()
         loginPromptView.updateTextSize()
         errorView.updateTextSize()
     }
@@ -110,7 +107,9 @@ final class NotificationViewController: UIViewController {
     /// 前台收到推送：正在显示时静默刷新计数和当前列表。其他分类的缓存作废，切过去时重新加载。
     /// 不在屏幕上时回到本页会经 viewWillAppear 刷新。
     @objc private func remoteNotificationDidArrive() {
-        loadedTabs = loadedTabs.intersection([selectedTab])
+        let invalidatedTabs = loadedTabs.subtracting([selectedTab])
+        loadedTabs.subtract(invalidatedTabs)
+        invalidatedTabs.forEach(renderList)
         guard isViewLoaded, view.window != nil else { return }
         AppLog.info(.service, "[通知已读] 前台收到推送，刷新通知 selected=\(selectedTab.title)")
         loadUnreadCount()
@@ -129,12 +128,26 @@ final class NotificationViewController: UIViewController {
         loadSelectedTab(showLoading: true)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard let navigationController, navigationController.topViewController === self,
+              navigationController.viewControllers.count > 1 else { return }
+        pager.reserveBackGestureEdge()
+    }
+
     private func setupUI() {
         view.backgroundColor = UIColor.systemBackground
         configureNavigationItems()
         configureSegmentedControl()
-        configureTableView()
-        configureEmptyLabel()
+        for page in pages {
+            page.tableView.dataSource = self
+            page.tableView.delegate = self
+            page.refreshControl.addTarget(self, action: #selector(refreshTriggered(_:)), for: .valueChanged)
+        }
+        pager.onSelectionChanged = { [weak self] index in
+            guard let self, let tab = NodeSeekNotificationTab(rawValue: index) else { return }
+            self.selectTab(tab)
+        }
 
         errorView.onRetry = { [weak self] in
             self?.loadUnreadCount()
@@ -151,7 +164,10 @@ final class NotificationViewController: UIViewController {
         segmentedContainer.addSubview(segmentedControl)
 
         view.addSubview(segmentedContainer)
-        view.addSubview(tableView)
+        addChild(pager)
+        pager.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pager.view)
+        pager.didMove(toParent: self)
         view.addSubview(errorView)
         view.addSubview(loginPromptView)
 
@@ -166,10 +182,10 @@ final class NotificationViewController: UIViewController {
             segmentedControl.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             segmentedControl.centerYAnchor.constraint(equalTo: segmentedContainer.centerYAnchor),
 
-            tableView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            tableView.topAnchor.constraint(equalTo: segmentedContainer.bottomAnchor),
-            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            pager.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            pager.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            pager.view.topAnchor.constraint(equalTo: segmentedContainer.bottomAnchor),
+            pager.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             errorView.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             errorView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
@@ -218,33 +234,11 @@ final class NotificationViewController: UIViewController {
         updateSegmentTitles()
     }
 
-    private func configureTableView() {
-        tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = UIColor.systemBackground
-        tableView.separatorColor = .separator
-        tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 82
-        tableView.dataSource = self
-        tableView.delegate = self
-        tableView.register(NotificationMentionCell.self, forCellReuseIdentifier: NotificationMentionCell.reuseIdentifier)
-        tableView.register(NotificationMessageCell.self, forCellReuseIdentifier: NotificationMessageCell.reuseIdentifier)
-        refreshControl.addTarget(self, action: #selector(refreshTriggered), for: .valueChanged)
-        tableView.refreshControl = refreshControl
-    }
-
-    private func configureEmptyLabel() {
-        emptyLabel.textColor = .secondaryLabel
-        emptyLabel.textAlignment = .center
-        emptyLabel.numberOfLines = 0
-    }
-
     private func loadCurrentUserID() {
         Task { [weak self] in
             guard let self else { return }
             currentUserID = await currentAccountStore.snapshot()?.account.nodeSeekUID
-            if selectedTab == .message {
-                tableView.reloadData()
-            }
+            pages[NodeSeekNotificationTab.message.rawValue].tableView.reloadData()
         }
     }
 
@@ -373,9 +367,8 @@ final class NotificationViewController: UIViewController {
 
     private func finishLoading(tab: NodeSeekNotificationTab, token: Int) {
         guard token == loadToken, tab == selectedTab else { return }
-        refreshControl.endRefreshing()
+        currentPage.refreshControl.endRefreshing()
         displayMode = .content
-        errorView.isHidden = true
         applyDisplayState()
         updateMarkAllButton()
     }
@@ -387,7 +380,7 @@ final class NotificationViewController: UIViewController {
             guard let self else { return }
             let loggedIn = await isLoggedIn()
             guard token == loadToken, tab == selectedTab else { return }
-            refreshControl.endRefreshing()
+            currentPage.refreshControl.endRefreshing()
             if loggedIn {
                 displayMode = .error
                 errorView.messageLabel.text = message
@@ -408,46 +401,32 @@ final class NotificationViewController: UIViewController {
     }
 
     private func applyDisplayState() {
-        switch displayMode {
-        case .content:
-            errorView.isHidden = true
-            loginPromptView.isHidden = true
-            loadingView.stopAnimating()
-            tableView.backgroundView = currentRecordCount == 0 ? emptyBackgroundView() : nil
-        case .loading:
-            errorView.isHidden = true
-            loginPromptView.isHidden = true
-            loadingView.startAnimating()
-            tableView.backgroundView = loadingView
-        case .error:
-            loadingView.stopAnimating()
-            errorView.isHidden = false
-            loginPromptView.isHidden = true
-            tableView.backgroundView = nil
-        case .loginRequired:
-            loadingView.stopAnimating()
-            errorView.isHidden = true
-            loginPromptView.isHidden = false
-            tableView.backgroundView = nil
-        }
-        // 标签和显示状态变化时，同步清除表格缓存的旧行数与预取状态。
-        tableView.reloadData()
+        updateStatusViews()
+        renderList(selectedTab)
     }
 
-    private func emptyBackgroundView() -> UIView {
-        emptyLabel.text = emptyText(for: selectedTab)
-        return emptyLabel
+    private func updateStatusViews() {
+        errorView.isHidden = displayMode != .error
+        loginPromptView.isHidden = displayMode != .loginRequired
     }
 
-    private func emptyText(for tab: NodeSeekNotificationTab) -> String {
-        switch tab {
-        case .atMe:
-            return "没有@消息"
-        case .reply:
-            return "没有新的评论"
-        case .message:
-            return "没有私信"
-        }
+    private func renderList(_ tab: NodeSeekNotificationTab) {
+        let page = pages[tab.rawValue]
+        let isLoading = tab == selectedTab && displayMode == .loading
+        let isEmpty = showsContent(for: tab) && recordCount(for: tab) == 0
+        page.render(isLoading: isLoading, isEmpty: isEmpty)
+    }
+
+    private func showsContent(for tab: NodeSeekNotificationTab) -> Bool {
+        tab == selectedTab ? displayMode == .content : loadedTabs.contains(tab)
+    }
+
+    private func canInteract(with tab: NodeSeekNotificationTab) -> Bool {
+        tab == selectedTab && displayMode == .content && !pager.isTransitioning
+    }
+
+    private func tab(for tableView: UITableView) -> NodeSeekNotificationTab? {
+        pages.first { $0.tableView === tableView }?.notificationTab
     }
 
     private func updateSegmentTitles() {
@@ -463,8 +442,8 @@ final class NotificationViewController: UIViewController {
         markAllButton?.isEnabled = !isMarkingAllRead
     }
 
-    private var currentRecordCount: Int {
-        switch selectedTab {
+    private func recordCount(for tab: NodeSeekNotificationTab) -> Int {
+        switch tab {
         case .atMe:
             return atMeRecords.count
         case .reply:
@@ -475,23 +454,30 @@ final class NotificationViewController: UIViewController {
     }
 
     @objc private func tabChanged() {
-        guard let tab = NodeSeekNotificationTab(rawValue: segmentedControl.selectedSegmentIndex),
-              tab != selectedTab else {
-            return
-        }
+        pager.selectPage(at: segmentedControl.selectedSegmentIndex)
+        segmentedControl.selectedSegmentIndex = selectedTab.rawValue
+    }
+
+    private func selectTab(_ tab: NodeSeekNotificationTab) {
+        let previousTab = selectedTab
+        currentPage.refreshControl.endRefreshing()
         selectedTab = tab
-        refreshControl.endRefreshing()
+        segmentedControl.selectedSegmentIndex = tab.rawValue
+        if displayMode != .content {
+            renderList(previousTab)
+        }
         updateMarkAllButton()
         if loadedTabs.contains(tab) {
             loadToken += 1
             displayMode = .content
-            applyDisplayState()
+            updateStatusViews()
         } else {
             loadSelectedTab(showLoading: true)
         }
     }
 
-    @objc private func refreshTriggered() {
+    @objc private func refreshTriggered(_ sender: UIRefreshControl) {
+        guard sender === currentPage.refreshControl else { return }
         loadUnreadCount()
         loadSelectedTab(showLoading: false)
     }
@@ -607,9 +593,7 @@ final class NotificationViewController: UIViewController {
         unreadCount.setCount(0, for: tab)
         updateSegmentTitles()
         updateMarkAllButton()
-        if selectedTab == tab {
-            tableView.reloadData()
-        }
+        pages[tab.rawValue].tableView.reloadData()
     }
 
     private func markRead(
@@ -684,9 +668,7 @@ final class NotificationViewController: UIViewController {
         unreadCount.decrement(for: tab)
         updateSegmentTitles()
         updateMarkAllButton()
-        if selectedTab == tab {
-            tableView.reloadData()
-        }
+        pages[tab.rawValue].tableView.reloadData()
     }
 
     private func openNotificationRecord(_ record: NodeSeekNotificationRecord, tab: NodeSeekNotificationTab) {
@@ -808,51 +790,21 @@ final class NotificationViewController: UIViewController {
 
 extension NotificationViewController: UITableViewDataSource {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        guard displayMode == .content else { return 0 }
-        return currentRecordCount
+        guard let tab = tab(for: tableView), showsContent(for: tab) else { return 0 }
+        return recordCount(for: tab)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        // 预取回调可能仍携带切换前的行号，不能直接访问当前标签的数组。
-        guard displayMode == .content,
-              indexPath.section == 0,
-              indexPath.row >= 0,
-              indexPath.row < currentRecordCount else {
+        // 预取回调可能仍携带切换或刷新前的行号。
+        guard let tab = tab(for: tableView), showsContent(for: tab),
+              indexPath.section == 0, (0..<recordCount(for: tab)).contains(indexPath.row) else {
             return UITableViewCell()
         }
-        switch selectedTab {
+        switch tab {
         case .atMe:
-            let record = atMeRecords[indexPath.row]
-            let cell = tableView.dequeueReusableCell(
-                withIdentifier: NotificationMentionCell.reuseIdentifier,
-                for: indexPath
-            ) as? NotificationMentionCell ?? NotificationMentionCell()
-            cell.configure(
-                record: record,
-                tab: .atMe,
-                timeText: NodeSeekNotificationDateParser.displayText(from: record.createdAt),
-                onProfileTapped: { [weak self] in self?.openProfile(record) },
-                onMarkReadTapped: { [weak self] in
-                    self?.markRead(ids: [record.id], tab: .atMe, showFailure: true)
-                }
-            )
-            return cell
+            return mentionCell(in: tableView, at: indexPath, record: atMeRecords[indexPath.row], tab: tab)
         case .reply:
-            let record = replyRecords[indexPath.row]
-            let cell = tableView.dequeueReusableCell(
-                withIdentifier: NotificationMentionCell.reuseIdentifier,
-                for: indexPath
-            ) as? NotificationMentionCell ?? NotificationMentionCell()
-            cell.configure(
-                record: record,
-                tab: .reply,
-                timeText: NodeSeekNotificationDateParser.displayText(from: record.createdAt),
-                onProfileTapped: { [weak self] in self?.openProfile(record) },
-                onMarkReadTapped: { [weak self] in
-                    self?.markRead(ids: [record.id], tab: .reply, showFailure: true)
-                }
-            )
-            return cell
+            return mentionCell(in: tableView, at: indexPath, record: replyRecords[indexPath.row], tab: tab)
         case .message:
             let record = messageRecords[indexPath.row]
             let cell = tableView.dequeueReusableCell(
@@ -867,64 +819,45 @@ extension NotificationViewController: UITableViewDataSource {
             return cell
         }
     }
+
+    private func mentionCell(
+        in tableView: UITableView, at indexPath: IndexPath,
+        record: NodeSeekNotificationRecord, tab: NodeSeekNotificationTab
+    ) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(
+            withIdentifier: NotificationMentionCell.reuseIdentifier,
+            for: indexPath
+        ) as? NotificationMentionCell ?? NotificationMentionCell()
+        cell.configure(
+            record: record,
+            tab: tab,
+            timeText: NodeSeekNotificationDateParser.displayText(from: record.createdAt),
+            onProfileTapped: { [weak self] in
+                guard let self, self.canInteract(with: tab) else { return }
+                self.openProfile(record)
+            },
+            onMarkReadTapped: { [weak self] in
+                guard let self, self.canInteract(with: tab) else { return }
+                self.markRead(ids: [record.id], tab: tab, showFailure: true)
+            }
+        )
+        return cell
+    }
 }
 
 extension NotificationViewController: UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard displayMode == .content else { return }
-        switch selectedTab {
+        guard let tab = tab(for: tableView), canInteract(with: tab),
+              indexPath.section == 0, (0..<recordCount(for: tab)).contains(indexPath.row) else { return }
+        switch tab {
         case .atMe:
-            guard atMeRecords.indices.contains(indexPath.row) else { return }
-            openNotificationRecord(atMeRecords[indexPath.row], tab: .atMe)
+            openNotificationRecord(atMeRecords[indexPath.row], tab: tab)
         case .reply:
-            guard replyRecords.indices.contains(indexPath.row) else { return }
-            openNotificationRecord(replyRecords[indexPath.row], tab: .reply)
+            openNotificationRecord(replyRecords[indexPath.row], tab: tab)
         case .message:
-            guard messageRecords.indices.contains(indexPath.row) else { return }
             openMessageConversation(messageRecords[indexPath.row])
         }
-    }
-}
-
-private final class NotificationLoadingView: UIView {
-    private let indicator = UIActivityIndicatorView(style: .medium)
-    private let label = UILabel()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = UIColor.systemBackground
-
-        label.text = "加载中"
-        label.textColor = .secondaryLabel
-
-        let stack = UIStackView(arrangedSubviews: [indicator, label])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = 10
-        addSubview(stack)
-
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor)
-        ])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func updateTextSize() {
-        label.font = AppTypography.font(.subheadline)
-    }
-
-    func startAnimating() {
-        indicator.startAnimating()
-    }
-
-    func stopAnimating() {
-        indicator.stopAnimating()
     }
 }
 
