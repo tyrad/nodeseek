@@ -166,7 +166,19 @@ struct HotListViewControllerTests {
         return cell?.contentView.hotListLabels().first { $0.numberOfLines == 2 }?.textColor
     }
 
-    @Test func crowdedRowKeepsWholeTimeWhenWidthAllows() throws {
+    @Test(arguments: [(TimeInterval(59), "<1min"), (60, "1min"), (1_260, "21min"),
+                      (3_599, "59min"), (7_200, "2h"), (86_399, "23h"), (259_200, "3d")])
+    func compactPostAgeUsesWholeMinutesHoursAndDays(seconds: TimeInterval, expected: String) {
+        #expect(HotListPageViewController.compactPostAge(seconds: seconds) == expected)
+    }
+
+    @Test func compactPostAgeHandlesFutureAndInvalidTimestamps() {
+        #expect(HotListPageViewController.compactPostAge(seconds: -30) == "<1min")
+        #expect(HotListPageViewController.compactPostAge(seconds: .infinity) == nil)
+        #expect(HotListPageViewController.compactPostAge(seconds: .greatestFiniteMagnitude) == nil)
+    }
+
+    @Test func clockKeepsPriorityOverAuthorAndClearsWhenCellIsReused() throws {
         let previousOffset = AppTextSizeSettings.shared.pointOffset
         AppTextSizeSettings.shared.setPointOffset(2)
         defer { AppTextSizeSettings.shared.setPointOffset(previousOffset) }
@@ -177,24 +189,28 @@ struct HotListViewControllerTests {
             viewCount: 1266, commentCount: 33, categorySlug: "daily", score: 410
         )
         cell.frame = CGRect(x: 0, y: 0, width: 402, height: 76)
-        cell.configure(rank: 1, kind: .realtime, entry: entry, timeText: "21分钟前", isVisited: false)
+        cell.configure(rank: 1, kind: .realtime, entry: entry, compactTimeText: "21min", timeText: "21分钟前", isVisited: false)
         cell.layoutIfNeeded()
 
         let labels = cell.contentView.hotListLabels()
-        let time = try #require(labels.first { $0.text == "21分钟前" })
+        let time = try #require(labels.first { $0.attributedText?.string.hasSuffix("21min") == true })
         #expect(!time.isHidden)
+        #expect(time.attributedText?.attribute(.attachment, at: 0, effectiveRange: nil) is NSTextAttachment)
         #expect(time.bounds.width >= time.intrinsicContentSize.width - 0.5)
-        #expect(labels.contains { $0.text == entry.authorName })
+        #expect(cell.accessibilityLabel?.contains("21分钟前") == true)
+        #expect(cell.accessibilityLabel?.contains("21min") == false)
 
         cell.frame.size.width = 330
         cell.layoutIfNeeded()
-        #expect(time.isHidden)
-        #expect(labels.contains { $0.text == entry.authorName })
-        #expect(cell.accessibilityLabel?.contains("21分钟前") == true)
-
-        cell.frame.size.width = 402
-        cell.layoutIfNeeded()
         #expect(!time.isHidden)
+        #expect(time.bounds.width >= time.intrinsicContentSize.width - 0.5)
+
+        cell.prepareForReuse()
+        cell.configure(rank: 1, kind: .realtime, entry: entry, compactTimeText: nil, timeText: nil, isVisited: false)
+        cell.layoutIfNeeded()
+        #expect(time.isHidden)
+        #expect(time.attributedText == nil)
+        #expect(cell.accessibilityLabel?.contains("21分钟前") == false)
     }
 
     @Test func failureWithoutCacheShowsRetryAndRecovers() async throws {

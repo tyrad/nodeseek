@@ -24,6 +24,11 @@ final class HotListPageViewController: UIViewController, UITableViewDataSource, 
         formatter.unitsStyle = .short
         return formatter
     }()
+    private lazy var spokenTimeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter
+    }()
 
     private let rangeLabel = HotListPageViewController.makeStripLabel()
     private let updatedLabel = HotListPageViewController.makeStripLabel()
@@ -239,6 +244,14 @@ final class HotListPageViewController: UIViewController, UITableViewDataSource, 
         relativeFormatter.localizedString(for: min(date, Date()), relativeTo: Date())
     }
 
+    static func compactPostAge(seconds: TimeInterval) -> String? {
+        guard seconds.isFinite else { return nil }
+        if seconds < 60 { return "<1min" }
+        if seconds < 3_600 { return "\(Int(seconds / 60))min" }
+        if seconds < 86_400 { return "\(Int(seconds / 3_600))h" }
+        return Int(exactly: (seconds / 86_400).rounded(.down)).map { "\($0)d" }
+    }
+
     // MARK: - Actions
 
     @objc private func pullToRefresh() {
@@ -276,11 +289,17 @@ final class HotListPageViewController: UIViewController, UITableViewDataSource, 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: HotListCell.reuseIdentifier, for: indexPath)
         let entry = entries[indexPath.row]
+        let now = Date()
+        let compactTimeText = entry.postedAt.flatMap { Self.compactPostAge(seconds: now.timeIntervalSince($0)) }
+        let timeText = compactTimeText == nil ? nil : entry.postedAt.map {
+            spokenTimeFormatter.localizedString(for: min($0, now), relativeTo: now)
+        }
         (cell as? HotListCell)?.configure(
             rank: indexPath.row + 1,
             kind: kind,
             entry: entry,
-            timeText: entry.postedAt.map(relativeText(for:)),
+            compactTimeText: compactTimeText,
+            timeText: timeText,
             isVisited: visitedStore.isVisited(postID: String(entry.postID))
         )
         return cell
