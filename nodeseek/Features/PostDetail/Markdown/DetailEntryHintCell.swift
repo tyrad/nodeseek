@@ -1,6 +1,14 @@
 import UIKit
 
 final class DetailEntryHintCell: UICollectionViewCell {
+    /// 浅色保持原黑底白字，深色改用系统深灰底避免纯白反色块刺眼。
+    private static let buttonBackgroundColor = UIColor { traits in
+        (traits.userInterfaceStyle == .dark ? UIColor.systemGray3 : .label).resolvedColor(with: traits)
+    }
+    private static let buttonForegroundColor = UIColor { traits in
+        (traits.userInterfaceStyle == .dark ? UIColor.label : .systemBackground).resolvedColor(with: traits)
+    }
+
     private let card = UIStackView()
     private let message = UILabel()
     private let button = UIButton(type: .system)
@@ -44,8 +52,8 @@ final class DetailEntryHintCell: UICollectionViewCell {
         var style = UIButton.Configuration.filled()
         style.title = DetailListStrings.text(afterJump ? "entry-return-first" : "entry-open-full-post")
         style.setTitleFont(font)
-        style.baseForegroundColor = .systemBackground
-        style.baseBackgroundColor = .label
+        style.baseForegroundColor = Self.buttonForegroundColor
+        style.baseBackgroundColor = Self.buttonBackgroundColor
         style.cornerStyle = .fixed
         style.background.cornerRadius = 8
         style.contentInsets = .init(top: 7, leading: 10, bottom: 7, trailing: 10)

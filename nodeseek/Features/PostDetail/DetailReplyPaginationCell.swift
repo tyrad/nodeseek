@@ -10,6 +10,13 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
 
     private static let verticalPadding: CGFloat = 6
     private static let spacing: CGFloat = 2
+    /// 浅色保持原黑底白字，深色改用系统深灰底避免纯白反色块刺眼。
+    private static let selectedBackgroundColor = UIColor { traits in
+        (traits.userInterfaceStyle == .dark ? UIColor.systemGray3 : .label).resolvedColor(with: traits)
+    }
+    private static let selectedForegroundColor = UIColor { traits in
+        (traits.userInterfaceStyle == .dark ? UIColor.label : .systemBackground).resolvedColor(with: traits)
+    }
 
     private var startPage = 1
     private var totalPages = 1
@@ -164,8 +171,8 @@ final class DetailReplyPaginationCell: UICollectionViewCell {
         config.background.backgroundInsets = NSDirectionalEdgeInsets(top: inset, leading: 2, bottom: inset, trailing: 2)
         config.baseForegroundColor = item == .picker ? .secondaryLabel : .label
         if selected {
-            config.background.backgroundColor = .label
-            config.baseForegroundColor = .systemBackground
+            config.background.backgroundColor = Self.selectedBackgroundColor
+            config.baseForegroundColor = Self.selectedForegroundColor
         }
         let font = AppTypography.monospacedDigitFont(exactPointSize: chipFont.pointSize, weight: selected ? .semibold : .regular)
         config.setTitleFont(font)
