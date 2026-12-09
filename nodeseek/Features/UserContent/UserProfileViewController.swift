@@ -23,6 +23,7 @@ final class UserProfileViewController: UIViewController {
     private let currentAccountStore: CurrentAccountStore
 
     private let scrollView = UIScrollView()
+    private weak var readmeView: UserProfileReadmeView?
     private let contentStack = UIStackView()
     private let refreshControl = UIRefreshControl()
     private let skeletonView = UserProfileSkeletonView()
@@ -90,6 +91,7 @@ final class UserProfileViewController: UIViewController {
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.alwaysBounceVertical = true
+        scrollView.delegate = self
         scrollView.refreshControl = refreshControl
         refreshControl.addTarget(self, action: #selector(refreshTriggered), for: .valueChanged)
 
@@ -263,11 +265,15 @@ final class UserProfileViewController: UIViewController {
         contentStack.addArrangedSubview(inset(makeContentCard(profile)))
 
         // 没写自述的用户接口返回 null，整块不显示
-        let readme = profile.readme.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !readme.isEmpty {
+        if !profile.readme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             contentStack.addArrangedSubview(makeSectionHeader("自述"))
-            let readmeView = UserProfileReadmeView(markdown: readme)
-            readmeView.onOpenURL = { [weak self] url in
+            let readmeView = UserProfileReadmeView(markdown: profile.readme)
+            self.readmeView = readmeView
+            readmeView.body.viewport = scrollView
+            readmeView.body.onPhotos = { [weak self] urls, index in
+                self?.showPhotos(urls, index: index)
+            }
+            readmeView.body.onLink = { [weak self] url in
                 self?.openLink(url)
             }
             contentStack.addArrangedSubview(inset(makeCard(containing: readmeView)))
@@ -348,9 +354,13 @@ final class UserProfileViewController: UIViewController {
     @objc private func avatarTapped() {
         guard let url = avatarControl.detailPhotoThumbnailURL else { return }
         DetailPhotoTransitionAnchor.record(imageView: avatarControl.imageView, url: url)
-        let presenter = DetailPhotoBrowserPresenter(imageURLs: [url])
+        showPhotos([url], index: 0)
+    }
+
+    private func showPhotos(_ urls: [URL], index: Int) {
+        let presenter = DetailPhotoBrowserPresenter(imageURLs: urls)
         photoBrowserPresenter = presenter
-        presenter.present(from: self, initialIndex: 0)
+        presenter.present(from: self, initialIndex: index)
     }
 
     // MARK: - 关注
@@ -1128,5 +1138,11 @@ private final class UserProfileProgressBar: UIView {
         super.layoutSubviews()
         let clamped = min(1, max(0, fraction))
         fillView.frame = CGRect(x: 0, y: 0, width: bounds.width * clamped, height: bounds.height)
+    }
+}
+
+extension UserProfileViewController: UIScrollViewDelegate {
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        readmeView?.body.refreshPlayback()
     }
 }

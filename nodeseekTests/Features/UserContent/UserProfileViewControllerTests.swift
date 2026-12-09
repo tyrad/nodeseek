@@ -5,6 +5,52 @@ import XCTest
 
 @MainActor
 final class UserProfileViewControllerTests: XCTestCase {
+    func testReadmeTabShowsNativeTableAfterAppearanceChanges() async throws {
+        let markdown = """
+        :::: tabs
+        ::: tab-item 概览
+        简介
+        :::
+        ::: tab-item 基本信息
+        | 地区 | 入口 |
+        | --- | --- |
+        | 台湾 | 日本 |
+        :::
+        ::::
+        """
+        let settings = AppTextSizeSettings.shared
+        let original = settings.pointOffset
+        settings.reset()
+        defer { settings.setPointOffset(original) }
+        let readme = UserProfileReadmeView(markdown: markdown)
+        let controller = UIViewController()
+        controller.view = readme
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = controller
+        window.overrideUserInterfaceStyle = .light
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        func waitForView<T: UIView>(_ type: T.Type, matching: (T) -> Bool) async throws -> T {
+            for _ in 0..<100 {
+                window.layoutIfNeeded()
+                if let match = descendants(readme).compactMap({ $0 as? T }).first(where: matching) { return match }
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            return try XCTUnwrap(descendants(readme).compactMap { $0 as? T }.first(where: matching))
+        }
+        let tab = try await waitForView(UIButton.self) { $0.accessibilityLabel == "基本信息" }
+        tab.sendActions(for: .touchUpInside)
+        let first = try await waitForView(DetailTableScrollView.self) { _ in true }
+        window.overrideUserInterfaceStyle = .dark
+        settings.setPointOffset(AppTextSizeSettings.maximumPointOffset)
+        let rebuilt = try await waitForView(DetailTableScrollView.self) { $0 !== first }
+        XCTAssertGreaterThan(rebuilt.bounds.width, 0)
+        XCTAssertEqual(readme.body.appearance?.pointSize, AppTypography.commentBodyFont().pointSize)
+        XCTAssertEqual(readme.body.appearance?.dark, true)
+    }
+
     func testOwnProfileCanOpenFirstSelfConversation() async throws {
         MockProfileURLProtocol.responseData = Data("""
         {"success":true,"detail":{"member_id":9,"member_name":"林舟","rank":6,"coin":0,"stardust":0,

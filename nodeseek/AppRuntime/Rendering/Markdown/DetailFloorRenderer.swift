@@ -27,7 +27,8 @@ nonisolated struct DetailFloorRenderer: Sendable {
     var onStep: (@Sendable (Step, DetailFloorRequest) -> Void)?
 
     @MainActor
-    func start(_ request: DetailFloorRequest, deliver: @escaping Delivery) -> Task<Void, Never> {
+    func start(_ request: DetailFloorRequest, fallbackHTML: (@Sendable () -> String)? = nil,
+               deliver: @escaping Delivery) -> Task<Void, Never> {
         Task.detached(priority: .userInitiated) {
             onStep?(.parse, request)
             let parsed = DetailMarkdownParser(baseURL: request.baseURL, mediaURLs: mediaURLs).render(request.source)
@@ -36,7 +37,8 @@ nonisolated struct DetailFloorRenderer: Sendable {
             switch parsed {
             case .webpage(let html):
                 onStep?(.layout, request)
-                result = .webpage(DTCoreTextHTMLContentRenderer().render(fragment: html, baseURL: request.baseURL, maxImageWidth: request.appearance.width))
+                let fragment = fallbackHTML?() ?? html
+                result = .webpage(DTCoreTextHTMLContentRenderer().render(fragment: fragment, baseURL: request.baseURL, maxImageWidth: request.appearance.width))
             case .native(let document):
                 onStep?(.layout, request)
                 guard let blocks = try? layout(document.blocks, appearance: request.appearance, width: request.appearance.width) else { return }
