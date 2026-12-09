@@ -21,6 +21,7 @@ final class UserProfileViewController: UIViewController {
     private let uid: Int
     private let client: NodeSeekUserContentClient
     private let currentAccountStore: CurrentAccountStore
+    private let avatarLoader: AvatarImageLoader
 
     private let scrollView = UIScrollView()
     private weak var readmeView: UserProfileReadmeView?
@@ -28,7 +29,7 @@ final class UserProfileViewController: UIViewController {
     private let refreshControl = UIRefreshControl()
     private let skeletonView = UserProfileSkeletonView()
     private let errorView = UserContentErrorView(accessibilityIdentifier: "user-profile-error-view")
-    private let avatarControl = UserProfileAvatarControl()
+    private let avatarControl: UserProfileAvatarControl
     private var photoBrowserPresenter: DetailPhotoBrowserPresenter?
     private let progressSection = UIStackView()
     private let progressCard = UserProfileProgressCardView()
@@ -51,11 +52,15 @@ final class UserProfileViewController: UIViewController {
     init(
         uid: Int,
         client: NodeSeekUserContentClient? = nil,
-        currentAccountStore: CurrentAccountStore = .shared
+        currentAccountStore: CurrentAccountStore = .shared,
+        avatarLoader: AvatarImageLoader? = nil
     ) {
+        let resolvedAvatarLoader = avatarLoader ?? .shared
         self.uid = uid
         self.client = client ?? NodeSeekUserContentClient()
         self.currentAccountStore = currentAccountStore
+        self.avatarLoader = resolvedAvatarLoader
+        self.avatarControl = UserProfileAvatarControl(loader: resolvedAvatarLoader)
         super.init(nibName: nil, bundle: nil)
         navigationItem.largeTitleDisplayMode = .never
     }
@@ -282,11 +287,7 @@ final class UserProfileViewController: UIViewController {
 
     private func makeHeader(_ profile: UserProfileRecord) -> UIView {
         avatarControl.detailPhotoThumbnailURL = profile.avatarURL
-        AvatarImageLoader.shared.loadAvatar(
-            into: avatarControl.imageView,
-            postID: "profile-\(profile.uid)",
-            avatarURL: profile.avatarURL
-        )
+        avatarControl.imageView.loadRefreshingFromOrigin(url: profile.avatarURL)
 
         let nameLabel = UILabel()
         nameLabel.text = profile.name
@@ -354,7 +355,19 @@ final class UserProfileViewController: UIViewController {
     @objc private func avatarTapped() {
         guard let url = avatarControl.detailPhotoThumbnailURL else { return }
         DetailPhotoTransitionAnchor.record(imageView: avatarControl.imageView, url: url)
-        showPhotos([url], index: 0)
+        showAvatarPhoto(url)
+    }
+
+    private func showAvatarPhoto(_ url: URL) {
+        let loader = avatarLoader
+        let presenter = DetailPhotoBrowserPresenter(
+            imageURLs: [url],
+            loadRemotePhoto: { targetURL in
+                await AvatarOriginalPhotoLoader.photo(for: targetURL, loader: loader)
+            }
+        )
+        photoBrowserPresenter = presenter
+        presenter.present(from: self, initialIndex: 0)
     }
 
     private func showPhotos(_ urls: [URL], index: Int) {
@@ -707,12 +720,13 @@ extension UserProfileViewController: UIContextMenuInteractionDelegate {
 
 /// 个人页头像。点按打开大图，并作为缩放预览的起点。
 private final class UserProfileAvatarControl: UIControl, DetailPhotoThumbnailSource {
-    let imageView = UIImageView()
+    let imageView: NodeSeekAvatarView
     var detailPhotoThumbnailURL: URL?
     var detailPhotoThumbnailView: UIImageView { imageView }
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(loader: AvatarImageLoader? = nil) {
+        self.imageView = NodeSeekAvatarView(loader: loader)
+        super.init(frame: .zero)
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
         imageView.layer.cornerRadius = 16

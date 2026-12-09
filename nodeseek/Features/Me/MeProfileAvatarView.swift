@@ -17,13 +17,20 @@ final class MeProfileAvatarView: UIImageView {
     )
 
     private let loadAvatar: @MainActor (URL?, Bool) async -> UIImage?
+    nonisolated private let notificationCenter: NotificationCenter
     private var reference: AvatarReference?
     private var loadTask: Task<Void, Never>?
     private var hasLoadedAvatar = false
+    nonisolated(unsafe) private var updateObserver: NSObjectProtocol?
 
-    init(loadAvatar: @escaping @MainActor (URL?, Bool) async -> UIImage? = {
-        await AvatarImageLoader.shared.avatarImage(from: $0, refreshFromOrigin: $1)
-    }) {
+    init(
+        notificationCenter: NotificationCenter? = nil,
+        loadAvatar: @escaping @MainActor (URL?, Bool) async -> UIImage? = {
+            await AvatarImageLoader.shared.avatarImage(from: $0, refreshFromOrigin: $1)
+        }
+    ) {
+        let resolvedCenter = notificationCenter ?? AvatarImageLoader.shared.notificationCenter
+        self.notificationCenter = resolvedCenter
         self.loadAvatar = loadAvatar
         super.init(frame: .zero)
         contentMode = .scaleAspectFill
@@ -35,6 +42,18 @@ final class MeProfileAvatarView: UIImageView {
         tintColor = .tertiaryLabel
         translatesAutoresizingMaskIntoConstraints = false
         isUserInteractionEnabled = false
+        updateObserver = resolvedCenter.addObserver(
+            forName: AvatarImageLoader.didUpdateAvatarNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let event = notification.userInfo?[AvatarImageLoader.updateEventUserInfoKey] as? AvatarImageLoader.UpdateEvent else {
+                return
+            }
+            MainActor.assumeIsolated {
+                self?.applyAvatarUpdateIfMatching(event)
+            }
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -43,6 +62,9 @@ final class MeProfileAvatarView: UIImageView {
 
     deinit {
         loadTask?.cancel()
+        if let updateObserver {
+            notificationCenter.removeObserver(updateObserver)
+        }
     }
 
     func render(for account: AccountResponse?) {
@@ -81,6 +103,12 @@ final class MeProfileAvatarView: UIImageView {
         cancelLoad()
         hasLoadedAvatar = true
         self.image = image
+    }
+
+    private func applyAvatarUpdateIfMatching(_ event: AvatarImageLoader.UpdateEvent) {
+        guard let currentURL = ImageURLResolver.resolve(reference?.url), currentURL == event.url else { return }
+        hasLoadedAvatar = true
+        image = event.image
     }
 
     private func cancelLoad() {

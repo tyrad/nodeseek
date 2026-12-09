@@ -16,9 +16,20 @@ final class AvatarImageLoader {
         case failure(url: URL, reason: String)
     }
 
+    struct UpdateEvent {
+        let url: URL
+        let image: UIImage
+    }
+
+    static let didUpdateAvatarNotification = Notification.Name("NodeSeekAvatarImageDidUpdate")
+    static let updateEventUserInfoKey = "event"
+
     typealias Completion = (LoadResult) -> Void
 
     static let shared = AvatarImageLoader()
+
+    let cache: ImageCache
+    let notificationCenter: NotificationCenter
 
     private let downloader: ImageDownloader
     // 单独的下载器避免同一 URL 的回源请求被合并到正在进行的普通加载。
@@ -26,6 +37,9 @@ final class AvatarImageLoader {
         let downloader = AvatarImageLoadingOptions.makeDownloader(name: "NodeSeekAvatarOrigin")
         downloader.downloadTimeout = 20
         return downloader
+    }()
+    private lazy var originalSession: URLSession = {
+        URLSession(configuration: AvatarImageLoadingOptions.makeSessionConfiguration())
     }()
     private let cookieSession: NodeSeekCookieSessionManaging
     private var activeRequestTokens: [ObjectIdentifier: UUID] = [:]
@@ -39,26 +53,114 @@ final class AvatarImageLoader {
         self.init(cookieSession: NodeSeekCookieSession(bridge: cookieBridge))
     }
 
-    init(cookieSession: NodeSeekCookieSessionManaging) {
+    init(
+        cookieSession: NodeSeekCookieSessionManaging,
+        cache: ImageCache? = nil,
+        downloader: ImageDownloader? = nil,
+        originDownloader: ImageDownloader? = nil,
+        originalSession: URLSession? = nil,
+        notificationCenter: NotificationCenter = .default
+    ) {
         self.cookieSession = cookieSession
-        self.downloader = AvatarImageLoadingOptions.makeDownloader()
+        self.cache = cache ?? AvatarImageLoadingOptions.cache
+        self.downloader = downloader ?? AvatarImageLoadingOptions.makeDownloader()
+        self.notificationCenter = notificationCenter
+        if let originDownloader {
+            self.originDownloader = originDownloader
+        }
+        if let originalSession {
+            self.originalSession = originalSession
+        }
     }
 
-    /// 返回可直接显示的头像。回源成功并解码后才更新缓存。
+    /// 同步读取内存缓存中的头像，不触发磁盘 I/O 或网络请求，也不会延长缓存有效期。
+    func memoryCachedAvatarImage(for url: URL?) -> UIImage? {
+        guard let url = ImageURLResolver.resolve(url) else { return nil }
+        return cache.retrieveImageInMemoryCache(
+            forKey: url.cacheKey,
+            options: kingfisherOptions
+        )
+    }
+
+    /// 仅从本地内存或磁盘缓存读取头像，不发起网络请求，也不会延长缓存有效期。
+    func cachedAvatarImage(from url: URL?) async -> UIImage? {
+        guard let url = ImageURLResolver.resolve(url) else { return nil }
+        let options = kingfisherOptions + [.onlyFromCache]
+        return try? await KingfisherManager.shared.retrieveImage(with: url, options: options).image
+    }
+
+    /// 返回可直接显示的头像。回源成功并解码后更新缓存，并通知页面同步更新。
     func avatarImage(from url: URL?, refreshFromOrigin: Bool) async -> UIImage? {
         guard let url = ImageURLResolver.resolve(url) else { return nil }
         let options = refreshFromOrigin
-            ? AvatarImageLoadingOptions.makeOptions(downloader: originDownloader, refreshFromOrigin: true) + [.forceRefresh]
+            ? AvatarImageLoadingOptions.makeOptions(
+                downloader: originDownloader,
+                refreshFromOrigin: true,
+                cache: cache
+            ) + [.forceRefresh]
             : kingfisherOptions
         let manager = KingfisherManager.shared
+        let image: UIImage?
         do {
-            return try await manager.retrieveImage(with: url, options: options).image
+            image = try await manager.retrieveImage(with: url, options: options).image
         } catch let error as KingfisherError where AvatarImageLoadFailure.isHTMLPayload(error) && !Task.isCancelled {
             await cookieSession.prepareMediaRequest()
-            return try? await manager.retrieveImage(with: url, options: options).image
+            image = try? await manager.retrieveImage(with: url, options: options).image
         } catch {
+            image = nil
+        }
+
+        if refreshFromOrigin, let image {
+            notifyAvatarUpdated(url: url, image: image)
+        }
+        return image
+    }
+
+    /// 直拉头像原图字节，不经过帖子图 14 天磁盘缓存，遇 challenge 页面时同步 Cookie 后重试一次。
+    func fetchOriginalAvatarData(
+        from url: URL?,
+        refreshFromOrigin: Bool = true
+    ) async -> (data: Data, mimeType: String?)? {
+        guard let resolvedURL = ImageURLResolver.resolve(url) else { return nil }
+        let firstAttempt = await performOriginalRequest(for: resolvedURL, refreshFromOrigin: refreshFromOrigin)
+        switch firstAttempt {
+        case let .success(payload):
+            return payload
+        case .challenge where !Task.isCancelled:
+            await cookieSession.prepareMediaRequest()
+            guard !Task.isCancelled else { return nil }
+            if case let .success(payload) = await performOriginalRequest(for: resolvedURL, refreshFromOrigin: refreshFromOrigin) {
+                return payload
+            }
+            return nil
+        case .challenge, .failure:
             return nil
         }
+    }
+
+    /// 将头像原图下采样写入头像缩略图缓存，并广播更新，使小头像与刚看完的大头像立刻一致。
+    @discardableResult
+    func syncAvatarThumbnail(fromOriginalData data: Data, for url: URL?) async -> UIImage? {
+        guard let resolvedURL = ImageURLResolver.resolve(url) else { return nil }
+        let parsedOptions = KingfisherParsedOptionsInfo(kingfisherOptions)
+        let processor = AvatarImageProcessor(size: AvatarImageLoadingOptions.targetSize)
+        guard let thumbnail = processor.process(item: .data(data), options: parsedOptions) else {
+            return nil
+        }
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            cache.store(
+                thumbnail,
+                original: nil,
+                forKey: resolvedURL.cacheKey,
+                options: parsedOptions,
+                toDisk: true
+            ) { _ in
+                continuation.resume()
+            }
+        }
+        notifyAvatarUpdated(url: resolvedURL, image: thumbnail)
+        return thumbnail
     }
 
     /// 提前把头像放进内存缓存：磁盘已有的直接读入内存，没有的先下载。
@@ -128,6 +230,43 @@ final class AvatarImageLoader {
             allowsCookieRetry: true,
             completion: completion
         )
+    }
+
+    func notifyAvatarUpdated(url: URL, image: UIImage) {
+        let resolvedURL = ImageURLResolver.resolve(url) ?? url
+        notificationCenter.post(
+            name: Self.didUpdateAvatarNotification,
+            object: self,
+            userInfo: [Self.updateEventUserInfoKey: UpdateEvent(url: resolvedURL, image: image)]
+        )
+    }
+
+    private enum OriginalFetchAttempt {
+        case success((data: Data, mimeType: String?))
+        case challenge
+        case failure
+    }
+
+    private func performOriginalRequest(for url: URL, refreshFromOrigin: Bool) async -> OriginalFetchAttempt {
+        let request = AvatarImageLoadingOptions.makeOriginalRequest(for: url, refreshFromOrigin: refreshFromOrigin)
+        do {
+            let (data, response) = try await originalSession.data(for: request)
+            guard let httpResponse = response as? HTTPURLResponse else {
+                return .failure
+            }
+            if HTMLPayloadInspector.looksLikeHTMLPayload(data) {
+                return .challenge
+            }
+            guard (200..<300).contains(httpResponse.statusCode) else {
+                return (httpResponse.statusCode == 403 || httpResponse.statusCode == 503) ? .challenge : .failure
+            }
+            guard SVGContentInspector.looksLikeSVG(data) || AvatarImageProcessor.shouldAttemptBitmapDecode(data) else {
+                return .failure
+            }
+            return .success((data: data, mimeType: httpResponse.mimeType))
+        } catch {
+            return .failure
+        }
     }
 
     private func logAvatar(_ level: AppLogLevel, _ message: @autoclosure () -> String) {
@@ -270,7 +409,7 @@ final class AvatarImageLoader {
     }
 
     private var kingfisherOptions: KingfisherOptionsInfo {
-        AvatarImageLoadingOptions.makeOptions(downloader: downloader)
+        AvatarImageLoadingOptions.makeOptions(downloader: downloader, cache: cache)
     }
 
     private func isCurrent(_ requestToken: UUID, for imageView: UIImageView) -> Bool {

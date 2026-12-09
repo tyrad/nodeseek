@@ -26,7 +26,7 @@ struct StorageUsageItem: Equatable {
             switch self {
             case .postImages: "超过 100 MB 或 14 天未查看时自动清理"
             case .postThumbnails: "超过 50 MB 或 14 天未查看时自动清理"
-            case .avatars: "超过 50 MB 或 7 天未查看时自动清理"
+            case .avatars: AvatarCachePolicy.storageRuleSummary
             case .otherImages: "7 天未查看时自动清理"
             case .webPages: "由系统管理容量"
             }

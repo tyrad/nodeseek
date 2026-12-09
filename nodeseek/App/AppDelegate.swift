@@ -33,6 +33,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             CollectionFolderCloudSync.shared.start()
         }
         ImageDiskCacheMaintenance.shared.start()
+        AvatarCacheMigration.migrateIfNeeded()
         return true
     }
 
