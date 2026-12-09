@@ -90,6 +90,8 @@ extension PostDetailViewController {
                 initialAnchorID: NodeSeekPostRouteResolver.route(for: url, baseURL: baseURL)?.anchorID
             )
             showDetailDestination(viewController)
+        case .directMessage(let peerID):
+            DirectMessageRouter.open(peerID: peerID, name: nil, from: self)
         case .userProfile(let url):
             openUserInfo(profileURL: url)
         case .memberName(let name, let url):

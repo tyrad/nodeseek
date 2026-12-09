@@ -2038,6 +2038,13 @@ struct PostDetailViewControllerTests {
         #expect(detail.comments.first?.anchorID == "4")
     }
 
+    @Test func talkLinkInPostOpensNativeConversation() throws {
+        let controller = PostDetailViewController(presenter: SpyPostDetailPresenter())
+        let navigation = UINavigationController(rootViewController: controller)
+        controller.handleContentLinkTap(try #require(URL(string: "/notification#/message?to=72248&mode=talk")))
+        #expect((navigation.topViewController as? DirectMessageViewController)?.peerID == 72248)
+    }
+
     @Test func resolvesOtherNodeSeekLinksToWebView() throws {
         let baseURL = try #require(URL(string: "https://www.nodeseek.com"))
         let url = try #require(URL(string: "/member?q=linda", relativeTo: baseURL)?.absoluteURL)

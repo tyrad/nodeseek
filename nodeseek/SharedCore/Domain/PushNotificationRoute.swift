@@ -60,7 +60,7 @@ enum PushNotificationRoute: Equatable, Sendable {
                 self = .bannerOnly
             }
         case "message", "dm", "inbox", "notification", "system", "other", "unknown":
-            if let target = Self.talkTarget(url) {
+            if let target = DirectMessageLinkTarget(url: url) {
                 switch target {
                 case let .peer(id):
                     self = .directMessage(peerID: id, name: stringValue(userInfo["author"]))
@@ -81,30 +81,12 @@ enum PushNotificationRoute: Equatable, Sendable {
         }
     }
 
-    nonisolated enum DirectMessageTarget: Equatable, Sendable {
-        /// 对话链接里的 `to` 是对方 UID，也就是发来私信的人。
-        case peer(Int)
-        /// 私信类推送但没有对话链接，认不出发送人。
-        case unknownPeer
-    }
-
     /// 识别私信推送。新版 ns-apns 标 `message`/`dm`，旧版标 `other` 但带对话链接；不是私信时返回 nil。
-    nonisolated static func directMessageTarget(from userInfo: [AnyHashable: Any]) -> DirectMessageTarget? {
+    nonisolated static func directMessageTarget(from userInfo: [AnyHashable: Any]) -> DirectMessageLinkTarget? {
         let type = stringValue(userInfo["type"])?.lowercased() ?? ""
         let url = stringValue(userInfo["url"]).flatMap(URL.init(string:))
-        if let target = talkTarget(url) { return target }
+        if let target = DirectMessageLinkTarget(url: url) { return target }
         return ["message", "dm"].contains(type) ? .unknownPeer : nil
-    }
-
-    private nonisolated static func talkTarget(_ url: URL?) -> DirectMessageTarget? {
-        guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-              NodeSeekSite.isNodeSeekHost(url), url.path == "/notification",
-              let fragment = url.fragment, let components = URLComponents(string: fragment),
-              components.path == "/message", let query = components.queryItems,
-              query.contains(URLQueryItem(name: "mode", value: "talk")) else { return nil }
-        guard let to = query.first(where: { $0.name == "to" })?.value,
-              let id = Int(to), id > 0 else { return .unknownPeer }
-        return .peer(id)
     }
 
     /// 预留解析推送载荷中的接收账号 UID，供后续 ns-apns 支持多账号推送时路由使用。
@@ -159,5 +141,25 @@ private nonisolated func stringValue(_ raw: Any?) -> String? {
         return String(value)
     default:
         return nil
+    }
+}
+
+/// 站内会话链接，由通知、帖子正文和个人自述共用。
+nonisolated enum DirectMessageLinkTarget: Equatable, Sendable {
+    case peer(Int)
+    case unknownPeer
+
+    init?(url: URL?) {
+        guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              NodeSeekSite.isNodeSeekHost(url), url.path == "/notification",
+              let fragment = url.fragment, let components = URLComponents(string: fragment),
+              components.path == "/message", let query = components.queryItems,
+              query.contains(URLQueryItem(name: "mode", value: "talk")) else { return nil }
+        guard let to = query.first(where: { $0.name == "to" })?.value,
+              let id = Int(to), id > 0 else {
+            self = .unknownPeer
+            return
+        }
+        self = .peer(id)
     }
 }

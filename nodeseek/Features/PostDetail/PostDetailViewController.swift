@@ -12,6 +12,7 @@ enum PostDetailLinkDestination {
     case stardust(StardustReceipt)
     case currentPageAnchor(String)
     case nativePost(postID: String, page: Int, url: URL)
+    case directMessage(peerID: Int)
     case userProfile(URL)
     /// 正文里的 @用户名，链接只带名字，需要换成 uid 才能进原生个人页。
     case memberName(String, URL)
@@ -126,6 +127,10 @@ enum PostDetailLinkResolver {
         if let anchorID = normalizedAnchorID(from: resolvedURL),
            resolvedURL.path.isEmpty || resolvedURL.path == "/" {
             return .currentPageAnchor(anchorID)
+        }
+
+        if case let .peer(id) = DirectMessageLinkTarget(url: resolvedURL) {
+            return .directMessage(peerID: id)
         }
 
         let path = resolvedURL.path

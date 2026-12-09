@@ -595,6 +595,10 @@ final class UserProfileViewController: UIViewController {
             return
         }
         let absoluteURL = url.scheme == nil ? URL(string: url.absoluteString, relativeTo: NodeSeekSite.baseURL)?.absoluteURL ?? url : url
+        if case let .peer(peerID) = DirectMessageLinkTarget(url: absoluteURL) {
+            DirectMessageRouter.open(peerID: peerID, name: peerID == uid ? profile?.name : nil, from: self)
+            return
+        }
         if let uid = UserProfileRouter.nativeUID(for: absoluteURL) {
             navigationController?.pushViewController(UserProfileViewController(uid: uid), animated: true)
             return
