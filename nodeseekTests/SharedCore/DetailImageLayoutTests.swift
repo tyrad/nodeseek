@@ -160,9 +160,14 @@ struct DetailImageLayoutTests {
         #expect(DetailImageKind.resolved(isSticker: false, imageURL: reportURL) == .normal)
     }
 
-    @Test func tcpQualitySectionPNGsUseFullReportLayout() throws {
+    @Test func tcpQualitySectionPNGsAndSVGsUseFullReportLayout() throws {
         for section in ["ipv4", "large4", "ipv6", "intl", "speedtest"] {
             let url = try #require(URL(string: "https://tcpquality.ibsgss.uk/r/3iPKrBIrCR.png?section=\(section)"))
+            #expect(DetailImageKind.resolved(isSticker: false, imageURL: url) == .report)
+            #expect(DetailImageKind.resolved(isSticker: true, imageURL: url) == .sticker)
+        }
+        for section in ["ipv4", "large4", "ipv6", "udp", "edu", "intl"] {
+            let url = try #require(URL(string: "https://tcpquality.org/r/d3c7d25000cc40b4d3a220a7f9ba32ab/svg/\(section).svg"))
             #expect(DetailImageKind.resolved(isSticker: false, imageURL: url) == .report)
             #expect(DetailImageKind.resolved(isSticker: true, imageURL: url) == .sticker)
         }
@@ -171,7 +176,9 @@ struct DetailImageLayoutTests {
             "https://tcpquality.ibsgss.uk.example.com/r/3iPKrBIrCR.png?section=ipv4",
             "https://tcpquality.ibsgss.uk/logo.png?section=ipv4",
             "https://tcpquality.ibsgss.uk/r/3iPKrBIrCR.png?section=avatar",
-            "https://tcpquality.ibsgss.uk/r/3iPKrBIrCR.png?section=ipv4&section=ipv6"
+            "https://tcpquality.ibsgss.uk/r/3iPKrBIrCR.png?section=ipv4&section=ipv6",
+            "https://tcpquality.org/logo.svg",
+            "https://tcpquality.org/r/abc/svg/ipv4.svg"
         ] {
             #expect(DetailImageKind.resolved(isSticker: false, imageURL: URL(string: value)) == .normal)
         }
@@ -199,6 +206,23 @@ struct DetailImageLayoutTests {
             <text><tspan>Route 3</tspan><tspan>Route 4</tspan></text>
             <text><tspan>Route 5</tspan><tspan>Route 6</tspan></text>
             <text><tspan>Route 7</tspan><tspan>Route 8</tspan></text>
+        </svg>
+        """
+
+        #expect(DetailSVGContentRules.isReportLikeSVG(Data(svg.utf8), mimeType: "image/svg+xml"))
+    }
+
+    @Test func tcpQualityReportVectorSVGIsRecognizedAsReport() {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" class="report-vector tq-vector" width="824" height="970" viewBox="0 0 824 970">
+            <text x="18" y="40">IPv4 回程</text>
+            <text x="28" y="149">河北</text>
+            <text x="186" y="149">163</text>
+            <text x="260" y="149">141 ms</text>
+            <text x="316" y="149">66%</text>
+            <text x="426" y="149">4837</text>
+            <text x="500" y="149">140 ms</text>
+            <text x="556" y="149">22%</text>
         </svg>
         """
 

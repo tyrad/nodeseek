@@ -590,6 +590,50 @@ struct DetailImageLoaderTests {
         #expect((inlineImage?.size.height ?? 0) > 300)
     }
 
+    @Test func inlineLoadRendersTCPQualityReportSVGWithScopedCSSAndClearsLegacyThumbnail() async throws {
+        let url = try #require(URL(string: "https://tcpquality.org/r/d3c7d25000cc40b4d3a220a7f9ba32ab/svg/ipv4.svg"))
+        let sourceData = Self.makeTCPQualityReportSVGData()
+        let staleThumbnailData = try Self.makeNoisyJPEGData(width: 80, height: 50, quality: 0.8)
+        let cacheDirectory = Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: cacheDirectory) }
+        try Self.writeCachedThumbnail(staleThumbnailData, for: url, in: cacheDirectory)
+
+        let protocolType = DetailImageURLProtocol.self
+        protocolType.reset()
+        protocolType.stub(data: sourceData, mimeType: "image/svg+xml", for: url)
+        let session = URLSession(configuration: Self.urlSessionConfiguration(protocolType: protocolType))
+        let loader = DetailImageLoader(
+            session: session,
+            cacheDirectory: cacheDirectory,
+            optimizationModeProvider: {
+                .enabled(maxThumbnailBytes: 300 * 1024, loggingEnabled: false)
+            }
+        )
+
+        let result: DetailInlineImageResult = await withCheckedContinuation { continuation in
+            loader.loadImageForInlineResult(url, maxPixelWidth: 600, displayScale: 1) {
+                continuation.resume(returning: $0)
+            }
+        }
+        let image = try #require(result.image)
+
+        #expect(result.resolvedKind == .report)
+        #expect(loader.detailImageCacheByteSize() == 0)
+        #expect(image.size == CGSize(width: 824, height: 220))
+
+        // 验证进度条与表头颜色正确生效，而不是因后代选择器失效而退化成纯黑。
+        let goodBar = try #require(Self.sampledRGB(in: image, xRatio: 40.0 / 824.0, yRatio: 82.0 / 220.0))
+        let warnBar = try #require(Self.sampledRGB(in: image, xRatio: 90.0 / 824.0, yRatio: 82.0 / 220.0))
+        let badBar = try #require(Self.sampledRGB(in: image, xRatio: 160.0 / 824.0, yRatio: 82.0 / 220.0))
+        let headerRow = try #require(Self.sampledRGB(in: image, xRatio: 400.0 / 824.0, yRatio: 118.0 / 220.0))
+        #expect(goodBar.g > 180 && goodBar.g > goodBar.r + 40)
+        #expect(warnBar.r > 200 && warnBar.g > 170)
+        #expect(badBar.r > 200 && badBar.r > badBar.g + 40)
+        #expect(headerRow.b > 50 && headerRow.b > headerRow.r + 15)
+        // 标题与正文应渲染出亮色文字像素，而非深底黑字。
+        #expect(Self.hasBrightPixel(in: image, rectRatio: CGRect(x: 0.02, y: 0.05, width: 0.30, height: 0.20)))
+    }
+
     @Test func clearsDetailThumbnailDiskAndMemoryCaches() async throws {
         let url = try #require(URL(string: "https://images.example.com/clear.jpg"))
         let sourceData = try Self.makeNoisyJPEGData(width: 900, height: 700, quality: 0.9)
@@ -725,6 +769,99 @@ struct DetailImageLoaderTests {
             }
         }
         return colors.count
+    }
+
+    private static func sampledRGB(in image: UIImage, xRatio: CGFloat, yRatio: CGFloat) -> (r: UInt8, g: UInt8, b: UInt8)? {
+        guard let cgImage = image.cgImage else { return nil }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0 else { return nil }
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: height * bytesPerRow)
+        guard let context = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let x = min(max(Int((CGFloat(width) * xRatio).rounded()), 0), width - 1)
+        let y = min(max(Int((CGFloat(height) * yRatio).rounded()), 0), height - 1)
+        let index = y * bytesPerRow + x * 4
+        return (pixels[index], pixels[index + 1], pixels[index + 2])
+    }
+
+    private static func hasBrightPixel(in image: UIImage, rectRatio: CGRect) -> Bool {
+        guard let cgImage = image.cgImage else { return false }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0 else { return false }
+        let bytesPerRow = width * 4
+        var pixels = [UInt8](repeating: 0, count: height * bytesPerRow)
+        guard let context = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return false
+        }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let minX = min(max(Int(CGFloat(width) * rectRatio.minX), 0), width - 1)
+        let maxX = min(max(Int(CGFloat(width) * rectRatio.maxX), minX + 1), width)
+        let minY = min(max(Int(CGFloat(height) * rectRatio.minY), 0), height - 1)
+        let maxY = min(max(Int(CGFloat(height) * rectRatio.maxY), minY + 1), height)
+        for y in minY ..< maxY {
+            for x in minX ..< maxX {
+                let index = y * bytesPerRow + x * 4
+                if pixels[index] >= 180 && pixels[index + 1] >= 180 && pixels[index + 2] >= 180 {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private static func makeTCPQualityReportSVGData() -> Data {
+        Data("""
+        <svg xmlns="http://www.w3.org/2000/svg" class="report-vector tq-vector" width="824" height="220" viewBox="0 0 824 220" role="img" aria-label="IPv4 回程">
+        <title>IPv4 回程</title>
+        <style>
+        @font-face{font-family:"TcpQuality Inter";src:url("data:font/woff2;base64,AAAA;BBBB:CCCC") format("woff2");font-weight:400 750}
+        .tq-vector text{font:14px "TcpQuality Inter",system-ui,sans-serif;fill:#e6edf1;font-variant-numeric:tabular-nums}
+        .tq-vector .heading{font-size:24px;font-weight:720}
+        .tq-vector .label{font-weight:650;fill:#a9ddd7}
+        .tq-vector .credit,.tq-vector .muted{fill:#a7bbca}
+        .tq-vector .good{fill:#8ce0ac}.tq-vector .warn{fill:#f3cb83}.tq-vector .bad{fill:#ffa3a2}
+        .tq-vector .goodfill{fill:#8ce0ac}.tq-vector .warnfill{fill:#f3cb83}.tq-vector .badfill{fill:#ffa3a2}
+        .tq-vector .header{fill:#223443}.tq-vector .stripe{fill:#192734}.tq-vector .track{fill:#455768}
+        </style>
+        <rect width="824" height="220" rx="10" fill="#131e2a"/>
+        <rect x="18" y="78" width="195" height="8" class="track"/>
+        <rect x="18" y="78" width="195" height="8" class="badfill"/>
+        <rect x="18" y="78" width="109" height="8" class="warnfill"/>
+        <rect x="18" y="78" width="61" height="8" class="goodfill"/>
+        <rect x="18" y="107" width="788" height="25" class="header"/>
+        <rect x="18" y="157" width="788" height="25" class="stripe"/>
+        <text x="18" y="40" class="heading" text-anchor="start">IPv4 回程</text>
+        <text x="806" y="30" class="credit" text-anchor="end">测试节点</text>
+        <text x="224" y="124" class="label" text-anchor="middle">电信</text>
+        <text x="464" y="124" class="label" text-anchor="middle">联通</text>
+        <text x="704" y="124" class="label" text-anchor="middle">移动</text>
+        <text x="28" y="149" class="label" text-anchor="start">河北</text>
+        <text x="186" y="149" class="" text-anchor="end"><title>he-ct-v4.ibsgss.uk 219.148.62.1</title>163</text>
+        <text x="260" y="149" class="good" text-anchor="end">141 ms</text>
+        <text x="316" y="149" class="bad" text-anchor="end">66%</text>
+        </svg>
+        """.utf8)
     }
 
     private static func makeNoisyJPEGData(width: Int, height: Int, quality: CGFloat) throws -> Data {

@@ -19,7 +19,11 @@ enum DetailSVGContentRules {
             guard let value else { return false }
             return value.range(of: #"^\d+(?:\.\d+)?(?:ch|em)$"#, options: [.regularExpression, .caseInsensitive]) != nil
         }
-        guard usesTextRelativeCanvas else { return false }
+        let hasReportVectorClass = svgContent.metadata.openingTag.range(
+            of: #"\bclass\s*=\s*['"][^'"]*\b(?:report-vector|tq-vector)\b[^'"]*['"]"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+        guard usesTextRelativeCanvas || hasReportVectorClass else { return false }
 
         return tagCount(named: "text", in: svgContent.text) + tagCount(named: "tspan", in: svgContent.text) >= 8
     }
@@ -35,16 +39,21 @@ enum DetailSVGContentRules {
 }
 
 nonisolated enum DetailImageURLRules {
-    /// TQ 导出的分栏 PNG 已是完整报告，应按长图展示。
+    /// TQ 导出的分栏 PNG 与新版矢量报告 SVG 已是完整报告，应按长图展示。
     static func isTCPQualityReportImage(_ url: URL) -> Bool {
         guard ["http", "https"].contains(url.scheme?.lowercased()),
-              url.host?.lowercased() == "tcpquality.ibsgss.uk",
-              url.pathExtension.lowercased() == "png" else { return false }
+              let host = url.host?.lowercased() else { return false }
         let path = url.pathComponents.filter { $0 != "/" }
-        guard path.count == 2, path[0] == "r", path[1].count > 4 else { return false }
-        let sections = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "section" } ?? []
-        guard sections.count == 1, let section = sections[0].value else { return false }
-        return ["ipv4", "large4", "ipv6", "intl", "speedtest"].contains(section)
+        if host == "tcpquality.ibsgss.uk", url.pathExtension.lowercased() == "png" {
+            guard path.count == 2, path[0] == "r", path[1].count > 4 else { return false }
+            let sections = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "section" } ?? []
+            guard sections.count == 1, let section = sections[0].value else { return false }
+            return ["ipv4", "large4", "ipv6", "intl", "speedtest"].contains(section)
+        }
+        if host == "tcpquality.org", url.pathExtension.lowercased() == "svg" {
+            return path.count == 4 && path[0] == "r" && path[1].count > 4 && path[2] == "svg"
+        }
+        return false
     }
 
     static func isLikelyImageURL(_ url: URL) -> Bool {
