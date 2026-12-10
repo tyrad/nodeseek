@@ -89,7 +89,10 @@ class PostDetailRouter: PostDetailRouterProtocol {
         sheetVC.modalPresentationStyle = .pageSheet
         if let sheet = sheetVC.sheetPresentationController {
             sheet.detents = Self.readingSheetDetents(for: detailVC.traitCollection)
-            sheet.selectedDetentIdentifier = .large
+            sheet.selectedDetentIdentifier = sheetVC.initialPreferredDetentIdentifier(
+                in: detailVC.view.bounds.size,
+                safeAreaInsets: detailVC.view.safeAreaInsets
+            )
             sheet.prefersGrabberVisible = true
             sheet.prefersScrollingExpandsWhenScrolledToEdge = true
             sheet.preferredCornerRadius = 18

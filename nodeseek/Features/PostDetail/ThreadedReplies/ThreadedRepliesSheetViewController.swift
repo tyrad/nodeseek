@@ -2,7 +2,7 @@ import UIKit
 
 /// 楼层「吃瓜」层叠回复面板：以选中的评论为根，按父子分支缩进展示后续回复，纯 Markdown 排版。
 @MainActor
-final class ThreadedRepliesSheetViewController: UIViewController, UICollectionViewDelegateFlowLayout, UIAdaptivePresentationControllerDelegate {
+final class ThreadedRepliesSheetViewController: UIViewController, UICollectionViewDelegateFlowLayout, UISheetPresentationControllerDelegate {
     private enum Row: Equatable {
         case ancestor(ThreadedAncestorNode)
         case root(Comment, floor: Int, parentFloor: Int?, connectsFromTop: Bool, hasAncestors: Bool, hasChildren: Bool)
@@ -42,6 +42,12 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     private var heights: [String: CGFloat] = [:]
     private var renderGeneration = 0
     private var previousAppearance: DetailTextAppearance?
+    private var hasAppeared = false
+    private var hasManualDetentOverride = false
+    private var isProgrammaticallyUpdatingDetent = false
+    private var pendingDetentExpansion = false
+
+    private static let detentOverflowTolerance: CGFloat = 1
 
     private let headerView = UIView()
     private let titleLabel = UILabel()
@@ -112,7 +118,11 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        presentationController?.delegate = self
+        if let sheet = sheetPresentationController {
+            sheet.delegate = self
+        } else {
+            presentationController?.delegate = self
+        }
         configureHierarchy()
         registerTraitUpdates()
         NotificationCenter.default.addObserver(self, selector: #selector(refreshAppearanceIfNeeded),
@@ -120,13 +130,21 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         startSubscription()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        hasAppeared = true
+        evaluateSheetDetentIfNeeded()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         refreshAppearanceIfNeeded()
+        evaluateSheetDetentIfNeeded()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        hasAppeared = false
         if isBeingDismissed || isMovingFromParent {
             stopSubscription()
         }
@@ -134,6 +152,101 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         stopSubscription()
+    }
+
+    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(
+        _ sheetPresentationController: UISheetPresentationController
+    ) {
+        guard !isProgrammaticallyUpdatingDetent else { return }
+        hasManualDetentOverride = true
+    }
+
+    /// 呈现前按已缓存楼层做保守预判：已知条目即使按最小行高也会超过半屏时直接以 `.large` 打开，避免先半屏再立即跳全屏。
+    func initialPreferredDetentIdentifier(
+        in containerSize: CGSize,
+        safeAreaInsets: UIEdgeInsets
+    ) -> UISheetPresentationController.Detent.Identifier {
+        guard containerSize.height > 0,
+              let rootFloor = CommentReplyRelationParser.floorNumber(for: rootComment),
+              rootFloor > 0 else {
+            return .medium
+        }
+        let tree = coordinator.index.tree(forRootFloor: rootFloor, fallbackRootComment: rootComment)
+        let commentRowCount = tree.ancestors.count + 1 + tree.nodes.count
+        let showsEmptyRow = tree.nodes.isEmpty && coordinator.index.isComplete(
+            forRootFloor: rootFloor,
+            fallbackRootComment: rootComment
+        )
+        let minimumContentHeight = CGFloat(commentRowCount) * ThreadedReplyCell.Metrics.minimumHeight
+            + (showsEmptyRow ? estimatedHeight(for: "empty-\(rootFloor)") : 0)
+
+        let maxDetentHeight = max(0, containerSize.height - safeAreaInsets.top - safeAreaInsets.bottom - 10)
+        // 保守留出余量，避免未测量前误判为全屏；真正放不下会在布局测高后平滑展开。
+        let conservativeMediumListHeight = max(160, maxDetentHeight * 0.5 - 96) + 24
+        return minimumContentHeight > conservativeMediumListHeight ? .large : .medium
+    }
+
+    /// 已确认的列表总高度：已测高条目用实测值，未测高条目按最小行高下界计算，避免预估值虚高导致误展开。
+    var confirmedContentHeight: CGFloat {
+        keys.reduce(into: CGFloat(0)) { total, key in
+            if key.hasPrefix("empty-") {
+                total += estimatedHeight(for: key)
+            } else {
+                total += heights[key] ?? ThreadedReplyCell.Metrics.minimumHeight
+            }
+        }
+    }
+
+    private var availableListHeight: CGFloat {
+        max(0, collectionView.bounds.height - collectionView.adjustedContentInset.top - collectionView.adjustedContentInset.bottom)
+    }
+
+    var contentExceedsVisibleListHeight: Bool {
+        let available = availableListHeight
+        guard available > 0 else { return false }
+        return confirmedContentHeight > available + Self.detentOverflowTolerance
+    }
+
+    private func shouldAutoExpandToLargeDetent() -> Bool {
+        guard !hasManualDetentOverride,
+              traitCollection.verticalSizeClass != .compact,
+              let sheet = sheetPresentationController,
+              (sheet.selectedDetentIdentifier ?? .medium) == .medium else {
+            return false
+        }
+        return contentExceedsVisibleListHeight
+    }
+
+    private func evaluateSheetDetentIfNeeded() {
+        guard hasAppeared,
+              !isBeingDismissed,
+              presentedViewController == nil,
+              shouldAutoExpandToLargeDetent(),
+              !pendingDetentExpansion else {
+            return
+        }
+        pendingDetentExpansion = true
+        DispatchQueue.main.async { [weak self] in
+            self?.performScheduledDetentExpansion()
+        }
+    }
+
+    private func performScheduledDetentExpansion() {
+        pendingDetentExpansion = false
+        guard hasAppeared,
+              view.window != nil,
+              !isBeingPresented,
+              !isBeingDismissed,
+              presentedViewController == nil,
+              shouldAutoExpandToLargeDetent(),
+              let sheet = sheetPresentationController else {
+            return
+        }
+        isProgrammaticallyUpdatingDetent = true
+        defer { isProgrammaticallyUpdatingDetent = false }
+        sheet.animateChanges {
+            sheet.selectedDetentIdentifier = .large
+        }
     }
 
     // MARK: - 布局与外观
@@ -394,6 +507,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         }
 
         updateStatusBar(for: snapshot)
+        evaluateSheetDetentIfNeeded()
     }
 
     private struct ScrollAnchor {
@@ -655,20 +769,25 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         let measured = cell.measuredHeight(width: collectionView.bounds.width)
         // 折叠区先恢复标题、再异步装入正文，期间保留已测得的高度。
         if cell.isLayingOutDisclosures, let previous = heights[key], measured < previous { return }
+        let hadMeasuredHeight = heights[key] != nil
         let old = heights[key] ?? estimatedHeight(for: key)
-        guard abs(old - measured) >= 0.5 else { return }
         heights[key] = measured
-
-        let context = UICollectionViewFlowLayoutInvalidationContext()
-        context.invalidateFlowLayoutDelegateMetrics = true
-        let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
-        if visibleTop > 0,
-           collectionView.indexPath(for: cell) == indexPath,
-           cell.frame.height > 0,
-           cell.frame.maxY <= visibleTop {
-            context.contentOffsetAdjustment.y = measured - old
+        let heightChanged = abs(old - measured) >= 0.5
+        if heightChanged {
+            let context = UICollectionViewFlowLayoutInvalidationContext()
+            context.invalidateFlowLayoutDelegateMetrics = true
+            let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+            if visibleTop > 0,
+               collectionView.indexPath(for: cell) == indexPath,
+               cell.frame.height > 0,
+               cell.frame.maxY <= visibleTop {
+                context.contentOffsetAdjustment.y = measured - old
+            }
+            flow.invalidateLayout(with: context)
         }
-        flow.invalidateLayout(with: context)
+        if heightChanged || !hadMeasuredHeight {
+            evaluateSheetDetentIfNeeded()
+        }
     }
 
     private func estimatedHeight(for key: String) -> CGFloat {
@@ -698,6 +817,7 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         static let topPadding: CGFloat = 12
         static let bottomPadding: CGFloat = 12
         static let stemOffsetFromAvatarLeading: CGFloat = 10
+        static let minimumHeight: CGFloat = topPadding + avatarSize + bottomPadding
     }
 
     static func bodyWidth(forCellWidth cellWidth: CGFloat, visualDepth: Int) -> CGFloat {

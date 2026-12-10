@@ -322,6 +322,251 @@ struct ThreadedRepliesSheetTests {
         #expect(smallestHeight >= expandedHeight - 1)
     }
 
+    @Test func initialDetentSelectsMediumForFewCachedRowsAndLargeForMany() async throws {
+        let containerSize = CGSize(width: 390, height: 844)
+        let safeArea = UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
+
+        let root = Self.comment(floor: 3, author: "Mori", markdown: "主评论")
+        let fewDetail = PostDetail(
+            id: Self.postID,
+            title: "测试贴",
+            authorName: "OP",
+            avatarURL: nil,
+            metadataText: "刚刚",
+            contentHTML: "<p>主楼</p>",
+            visibleMarkdown: "主楼",
+            comments: [
+                root,
+                Self.comment(floor: 4, author: "Alice", markdown: "@Mori [#3](/post-12000-1#3) 只有一条回复")
+            ],
+            page: 1,
+            totalPages: 1
+        )
+        let fewCoordinator = ThreadedReplyCoordinator(
+            postID: Self.postID,
+            pageFetcher: StubPageFetcher(pages: [1: fewDetail]),
+            sessionStore: NodeSeekSessionStore(),
+            accountFingerprintProvider: {
+                ThreadedReplyAccountFingerprint(sessionID: nil, isLoggedIn: false, displayName: nil, profileURL: nil)
+            },
+            sleep: { _ in }
+        )
+        _ = try await fewCoordinator.loadPageForMainDetail(page: 1)
+        let fewSheet = ThreadedRepliesSheetViewController(rootComment: root, coordinator: fewCoordinator)
+        #expect(fewSheet.initialPreferredDetentIdentifier(in: containerSize, safeAreaInsets: safeArea) == .medium)
+
+        let manyComments = [root] + (4...11).map { floor in
+            Self.comment(floor: floor, author: "User\(floor)", markdown: "@Mori [#3](/post-12000-1#3) 第 \(floor) 楼回复")
+        }
+        let manyDetail = PostDetail(
+            id: Self.postID,
+            title: "测试贴",
+            authorName: "OP",
+            avatarURL: nil,
+            metadataText: "刚刚",
+            contentHTML: "<p>主楼</p>",
+            visibleMarkdown: "主楼",
+            comments: manyComments,
+            page: 1,
+            totalPages: 1
+        )
+        let manyCoordinator = ThreadedReplyCoordinator(
+            postID: Self.postID,
+            pageFetcher: StubPageFetcher(pages: [1: manyDetail]),
+            sessionStore: NodeSeekSessionStore(),
+            accountFingerprintProvider: {
+                ThreadedReplyAccountFingerprint(sessionID: nil, isLoggedIn: false, displayName: nil, profileURL: nil)
+            },
+            sleep: { _ in }
+        )
+        _ = try await manyCoordinator.loadPageForMainDetail(page: 1)
+        let manySheet = ThreadedRepliesSheetViewController(rootComment: root, coordinator: manyCoordinator)
+        #expect(manySheet.initialPreferredDetentIdentifier(in: containerSize, safeAreaInsets: safeArea) == .large)
+    }
+
+    @Test func sheetStaysMediumForShortContentAndAutoExpandsToLargeWithoutShrinkingBack() async throws {
+        let root = Self.comment(floor: 3, author: "Mori", markdown: "短正文")
+        let (window, host, sheet, controller) = try await Self.presentSheetInWindow(
+            root: root,
+            initialDetent: .medium
+        )
+        defer {
+            host.dismiss(animated: false)
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        let shortSnapshot = ThreadedReplyPanelSnapshot(
+            postID: Self.postID,
+            rootFloor: 3,
+            rootComment: root,
+            nodes: [Self.node(floor: 4, parent: 3, depth: 1, last: true, hasChildren: false)],
+            state: .pausedAtBatchLimit(scannedUpToPage: 20, totalPages: 30),
+            totalPages: 30,
+            completedPages: Set(1...20)
+        )
+        sheet.apply(shortSnapshot)
+        try await Task.sleep(nanoseconds: 120_000_000)
+        window.layoutIfNeeded()
+        #expect(controller.selectedDetentIdentifier == .medium)
+
+        // 模拟继续扫描后拉到更多回复，超过半屏可用高度后自动展开到 .large
+        let expandedNodes = (4...11).map { floor in
+            Self.node(floor: floor, parent: 3, depth: 1, last: floor == 11, hasChildren: false)
+        }
+        sheet.apply(
+            ThreadedReplyPanelSnapshot(
+                postID: Self.postID,
+                rootFloor: 3,
+                rootComment: root,
+                nodes: expandedNodes,
+                state: .completed,
+                totalPages: 30,
+                completedPages: Set(1...30)
+            )
+        )
+        try await Self.waitUntil {
+            window.layoutIfNeeded()
+            return controller.selectedDetentIdentifier == .large
+        }
+        #expect(controller.selectedDetentIdentifier == .large)
+
+        // 已处于 .large 后，不会因快照变短自动缩回 .medium
+        sheet.apply(shortSnapshot)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        window.layoutIfNeeded()
+        #expect(controller.selectedDetentIdentifier == .large)
+    }
+
+    @Test func sheetExpandsToLargeWhenDisclosureExpandsPastMediumHeight() async throws {
+        let line = String(repeating: "折叠展开后的长内容", count: 6)
+        let text = Array(repeating: line, count: 30).joined(separator: "\n\n")
+        let root = Self.comment(floor: 3, author: "Mori", markdown: ":::details 展开详情\n" + text + "\n:::")
+        let (window, host, sheet, controller) = try await Self.presentSheetInWindow(
+            root: root,
+            initialDetent: .medium
+        )
+        defer {
+            host.dismiss(animated: false)
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        sheet.apply(
+            ThreadedReplyPanelSnapshot(
+                postID: Self.postID,
+                rootFloor: 3,
+                rootComment: root,
+                nodes: [],
+                state: .completed,
+                totalPages: 1,
+                completedPages: [1]
+            )
+        )
+        let path = IndexPath(item: 0, section: 0)
+        func disclosureButton() -> UIButton? {
+            sheet.collectionView.cellForItem(at: path)?.firstButton(accessibilityIdentifier: "detail-disclosure-0")
+        }
+        try await Self.waitUntil {
+            window.layoutIfNeeded()
+            return disclosureButton() != nil
+        }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(controller.selectedDetentIdentifier == .medium)
+
+        try #require(disclosureButton()).sendActions(for: .touchUpInside)
+        try await Self.waitUntil {
+            window.layoutIfNeeded()
+            return controller.selectedDetentIdentifier == .large
+        }
+        #expect(controller.selectedDetentIdentifier == .large)
+    }
+
+    @Test func sheetRespectsManualDragBackToMediumWhenMoreDataArrives() async throws {
+        let root = Self.comment(floor: 3, author: "Mori", markdown: "短正文")
+        let (window, host, sheet, controller) = try await Self.presentSheetInWindow(
+            root: root,
+            initialDetent: .large
+        )
+        defer {
+            host.dismiss(animated: false)
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        // 模拟用户手动将面板拖回半屏
+        controller.selectedDetentIdentifier = .medium
+        sheet.sheetPresentationControllerDidChangeSelectedDetentIdentifier(controller)
+        window.layoutIfNeeded()
+        #expect(controller.selectedDetentIdentifier == .medium)
+
+        // 后台继续扫出大量回复时，尊重用户手动选择，不再强行拉回 .large
+        let manyNodes = (4...15).map { floor in
+            Self.node(floor: floor, parent: 3, depth: 1, last: floor == 15, hasChildren: false)
+        }
+        sheet.apply(
+            ThreadedReplyPanelSnapshot(
+                postID: Self.postID,
+                rootFloor: 3,
+                rootComment: root,
+                nodes: manyNodes,
+                state: .completed,
+                totalPages: 3,
+                completedPages: [1, 2, 3]
+            )
+        )
+        try await Task.sleep(nanoseconds: 150_000_000)
+        window.layoutIfNeeded()
+        #expect(controller.selectedDetentIdentifier == .medium)
+    }
+
+    private static func presentSheetInWindow(
+        root: nodeseek.Comment,
+        initialDetent: UISheetPresentationController.Detent.Identifier
+    ) async throws -> (UIWindow, UIViewController, ThreadedRepliesSheetViewController, UISheetPresentationController) {
+        let coordinator = ThreadedReplyCoordinator(
+            postID: Self.postID,
+            pageFetcher: StaticNoopFetcher(),
+            sessionStore: NodeSeekSessionStore(),
+            accountFingerprintProvider: {
+                ThreadedReplyAccountFingerprint(sessionID: nil, isLoggedIn: false, displayName: nil, profileURL: nil)
+            },
+            sleep: { _ in }
+        )
+        let sheet = ThreadedRepliesSheetViewController(rootComment: root, coordinator: coordinator)
+        sheet.modalPresentationStyle = .pageSheet
+        let controller = try #require(sheet.sheetPresentationController)
+        controller.detents = [.medium(), .large()]
+        controller.selectedDetentIdentifier = initialDetent
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+
+        host.present(sheet, animated: false)
+        try await waitUntil {
+            window.layoutIfNeeded()
+            return sheet.viewIfLoaded?.window != nil && sheet.collectionView.bounds.height > 0
+        }
+        sheet.stopSubscription()
+        return (window, host, sheet, controller)
+    }
+
+    private static func waitUntil(
+        maxAttempts: Int = 200,
+        intervalNanoseconds: UInt64 = 10_000_000,
+        condition: () -> Bool
+    ) async throws {
+        for _ in 0..<maxAttempts {
+            if condition() { return }
+            try await Task.sleep(nanoseconds: intervalNanoseconds)
+        }
+        try #require(condition())
+    }
+
     private static func comment(floor: Int, author: String = "User", markdown: String? = "正文") -> nodeseek.Comment {
         nodeseek.Comment(
             id: "\(90000 + floor)",
@@ -352,6 +597,21 @@ struct ThreadedRepliesSheetTests {
 private final class StaticNoopFetcher: PostDetailPageFetching {
     func fetchPostDetailPage(postID: String, page: Int) async throws -> NodeSeekResult<PostDetail> {
         throw CancellationError()
+    }
+}
+
+private final class StubPageFetcher: PostDetailPageFetching {
+    let pages: [Int: PostDetail]
+
+    init(pages: [Int: PostDetail]) {
+        self.pages = pages
+    }
+
+    func fetchPostDetailPage(postID: String, page: Int) async throws -> NodeSeekResult<PostDetail> {
+        guard let detail = pages[page] else {
+            throw CancellationError()
+        }
+        return .value(detail)
     }
 }
 
