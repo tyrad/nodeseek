@@ -20,6 +20,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     let view: UICollectionView
     private(set) var rows: [PostDetailViewController.DetailRow] = []
     private var keys: [String] = []
+    private var rowsByKey: [String: PostDetailViewController.DetailRow] = [:]
     private struct FloorHeights {
         typealias Measurement = (width: CGFloat, height: CGFloat)
         var latest: Measurement
@@ -177,6 +178,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             }
         }
         let currentKeys = Set(keys)
+        rowsByKey = Dictionary(zip(keys, rows), uniquingKeysWith: { _, latest in latest })
         if let key = pendingAnchorKey, !currentKeys.contains(key) { pendingAnchorKey = nil }
         heights = heights.filter { currentKeys.contains($0.key) }
         disclosures = disclosures.filter { currentKeys.contains($0.key) }
@@ -240,6 +242,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         let addedKeys = queuedRows.map(\.key)
         rows.append(contentsOf: queuedRows.map(\.row))
         keys.append(contentsOf: addedKeys)
+        for item in queuedRows { rowsByKey[item.key] = item.row }
         snapshot.appendItems(addedKeys, toSection: 0)
         if snapshot.indexOfItem("reply-pages") != nil { snapshot.reconfigureItems(["reply-pages"]) }
         if refreshQueuedBanner, snapshot.indexOfItem("filter") != nil { snapshot.reconfigureItems(["filter"]) }
@@ -248,9 +251,14 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         data.apply(snapshot, animatingDifferences: false) { [weak self] in self?.scheduleBatchFetchCheck() }
     }
 
+    func row(forKey key: String, at item: Int) -> PostDetailViewController.DetailRow? {
+        if let row = rowsByKey[key] { return row }
+        return rows.indices.contains(item) ? rows[item] : nil
+    }
+
     private func cell(in list: UICollectionView, at path: IndexPath, key: String) -> UICollectionViewCell {
-        guard let page, rows.indices.contains(path.item) else { preconditionFailure("Missing detail row") }
-        let row = rows[path.item]
+        // iOS 16 上 reconfigureItems 可能带着旧 indexPath 回调 cellProvider，必须优先按 key 取行模型。
+        guard let page, let row = row(forKey: key, at: path.item) else { preconditionFailure("Missing detail row") }
         var source: DetailFloorSource
         var title: String?
         var requiredLevel: Int?
@@ -525,7 +533,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     }
 
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let key = keys.indices.contains(indexPath.item) ? keys[indexPath.item] : ""
+        let key = data.itemIdentifier(for: indexPath) ?? (keys.indices.contains(indexPath.item) ? keys[indexPath.item] : "")
         if key.hasPrefix("skeleton") {
             let height = DetailSkeletonListCell.height(for: key == "skeleton-header" ? .header : .comment)
             return CGSize(width: max(1, collectionView.bounds.width), height: height)
@@ -762,9 +770,13 @@ extension PostDetailCollectionList {
     }
 
     func scroll(to row: Int, position: UICollectionView.ScrollPosition) {
-        guard keys.indices.contains(row), row < view.numberOfItems(inSection: 0) else { return }
+        guard keys.indices.contains(row) else { return }
+        let key = keys[row]
         view.layoutIfNeeded()
-        view.scrollToItem(at: IndexPath(item: row, section: 0), at: position, animated: false)
+        guard let path = data.indexPath(for: key),
+              path.section < view.numberOfSections,
+              path.item < view.numberOfItems(inSection: path.section) else { return }
+        view.scrollToItem(at: path, at: position, animated: false)
     }
 }
 
