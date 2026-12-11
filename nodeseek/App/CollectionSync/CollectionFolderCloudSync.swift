@@ -3,13 +3,44 @@ import UIKit
 
 @MainActor
 final class CollectionFolderCloudSync: NSObject {
+    enum SigningStatus: String, Equatable {
+        case unsignedBuild = "unsigned_build"
+        case bundleIDMismatch = "bundle_id_mismatch"
+        case invalidEmbeddedProfile = "invalid_embedded_profile"
+        case missingCloudKitService = "missing_cloudkit_service"
+        case missingContainerID = "missing_container_id"
+        case missingCloudEnvironment = "missing_cloud_environment"
+        case appGroupUnavailable = "app_group_unavailable"
+        case profileReady = "profile_ready"
+        case appStoreReady = "app_store_ready"
+    }
+
+    struct SigningAssessment: Equatable {
+        let status: SigningStatus
+        let hasEmbeddedProfile: Bool
+        let environmentValues: [String]
+
+        var isAllowed: Bool {
+            status == .profileReady || status == .appStoreReady
+        }
+    }
+
     static let shared = CollectionFolderCloudSync()
     static let statusChanged = Notification.Name("CollectionFolderCloudSync.status")
     static let recordsChanged = Notification.Name("CollectionFolderCloudSync.records")
+    static let officialBundleIdentifier = "com.mistj.nodeseek"
+    static let containerIdentifier = "iCloud.com.mistj.nodeseek"
     private static let preference = "CollectionFolders.iCloudEnabled"
-    static var signedForCloud: Bool { Bundle.main.object(forInfoDictionaryKey: "CollectionCloudSigningAllowed") as? String == "YES" }
-    let store = CollectionFolderStore(directory: CollectionFolderStore.defaultDirectory())
-    private lazy var container = CKContainer(identifier: "iCloud.com.mistj.nodeseek")
+
+    static var signedForCloud: Bool { currentSigningAssessment().isAllowed }
+
+    let store: CollectionFolderStore
+    private let userDefaults: UserDefaults
+    private let signingAssessmentProvider: @MainActor () -> SigningAssessment
+    private lazy var cachedSigningAssessment: SigningAssessment = signingAssessmentProvider()
+    private var checkedLegacyCloudOwner = false
+    private let diagnosticsRecorder: @MainActor (Bool, SigningAssessment) -> Void
+    private lazy var container = CKContainer(identifier: Self.containerIdentifier)
     private(set) var driver: FolderCloudDriver?
     private var needsAnotherPass = false
     private var retry: Task<Void, Never>?
@@ -23,11 +54,64 @@ final class CollectionFolderCloudSync: NSObject {
         didSet { if oldValue != status { NotificationCenter.default.post(name: Self.statusChanged, object: self) } }
     }
 
+    init(
+        store: CollectionFolderStore = CollectionFolderStore(directory: CollectionFolderStore.defaultDirectory()),
+        userDefaults: UserDefaults = .standard,
+        signingAssessmentProvider: @escaping @MainActor () -> SigningAssessment = { CollectionFolderCloudSync.currentSigningAssessment() },
+        diagnosticsRecorder: @escaping @MainActor (Bool, SigningAssessment) -> Void = { enabled, assessment in
+            CrashReportService.setCloudSyncDiagnostics(
+                enabled: enabled,
+                status: assessment.status.rawValue,
+                hasEmbeddedProfile: assessment.hasEmbeddedProfile,
+                environments: assessment.environmentValues
+            )
+        }
+    ) {
+        self.store = store
+        self.userDefaults = userDefaults
+        self.signingAssessmentProvider = signingAssessmentProvider
+        self.diagnosticsRecorder = diagnosticsRecorder
+        super.init()
+    }
+
+    var signingAssessment: SigningAssessment {
+        cachedSigningAssessment
+    }
+
+    var isCloudSupported: Bool {
+        signingAssessment.isAllowed
+    }
+
     var enabled: Bool {
-        UserDefaults.standard.object(forKey: Self.preference) as? Bool ?? true
+        let assessment = signingAssessment
+        guard assessment.isAllowed else { return false }
+        if let stored = userDefaults.object(forKey: Self.preference) as? Bool {
+            return stored
+        }
+        // 新装和未同步过的用户默认关闭；仅保留已成功绑定过 iCloud 账号的老用户同步状态，且只读盘检测一次。
+        if !checkedLegacyCloudOwner {
+            checkedLegacyCloudOwner = true
+            if hasPreviouslySyncedCloudAccount {
+                userDefaults.set(true, forKey: Self.preference)
+                return true
+            }
+        }
+        return false
+    }
+
+    private var hasPreviouslySyncedCloudAccount: Bool {
+        guard let owner = try? store.snapshot().cloud?.owner else { return false }
+        return !owner.isEmpty
     }
 
     func start() {
+        let assessment = signingAssessment
+        let active = enabled
+        diagnosticsRecorder(active, assessment)
+        guard assessment.isAllowed else {
+            status = UserContentL10n.text("此构建未启用 iCloud")
+            return
+        }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(accountDidChange), name: .CKAccountChanged, object: nil)
         center.addObserver(self, selector: #selector(connectIfNeeded), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -36,8 +120,17 @@ final class CollectionFolderCloudSync: NSObject {
     }
 
     func setEnabled(_ enabled: Bool) {
-        UserDefaults.standard.set(enabled, forKey: Self.preference)
+        let assessment = signingAssessment
+        guard !enabled || assessment.isAllowed else {
+            userDefaults.set(false, forKey: Self.preference)
+            disconnect()
+            status = UserContentL10n.text("此构建未启用 iCloud")
+            diagnosticsRecorder(false, assessment)
+            return
+        }
+        userDefaults.set(enabled, forKey: Self.preference)
         disconnect()
+        diagnosticsRecorder(enabled, assessment)
         do {
             try store.transaction { $0.cloud = nil }
             status = nil
@@ -67,7 +160,14 @@ final class CollectionFolderCloudSync: NSObject {
     }
 
     @objc private func connectIfNeeded() {
-        guard enabled else { return }
+        let assessment = signingAssessment
+        let active = enabled
+        diagnosticsRecorder(active, assessment)
+        guard assessment.isAllowed else {
+            status = UserContentL10n.text("此构建未启用 iCloud")
+            return
+        }
+        guard active else { return }
         if #available(iOS 17, *), driver != nil { return }
         if connection != nil {
             needsAnotherPass = true
@@ -75,10 +175,6 @@ final class CollectionFolderCloudSync: NSObject {
         }
         // 服务端要求的重试间隔内，本机编辑仍正常入队。
         guard retry == nil else { return }
-        guard Self.signedForCloud else {
-            status = UserContentL10n.text("此构建未启用 iCloud")
-            return
-        }
         let session = generation
         connection = Task {
             defer {
@@ -155,6 +251,7 @@ final class CollectionFolderCloudSync: NSObject {
         guard let directory = notification.object as? URL else { return }
         Task { @MainActor in
             guard store.directory == directory else { return }
+            guard enabled, isCloudSupported else { return }
             if #available(iOS 17, *), let modern = driver as? ModernCollectionFolderCloudDriver {
                 do { try modern.localEdit() } catch { fail(error) }
             } else {
@@ -164,9 +261,84 @@ final class CollectionFolderCloudSync: NSObject {
     }
 
     func processLegacyPush(_ completion: @escaping (UIBackgroundFetchResult) -> Void) {
-        guard enabled, Self.signedForCloud, retry == nil else { completion(.noData); return }
+        guard enabled, isCloudSupported, retry == nil else { completion(.noData); return }
         pushCompletions.append(completion)
         connectIfNeeded()
+    }
+
+    static func currentSigningAssessment(bundle: Bundle = .main, isAppGroupAvailable: Bool = ProbeSharedStorage.isAvailable) -> SigningAssessment {
+        let signingAllowed = bundle.object(forInfoDictionaryKey: "CollectionCloudSigningAllowed") as? String == "YES"
+        let profileData = bundle.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }
+        return assessSigning(
+            signingAllowed: signingAllowed,
+            bundleIdentifier: bundle.bundleIdentifier,
+            embeddedProfileData: profileData,
+            isAppGroupAvailable: isAppGroupAvailable
+        )
+    }
+
+    nonisolated static func assessSigning(
+        signingAllowed: Bool,
+        bundleIdentifier: String?,
+        embeddedProfileData: Data?,
+        isAppGroupAvailable: Bool
+    ) -> SigningAssessment {
+        let hasProfile = embeddedProfileData != nil
+        guard signingAllowed else {
+            return SigningAssessment(status: .unsignedBuild, hasEmbeddedProfile: hasProfile, environmentValues: [])
+        }
+        guard bundleIdentifier == officialBundleIdentifier else {
+            return SigningAssessment(status: .bundleIDMismatch, hasEmbeddedProfile: hasProfile, environmentValues: [])
+        }
+        if let embeddedProfileData {
+            guard let entitlements = parseEmbeddedProfileEntitlements(from: embeddedProfileData) else {
+                return SigningAssessment(status: .invalidEmbeddedProfile, hasEmbeddedProfile: true, environmentValues: [])
+            }
+            let environments = stringValues(forKey: "com.apple.developer.icloud-container-environment", in: entitlements)
+            let services = stringValues(forKey: "com.apple.developer.icloud-services", in: entitlements)
+            guard services.contains("CloudKit") || services.contains("*") else {
+                return SigningAssessment(status: .missingCloudKitService, hasEmbeddedProfile: true, environmentValues: environments)
+            }
+            let containers = stringValues(forKey: "com.apple.developer.icloud-container-identifiers", in: entitlements)
+            guard containers.contains(containerIdentifier) || containers.contains("*") else {
+                return SigningAssessment(status: .missingContainerID, hasEmbeddedProfile: true, environmentValues: environments)
+            }
+            guard !environments.isEmpty else {
+                return SigningAssessment(status: .missingCloudEnvironment, hasEmbeddedProfile: true, environmentValues: [])
+            }
+            guard isAppGroupAvailable else {
+                return SigningAssessment(status: .appGroupUnavailable, hasEmbeddedProfile: true, environmentValues: environments)
+            }
+            return SigningAssessment(status: .profileReady, hasEmbeddedProfile: true, environmentValues: environments)
+        }
+        guard isAppGroupAvailable else {
+            return SigningAssessment(status: .appGroupUnavailable, hasEmbeddedProfile: false, environmentValues: [])
+        }
+        return SigningAssessment(status: .appStoreReady, hasEmbeddedProfile: false, environmentValues: [])
+    }
+
+    nonisolated static func parseEmbeddedProfileEntitlements(from data: Data) -> [String: Any]? {
+        let startTag = Data("<plist".utf8)
+        let endTag = Data("</plist>".utf8)
+        guard let start = data.range(of: startTag)?.lowerBound,
+              let end = data.range(of: endTag, options: .backwards, in: start..<data.endIndex)?.upperBound else {
+            return nil
+        }
+        let plistData = data.subdata(in: start..<end)
+        guard let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any] else {
+            return nil
+        }
+        return plist["Entitlements"] as? [String: Any]
+    }
+
+    nonisolated private static func stringValues(forKey key: String, in entitlements: [String: Any]) -> [String] {
+        if let value = entitlements[key] as? String {
+            return value.isEmpty ? [] : [value]
+        }
+        if let values = entitlements[key] as? [String] {
+            return values.filter { !$0.isEmpty }
+        }
+        return []
     }
 
     private func finishPushes(_ result: UIBackgroundFetchResult) {

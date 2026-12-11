@@ -464,15 +464,21 @@ class SettingsViewController: UITableViewController {
 
     private func collectionCloudCell() -> UITableViewCell {
         let sync = CollectionFolderCloudSync.shared
+        let supported = sync.isCloudSupported
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         var content = cell.defaultContentConfiguration()
         content.text = UserContentL10n.text("iCloud 同步收藏分类")
-        content.secondaryText = [UserContentL10n.text("更换 iCloud 账号后，本机分类会合入新账号。"), sync.status].compactMap { $0 }.joined(separator: "\n")
+        if supported {
+            content.secondaryText = [UserContentL10n.text("更换 iCloud 账号后，本机分类会合入新账号。"), sync.status].compactMap { $0 }.joined(separator: "\n")
+        } else {
+            content.secondaryText = UserContentL10n.text("此构建未启用 iCloud")
+        }
         content.secondaryTextProperties.numberOfLines = 0
         cell.contentConfiguration = content
         cell.selectionStyle = .none
         let toggle = UISwitch()
         toggle.isOn = sync.enabled
+        toggle.isEnabled = supported
         toggle.accessibilityLabel = content.text
         toggle.accessibilityIdentifier = "collection-cloud-switch"
         toggle.addAction(UIAction { [weak toggle] _ in

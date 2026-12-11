@@ -343,7 +343,8 @@ platform :ios do
       include_symbols: true,
       cloned_source_packages_path: File.join(ROOT, ".build/SourcePackages"),
       export_options: {
-        provisioningProfiles: profiles
+        provisioningProfiles: profiles,
+        iCloudContainerEnvironment: "Production"
       }
     )
     write_build_provenance
@@ -365,7 +366,8 @@ platform :ios do
       include_symbols: true,
       cloned_source_packages_path: File.join(ROOT, ".build/SourcePackages"),
       export_options: {
-        provisioningProfiles: profiles
+        provisioningProfiles: profiles,
+        iCloudContainerEnvironment: "Production"
       }
     )
     verify_ipa_version(options[:version])
