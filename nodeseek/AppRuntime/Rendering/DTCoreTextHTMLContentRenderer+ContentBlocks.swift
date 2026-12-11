@@ -711,27 +711,137 @@ nonisolated extension DTCoreTextHTMLContentRenderer {
         return URL(string: href, relativeTo: baseURL)?.absoluteURL
     }
 
+    /// 纯 Swift 线程安全 HTML 实体解码，避免在后台渲染线程拉起 NSAttributedString(.html) / WebKit 触发布局引擎或状态机崩溃。
+    private static let namedHTMLEntities: [String: String] = [
+        "amp": "&",
+        "lt": "<",
+        "gt": ">",
+        "quot": "\"",
+        "apos": "'",
+        "nbsp": "\u{00A0}",
+        "ensp": "\u{2002}",
+        "emsp": "\u{2003}",
+        "thinsp": "\u{2009}",
+        "zwnj": "\u{200C}",
+        "zwj": "\u{200D}",
+        "shy": "\u{00AD}",
+        "ndash": "\u{2013}",
+        "mdash": "\u{2014}",
+        "hellip": "\u{2026}",
+        "lsquo": "\u{2018}",
+        "rsquo": "\u{2019}",
+        "sbquo": "\u{201A}",
+        "ldquo": "\u{201C}",
+        "rdquo": "\u{201D}",
+        "bdquo": "\u{201E}",
+        "laquo": "\u{00AB}",
+        "raquo": "\u{00BB}",
+        "lsaquo": "\u{2039}",
+        "rsaquo": "\u{203A}",
+        "bull": "\u{2022}",
+        "middot": "\u{00B7}",
+        "copy": "\u{00A9}",
+        "reg": "\u{00AE}",
+        "trade": "\u{2122}",
+        "times": "\u{00D7}",
+        "divide": "\u{00F7}",
+        "plusmn": "\u{00B1}",
+        "minus": "\u{2212}",
+        "deg": "\u{00B0}",
+        "yen": "\u{00A5}",
+        "euro": "\u{20AC}",
+        "pound": "\u{00A3}",
+        "cent": "\u{00A2}",
+        "curren": "\u{00A4}",
+        "sect": "\u{00A7}",
+        "para": "\u{00B6}",
+        "frac14": "\u{00BC}",
+        "frac12": "\u{00BD}",
+        "frac34": "\u{00BE}",
+        "larr": "\u{2190}",
+        "uarr": "\u{2191}",
+        "rarr": "\u{2192}",
+        "darr": "\u{2193}",
+        "harr": "\u{2194}",
+        "le": "\u{2264}",
+        "ge": "\u{2265}",
+        "ne": "\u{2260}",
+        "asymp": "\u{2248}",
+        "infin": "\u{221E}",
+        "micro": "\u{00B5}",
+        "prime": "\u{2032}",
+        "Prime": "\u{2033}",
+    ]
+
     func decodedHTMLEntities(in text: String) -> String {
-        guard text.range(
-            of: #"&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);"#,
-            options: .regularExpression
-        ) != nil,
-            let data = text
-            .replacingOccurrences(of: "\n", with: "__NODESEEK_CELL_LINE_BREAK__")
-            .data(using: .utf8)
-        else {
-            return text
+        guard text.contains("&") else { return text }
+
+        var output = String()
+        output.reserveCapacity(text.utf8.count)
+        var cursor = text.startIndex
+
+        while cursor < text.endIndex {
+            guard let amp = text[cursor...].firstIndex(of: "&") else {
+                output.append(contentsOf: text[cursor...])
+                break
+            }
+            output.append(contentsOf: text[cursor..<amp])
+
+            let afterAmp = text.index(after: amp)
+            var scan = afterAmp
+            var steps = 0
+            var semicolon: String.Index?
+            while scan < text.endIndex && steps < 32 {
+                let ch = text[scan]
+                if ch == ";" {
+                    semicolon = scan
+                    break
+                }
+                if ch == "&" || ch.isWhitespace {
+                    break
+                }
+                scan = text.index(after: scan)
+                steps += 1
+            }
+
+            if let semicolon, afterAmp < semicolon,
+               let decoded = Self.decodeSingleHTMLEntity(text[afterAmp..<semicolon]) {
+                output.append(decoded)
+                cursor = text.index(after: semicolon)
+            } else {
+                output.append("&")
+                cursor = afterAmp
+            }
         }
 
-        let decoded = (try? NSAttributedString(
-            data: data,
-            options: [
-                .documentType: NSAttributedString.DocumentType.html,
-                .characterEncoding: String.Encoding.utf8.rawValue,
-            ],
-            documentAttributes: nil
-        ).string) ?? text
-        return decoded.replacingOccurrences(of: "__NODESEEK_CELL_LINE_BREAK__", with: "\n")
+        return output
+    }
+
+    private static func decodeSingleHTMLEntity(_ entity: Substring) -> String? {
+        if entity.first == "#" {
+            let body = entity.dropFirst()
+            let scalarValue: UInt32?
+            if body.first == "x" || body.first == "X" {
+                let digits = body.dropFirst()
+                scalarValue = digits.isEmpty ? nil : UInt32(digits, radix: 16)
+            } else {
+                scalarValue = body.isEmpty ? nil : UInt32(body, radix: 10)
+            }
+            guard let scalarValue, let scalar = UnicodeScalar(scalarValue) else {
+                return nil
+            }
+            return String(scalar)
+        }
+        if let common = namedHTMLEntities[String(entity)] {
+            return common
+        }
+        // 偏门 HTML4 命名实体复用 DTCoreText 静态查找表；仅放行纯 ASCII 字母数字，避开其数字码点分支。
+        guard entity.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
+            return nil
+        }
+        let token = "&\(entity);"
+        let decoded = (token as NSString).replacingHTMLEntities()
+        return decoded == token ? nil : decoded
     }
 
     func containsPromotableImageURL(in text: String) -> Bool {
