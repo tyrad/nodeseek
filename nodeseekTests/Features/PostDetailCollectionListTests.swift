@@ -79,4 +79,37 @@ struct PostDetailCollectionListTests {
         // 越界滚动应安全忽略，不触发 NSRangeException。
         list.scroll(to: 99, position: .top)
     }
+    /// 挂到窗口里走真实的 diffable 刷新：跳页插入 entryHint 后，系统重配 reply-pages 时
+    /// iOS 17 及更早会带旧位置回调 cellProvider，按位置取行会出列错误类型的单元格并抛异常。
+    @Test func pageJumpReconfiguresPaginationCellInWindowWithoutCrash() throws {
+        let presenter = SpyPostDetailPresenter()
+        let viewController = PostDetailViewController(presenter: presenter, currentPage: 1)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 430, height: 932)
+        window.rootViewController = viewController
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+
+        viewController.render(detail: makePageDetail(page: 1))
+        window.layoutIfNeeded()
+        let list = viewController.collectionList
+        // 分页栏必须已显示，系统重配时才会对它取单元格。
+        list.scroll(to: 1, position: .top)
+        window.layoutIfNeeded()
+        #expect(list.view.cellForItem(at: IndexPath(item: 1, section: 0)) is DetailReplyPaginationCell)
+
+        viewController.jumpToCommentPage(5)
+        window.layoutIfNeeded()
+        viewController.render(detail: makePageDetail(page: 5))
+        window.layoutIfNeeded()
+
+        let paginationPath = try #require(list.rows.firstIndex {
+            if case .replyPagination = $0 { return true }
+            return false
+        })
+        let cell = list.view.cellForItem(at: IndexPath(item: paginationPath, section: 0))
+        #expect(cell is DetailReplyPaginationCell)
+    }
 }
