@@ -25,7 +25,7 @@ final class NotificationViewController: UIViewController {
     private let segmentedControl = UISegmentedControl()
     private let errorView = UserContentErrorView(accessibilityIdentifier: "notification-error-view")
     private let loginPromptView = NotificationLoginPromptView()
-    /// 加载失败时判断是否因为未登录；可注入，测试里不走网络
+    /// 加载失败或标记已读前判断登录状态。
     private let isLoggedIn: @MainActor () async -> Bool
     private var browserButton: UIBarButtonItem?
     private var markAllButton: UIBarButtonItem?
@@ -273,6 +273,7 @@ final class NotificationViewController: UIViewController {
                 postNotificationReadStateChange()
             }
             AppLog.warning(.service, "\(NotificationReadTrace.label) 未读数刷新失败: \(error.localizedDescription)")
+            if error as? NodeSeekNotificationClientError == .sessionExpired { showLoginRequired(showToast: false) }
         }
     }
 
@@ -345,6 +346,9 @@ final class NotificationViewController: UIViewController {
                 }
                 loadedTabs.insert(tab)
                 finishLoading(tab: tab, token: token)
+            } catch NodeSeekNotificationClientError.sessionExpired {
+                guard token == loadToken, tab == selectedTab else { return }
+                showLoginRequired(showToast: false)
             } catch {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 showError(UserFacingError.message(for: error, fallback: "通知加载失败，请稍后刷新。"), tab: tab, token: token)
@@ -380,13 +384,13 @@ final class NotificationViewController: UIViewController {
             guard let self else { return }
             let loggedIn = await isLoggedIn()
             guard token == loadToken, tab == selectedTab else { return }
-            currentPage.refreshControl.endRefreshing()
-            if loggedIn {
-                displayMode = .error
-                errorView.messageLabel.text = message
-            } else {
-                displayMode = .loginRequired
+            guard loggedIn else {
+                showLoginRequired(expired: false, showToast: false)
+                return
             }
+            currentPage.refreshControl.endRefreshing()
+            displayMode = .error
+            errorView.messageLabel.text = message
             applyDisplayState()
         }
     }
@@ -495,7 +499,6 @@ final class NotificationViewController: UIViewController {
 
     private func markAllRead() {
         guard !isMarkingAllRead else { return }
-        BottomToast.show(NSLocalizedString("正在标记已读…", comment: ""), style: .progress, in: view)
         isMarkingAllRead = true
         updateMarkAllButton()
         Task { [weak self] in
@@ -505,17 +508,28 @@ final class NotificationViewController: UIViewController {
                 updateMarkAllButton()
             }
             guard let session = await currentAccountStore.sessionID else { return }
-            let tabs = await tabsToMarkAllRead()
+            guard await canMarkRead() else { return }
+            BottomToast.show(NSLocalizedString("正在标记已读…", comment: ""), style: .progress, in: view)
+            guard let tabs = await tabsToMarkAllRead() else {
+                guard await currentAccountStore.sessionID == session else { return }
+                showLoginRequired()
+                return
+            }
             var failedTabs: [(tab: NodeSeekNotificationTab, error: Error)] = []
-            // 官网按分类提交；即使一类失败，仍继续处理剩余分类。
+            // 列表可能在预查或上一类提交期间才返回登录失效。
             for tab in tabs {
                 guard await currentAccountStore.sessionID == session else {
                     AppLog.info(.service, "\(NotificationReadTrace.label) 账号已切换，停止全部已读")
                     return
                 }
+                guard displayMode != .loginRequired else { return }
                 do {
                     try await client.markAllViewed(tab: tab)
                     markAllLocally(tab: tab)
+                } catch NodeSeekNotificationClientError.sessionExpired {
+                    guard await currentAccountStore.sessionID == session else { return }
+                    showLoginRequired()
+                    return
                 } catch {
                     // 单个请求被取消只算这一类失败，其余分类照常提交，最后仍刷新计数。
                     failedTabs.append((tab, error))
@@ -544,8 +558,8 @@ final class NotificationViewController: UIViewController {
 
     /// 以点击时的服务端未读数决定提交哪些分类，本地计数可能已过期。
     /// 本地列表仍有未读行的分类也提交，否则切回该分类还会看到红点。
-    /// 查询失败或各分类都为 0 时提交全部分类，兜底服务端计数与列表不一致的情况。
-    private func tabsToMarkAllRead() async -> [NodeSeekNotificationTab] {
+    /// 登录失效时返回 nil，其他查询失败或各分类都为 0 时仍提交全部分类。
+    private func tabsToMarkAllRead() async -> [NodeSeekNotificationTab]? {
         let allTabs = NodeSeekNotificationTab.allCases
         // 让点击前发出的未读数请求失效，避免旧结果晚到后覆盖已读结果。
         unreadCountToken += 1
@@ -555,10 +569,33 @@ final class NotificationViewController: UIViewController {
             let tabs = unreadTabs.isEmpty ? Array(allTabs) : unreadTabs
             AppLog.info(.service, "\(NotificationReadTrace.label) 全部已读分类 server={\(serverCount.debugSummary)}, tabs=\(tabs.map(\.title))")
             return tabs
+        } catch NodeSeekNotificationClientError.sessionExpired {
+            return nil
         } catch {
             AppLog.warning(.service, "\(NotificationReadTrace.label) 未读数查询失败，提交全部分类: \(error.localizedDescription)")
             return Array(allTabs)
         }
+    }
+
+    private func canMarkRead() async -> Bool {
+        guard displayMode != .loginRequired, await isLoggedIn() else {
+            showLoginRequired(expired: false)
+            return false
+        }
+        return displayMode != .loginRequired
+    }
+
+    private func showLoginRequired(expired: Bool = true, showToast: Bool = true) {
+        AppLog.warning(.service, "\(NotificationReadTrace.label) 通知需要登录")
+        loadToken += 1
+        loadedTabs.removeAll()
+        currentPage.refreshControl.endRefreshing()
+        let message = expired ? NodeSeekNotificationClientError.sessionExpired.localizedDescription
+            : NSLocalizedString("Sign in to NS Connect first.", comment: "")
+        if expired || displayMode != .loginRequired { loginPromptView.messageLabel.text = message }
+        displayMode = .loginRequired
+        applyDisplayState()
+        if showToast { BottomToast.show(message, style: .failure, in: view) }
     }
 
     private func hasCachedUnreadRows(tab: NodeSeekNotificationTab) -> Bool {
@@ -617,11 +654,12 @@ final class NotificationViewController: UIViewController {
             AppLog.info(.service, "[通知已读] trace=\(traceID) 跳过重复提交")
             return
         }
-        if showFailure { BottomToast.show(NSLocalizedString("正在标记已读…", comment: ""), style: .progress, in: view) }
         NotificationReadTrace.$id.withValue(traceID) {
             Task { [weak self] in
                 guard let self else { return }
                 defer { submitIDs.forEach { self.pendingReadIDs[tab]?.remove($0) } }
+                guard await canMarkRead() else { return }
+                if showFailure { BottomToast.show(NSLocalizedString("正在标记已读…", comment: ""), style: .progress, in: view) }
                 do {
                     try await client.markViewed(ids: submitIDs, tab: tab)
                     confirmedReadIDs[tab, default: []].formUnion(submitIDs)
@@ -629,6 +667,8 @@ final class NotificationViewController: UIViewController {
                     AppLog.info(.service, "\(NotificationReadTrace.label) 本地已读 records=\(submitIDs), after={\(unreadCount.debugSummary)}")
                     if showFailure { BottomToast.show("已标为已读", in: view) }
                     refreshUnreadCountAfterReadStateChange()
+                } catch NodeSeekNotificationClientError.sessionExpired {
+                    showLoginRequired()
                 } catch {
                     AppLog.warning(.service, "\(NotificationReadTrace.label) 单条已读失败，核对未读数")
                     let check = await tabsClearedOnServer(after: [tab])
@@ -872,7 +912,7 @@ extension NotificationViewController: UITableViewDelegate {
 private final class NotificationLoginPromptView: UIStackView {
     var onLogin: (() -> Void)?
     private let titleLabel = UILabel()
-    private let messageLabel = UILabel()
+    let messageLabel = UILabel()
     private let loginButton = UIButton(configuration: .filled())
 
     init() {
@@ -891,7 +931,6 @@ private final class NotificationLoginPromptView: UIStackView {
         titleLabel.text = "登录后查看通知"
         titleLabel.textColor = ReadingColors.text
 
-        messageLabel.text = "@我、回复和私信都需要登录"
         messageLabel.textColor = .secondaryLabel
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0

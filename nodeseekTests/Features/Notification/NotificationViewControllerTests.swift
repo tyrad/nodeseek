@@ -178,6 +178,20 @@ struct NotificationViewControllerTests {
         await counts.finishAll(returning: .zero)
     }
 
+    @Test func expiredUnreadCheckStopsMarkAllBeforeAnySubmission() async throws {
+        let counts = NotificationLoadQueue<NodeSeekNotificationUnreadCount>()
+        let client = StubNotificationViewClient(unreadCount: .zero, unreadLoads: counts)
+        let screen = try makeNotificationScreen(client: client)
+        defer { screen.window.isHidden = true }
+        await counts.complete(id: try await nextLoadID(in: counts), returning: .zero)
+        try screen.tapMarkAll()
+        await counts.fail(id: try await nextLoadID(in: counts), error: NodeSeekNotificationClientError.sessionExpired)
+        try await waitUntil { screen.markAllButton?.isEnabled == true }
+        #expect(await client.markAllTabs().isEmpty)
+        await counts.finishAll(returning: .zero)
+        #expect(screen.controller.view.notificationTestView(identifier: "notification-login-view")?.isHidden == false)
+    }
+
     @Test func markAllSubmitsOnlyCategoriesWithServerUnread() async throws {
         // 本地显示 @我 1，服务端实际只有私信 1：以服务端为准
         let local = NodeSeekNotificationUnreadCount(message: 0, atMe: 1, reply: 0, all: 1)
@@ -315,6 +329,68 @@ struct NotificationViewControllerTests {
         #expect(screen.table.numberOfRows(inSection: 0) == 0)
     }
 
+    @Test(arguments: [true, false])
+    func loggedOutActionsPromptForLoginWithoutSubmitting(bulk: Bool) async throws {
+        let client = StubNotificationViewClient(
+            unreadCount: .zero, atMeRecords: [makeNotificationRecord(id: 1, viewed: 0)]
+        )
+        let screen = try makeNotificationScreen(client: client, isLoggedIn: false)
+        defer { screen.window.isHidden = true }
+        try await waitUntil { screen.table.numberOfRows(inSection: 0) == 1 }
+        if bulk {
+            try screen.tapMarkAll()
+        } else {
+            let cell = screen.controller.tableView(screen.table, cellForRowAt: IndexPath(row: 0, section: 0))
+            let button = try #require(cell.firstButton(accessibilityIdentifier: "notification-mark-read-button"))
+            button.sendActions(for: .touchUpInside)
+        }
+        let login = try #require(screen.controller.view.notificationTestView(identifier: "notification-login-view"))
+        try await waitUntil { !login.isHidden }
+        #expect(await client.markAllTabs().isEmpty)
+        #expect(await client.markViewedCallCount() == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func expiredListOverridesCachedLoginAndBlocksMarkAll(duringPrecheck: Bool) async throws {
+        let loads = NotificationLoadQueue<[NodeSeekNotificationRecord]>()
+        let counts = NotificationLoadQueue<NodeSeekNotificationUnreadCount>()
+        let client = StubNotificationViewClient(unreadCount: .zero, unreadLoads: duringPrecheck ? counts : nil, atMeLoads: loads)
+        let screen = try makeNotificationScreen(client: client)
+        defer { screen.window.isHidden = true }
+        if duringPrecheck {
+            await counts.complete(id: try await nextLoadID(in: counts), returning: .zero)
+            try screen.tapMarkAll()
+            try await waitUntilAsync { await counts.pendingIDs().isEmpty == false }
+        }
+        await loads.fail(id: try await nextLoadID(in: loads), error: NodeSeekNotificationClientError.sessionExpired)
+        let login = try #require(screen.controller.view.notificationTestView(identifier: "notification-login-view"))
+        let error = try #require(screen.controller.view.notificationTestView(identifier: "notification-error-view"))
+        try await waitUntil { !login.isHidden || !error.isHidden }
+        #expect(!login.isHidden)
+        #expect(login.subviews.contains { ($0 as? UILabel)?.text == NSLocalizedString("登录状态已失效，请重新登录。", comment: "") })
+        if duringPrecheck {
+            await counts.complete(id: try await nextLoadID(in: counts), returning: .zero)
+        } else {
+            try screen.tapMarkAll()
+        }
+        try await waitUntil { screen.markAllButton?.isEnabled == true }
+        #expect(await client.markAllTabs().isEmpty)
+        await counts.finishAll(returning: .zero)
+    }
+
+    @Test func expiredFirstSubmissionSkipsRemainingCategories() async throws {
+        let client = StubNotificationViewClient(
+            unreadCount: .zero, failingBulkTab: .atMe, bulkError: NodeSeekNotificationClientError.sessionExpired
+        )
+        let screen = try makeNotificationScreen(client: client)
+        defer { screen.window.isHidden = true }
+        try await waitUntil { screen.table.backgroundView is UILabel }
+        try screen.tapMarkAll()
+        try await waitUntil { screen.markAllButton?.isEnabled == true }
+        #expect(await client.markAllTabs() == [.atMe])
+        #expect(screen.controller.view.notificationTestView(identifier: "notification-login-view")?.isHidden == false)
+    }
+
     @Test func failedLoadWhileLoggedOutShowsLoginPrompt() async throws {
         let loads = NotificationLoadQueue<[NodeSeekNotificationRecord]>()
         let client = StubNotificationViewClient(unreadCount: .zero, atMeLoads: loads)
@@ -335,7 +411,7 @@ struct NotificationViewControllerTests {
             atMeRecords: [makeNotificationRecord(id: 3056861, viewed: 0)],
             markViewedError: URLError(.badServerResponse)
         )
-        let viewController = NotificationViewController(client: client, currentAccountStore: makeCurrentAccountStore())
+        let viewController = NotificationViewController(client: client, currentAccountStore: makeCurrentAccountStore(), isLoggedIn: { true })
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let navigationController = UINavigationController(rootViewController: viewController)
         window.rootViewController = navigationController

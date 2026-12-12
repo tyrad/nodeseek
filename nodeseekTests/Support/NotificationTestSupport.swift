@@ -65,7 +65,7 @@ actor StubNotificationViewClient: NodeSeekNotificationClientProtocol {
     private let replyRecords: [NodeSeekNotificationRecord]
     private let messageRecords: [NodeSeekMessageConversationRecord]
     private let failingBulkTab: NodeSeekNotificationTab?
-    private let bulkError: URLError
+    private let bulkError: Error
     private let markViewedError: Error?
     /// 模拟服务端已处理、但 App 没拿到确认（例如 WebKit 无法传回脚本结果）。
     private let failsAfterServerApplied: Bool
@@ -83,7 +83,7 @@ actor StubNotificationViewClient: NodeSeekNotificationClientProtocol {
         replyRecords: [NodeSeekNotificationRecord] = [],
         messageRecords: [NodeSeekMessageConversationRecord] = [],
         failingBulkTab: NodeSeekNotificationTab? = nil,
-        bulkError: URLError = URLError(.badServerResponse),
+        bulkError: Error = URLError(.badServerResponse),
         markViewedError: Error? = nil,
         failsAfterServerApplied: Bool = false,
         atMeLoads: NotificationLoadQueue<[NodeSeekNotificationRecord]>? = nil,
@@ -173,8 +173,8 @@ actor NotificationLoadQueue<Value: Sendable> {
         pending.removeValue(forKey: id)?.resume(returning: value)
     }
 
-    func fail(id: Int) {
-        pending.removeValue(forKey: id)?.resume(throwing: URLError(.badServerResponse))
+    func fail(id: Int, error: Error = URLError(.badServerResponse)) {
+        pending.removeValue(forKey: id)?.resume(throwing: error)
     }
 
     func finishAll(returning value: Value) {

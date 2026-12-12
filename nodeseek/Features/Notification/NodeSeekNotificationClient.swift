@@ -138,7 +138,7 @@ final class NodeSeekNotificationClient: NodeSeekNotificationClientProtocol {
         } catch {
             let message = NotificationMarkViewedFailureMessage.describe(error)
             AppLog.error(.service, "\(NotificationReadTrace.label) 提交失败: \(message)")
-            if UserFacingError.isCancellation(error) { throw error }
+            if error is NodeSeekNotificationClientError || UserFacingError.isCancellation(error) { throw error }
             throw NodeSeekNotificationClientError.unsuccessfulResponse(message)
         }
     }
@@ -186,6 +186,11 @@ final class NodeSeekNotificationClient: NodeSeekNotificationClientProtocol {
                 .service,
                 "通知接口响应异常 method=\(method), url=\(target), status=\(httpResponse.statusCode), bytes=\(data.count), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))"
             )
+            // 通知接口在登录失效时也可能返回 HTTP 500。
+            let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if NodeSeekNotificationClientError.requiresLogin(status: httpResponse.statusCode, message: body?["message"] as? String) {
+                throw NodeSeekNotificationClientError.sessionExpired
+            }
             throw NodeSeekNotificationClientError.httpStatus(httpResponse.statusCode)
         }
 
@@ -276,16 +281,22 @@ private extension URLRequest {
 
 enum NodeSeekNotificationClientError: LocalizedError, Equatable {
     case invalidData
+    case sessionExpired
     case httpStatus(Int)
     case unsuccessfulResponse(String?)
+
+    static func requiresLogin(status: Int?, message: String?) -> Bool {
+        status == 401 || (status == 500 && message?.trimmingCharacters(in: .whitespacesAndNewlines) == "USER NOT FOUND")
+    }
 
     var errorDescription: String? {
         switch self {
         case .invalidData:
             return "通知数据读取失败，请稍后刷新。"
+        case .sessionExpired, .httpStatus(401):
+            return NSLocalizedString("登录状态已失效，请重新登录。", comment: "")
         case .httpStatus(let status):
             switch status {
-            case 401: return "登录状态已失效，请重新登录。"
             case 403: return "暂时无法访问通知，请在网页中确认访问状态。"
             case 429: return "操作过于频繁，请稍后再试。"
             case 500...599: return "通知服务暂时不可用，请稍后再试。"

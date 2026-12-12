@@ -129,6 +129,21 @@ struct NodeSeekNotificationClientTests {
         #expect(NotificationErrorLogSummary.describe(Data("<html>private</html>".utf8)) == "jsonObject=false")
     }
 
+    @Test func expiredSessionIsDistinguishedFromOtherServerErrors() async throws {
+        for (message, expected) in [
+            ("USER NOT FOUND", NSLocalizedString("登录状态已失效，请重新登录。", comment: "")),
+            ("SERVER ERROR", "通知服务暂时不可用，请稍后再试。")
+        ] {
+            let client = makeClient(responseBody: #"{"success":false,"message":"\#(message)"}"#, statusCode: 500)
+            do {
+                _ = try await client.loadUnreadCount()
+                Issue.record("错误响应不应返回未读数")
+            } catch {
+                #expect(error.localizedDescription == expected)
+            }
+        }
+    }
+
     @Test func loadsAtMeNotificationsFromJSONAPI() async throws {
         let counter = CookiePrepareCounter()
         let client = makeClient(
@@ -223,6 +238,20 @@ struct NodeSeekNotificationClientTests {
         }
     }
 
+    @Test func expiredSessionCanBeRecognizedDuringSubmission() async throws {
+        let request = NodeSeekNotificationMarkViewedRequest.all(tab: .atMe)
+        let page = try WebViewJSONPostFixture.page(
+            path: request.apiPath, body: #"{"success":false,"message":"USER NOT FOUND"}"#, status: 500
+        )
+        await #expect(throws: NodeSeekNotificationClientError.sessionExpired) {
+            try await WebViewNodeSeekNotificationMarkViewedSubmitter().submit(request, referer: page)
+        }
+        let client = makeClient(responseBody: "", statusCode: 401)
+        await #expect(throws: NodeSeekNotificationClientError.sessionExpired) {
+            _ = try await client.loadAtMe()
+        }
+    }
+
     @Test func marksViewedDirectlyThroughWebView() async throws {
         let submitter = SpyNotificationMarkViewedSubmitter()
         let client = makeClient(responseBody: "invalid", markViewedSubmitter: submitter)
@@ -307,10 +336,12 @@ struct NodeSeekNotificationClientTests {
 @MainActor
 private func makeClient(
     responseBody: String,
+    statusCode: Int = 200,
     counter: CookiePrepareCounter = CookiePrepareCounter(),
     markViewedSubmitter: NodeSeekNotificationMarkViewedSubmitting = SpyNotificationMarkViewedSubmitter()
 ) -> NodeSeekNotificationClient {
     MockNotificationURLProtocol.responseData = Data(responseBody.utf8)
+    MockNotificationURLProtocol.statusCode = statusCode
     MockNotificationURLProtocol.lastRequest = nil
     MockNotificationURLProtocol.lastRequestBody = nil
     let configuration = URLSessionConfiguration.ephemeral
@@ -382,6 +413,7 @@ private actor SpyNotificationMarkViewedSubmitter {
 extension SpyNotificationMarkViewedSubmitter: NodeSeekNotificationMarkViewedSubmitting {}
 
 private final class MockNotificationURLProtocol: URLProtocol, @unchecked Sendable {
+    static var statusCode = 200
     static var responseData = Data()
     static var lastRequest: URLRequest?
     static var lastRequestBody: Data?
@@ -399,7 +431,7 @@ private final class MockNotificationURLProtocol: URLProtocol, @unchecked Sendabl
         Self.lastRequestBody = request.httpBody ?? Self.readHTTPBodyStream(from: request)
         let response = HTTPURLResponse(
             url: request.url!,
-            statusCode: 200,
+            statusCode: Self.statusCode,
             httpVersion: nil,
             headerFields: ["Content-Type": "application/json"]
         )!

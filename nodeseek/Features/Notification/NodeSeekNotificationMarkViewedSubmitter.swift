@@ -42,6 +42,9 @@ struct WebViewNodeSeekNotificationMarkViewedSubmitter: NodeSeekNotificationMarkV
             "\(NotificationReadTrace.label) WebView 请求结束: path=\(request.apiPath), ok=\(result.ok), status=\(result.statusCode.map(String.init) ?? "nil"), reason=\(result.reason), bodyLength=\(result.bodyLength.map(String.init) ?? "nil"), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))"
         )
         guard result.ok else {
+            if NodeSeekNotificationClientError.requiresLogin(status: result.statusCode, message: result.message) {
+                throw NodeSeekNotificationClientError.sessionExpired
+            }
             throw NodeSeekNotificationClientError.unsuccessfulResponse(
                 NotificationMarkViewedFailureMessage.make(
                     statusCode: result.statusCode,
