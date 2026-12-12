@@ -242,7 +242,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
             return
         }
 
-        let referer = actionReferer(for: post)
+        let referer = reactionReferer(for: post)
         Task {
             AppLog.info(.postDetail, "开始点赞帖子，postID=\(post.id)")
             do {
@@ -267,7 +267,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
             return
         }
 
-        let referer = commentReactionReferer(for: post)
+        let referer = reactionReferer(for: post)
         Task {
             AppLog.info(.postDetail, "开始点赞评论，postID=\(post.id), commentID=\(commentID)")
             do {
@@ -292,7 +292,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
             return
         }
 
-        let referer = actionReferer(for: post)
+        let referer = reactionReferer(for: post)
         Task {
             AppLog.info(.postDetail, "开始给帖子投放鸡腿，postID=\(post.id)")
             do {
@@ -317,7 +317,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
             return
         }
 
-        let referer = commentReactionReferer(for: post)
+        let referer = reactionReferer(for: post)
         Task {
             AppLog.info(.postDetail, "开始给评论投放鸡腿，postID=\(post.id), commentID=\(commentID)")
             do {
@@ -342,7 +342,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
             return
         }
 
-        let referer = actionReferer(for: post)
+        let referer = reactionReferer(for: post)
         Task {
             AppLog.info(.postDetail, "开始反对帖子，postID=\(post.id)")
             do {
@@ -367,7 +367,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
             return
         }
 
-        let referer = commentReactionReferer(for: post)
+        let referer = reactionReferer(for: post)
         Task {
             AppLog.info(.postDetail, "开始反对评论，postID=\(post.id), commentID=\(commentID)")
             do {
@@ -519,7 +519,8 @@ class PostDetailInteractor: PostDetailInteractorInput {
         currentActionPageURL ?? post.url
     }
 
-    private func commentReactionReferer(for post: PostSummary) -> URL {
+    // 主楼只在第 1 页；连续加载后续页会改写 currentActionPageURL，主楼与评论的反应固定用第 1 页。
+    private func reactionReferer(for post: PostSummary) -> URL {
         NodeSeekSite.postURL(id: post.id, page: 1)
     }
 

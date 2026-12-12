@@ -35,10 +35,10 @@ enum PostChickenLegAutomationScript {
         return Number(matched[0]);
       };
 
+      // 只认主楼节点；第 2 页起没有主楼，不能退回页面第一条评论，否则会把操作落到别人楼层。
       const pickPostRoot = () =>
         document.querySelector(".nsk-post > .content-item") ||
-        document.querySelector(".post-title + .content-item") ||
-        document.querySelector("#nsk-body-left .content-item");
+        document.querySelector(".post-title + .content-item");
 
       const readPostCommentID = (postRoot) => {
         const rawID = postRoot?.getAttribute("data-comment-id") || "";

@@ -295,6 +295,48 @@ struct PostDetailInteractorTests {
         #expect(upvoteSubmitter.submittedReferer?.absoluteString == "https://www.nodeseek.com/post-703863-1")
     }
 
+    @Test func postActionsUseFirstPostPageAfterLoadingNonFirstPage() async throws {
+        let baseURL = URL(string: "https://www.nodeseek.com/")!
+        let post = Self.makePost()
+        let htmlClient = URLCapturingHTMLClient(response: HTMLResponse(
+            statusCode: 200,
+            headers: [:],
+            finalURL: URL(string: "https://www.nodeseek.com/post-703863-2")!,
+            html: try FixtureLoader.html(named: "post-703863-1")
+        ))
+        let service = NodeSeekService(
+            baseURL: baseURL,
+            htmlClient: htmlClient,
+            parser: KannaNodeSeekParser(baseURL: baseURL)
+        )
+        let upvoteSubmitter = SpyPostUpvoteSubmitting(response: PostUpvoteResponse(message: "added", current: 1))
+        let chickenLegSubmitter = SpyPostChickenLegSubmitting(response: PostChickenLegResponse(message: "added", current: 1))
+        let dislikeSubmitter = SpyPostDislikeSubmitting(response: PostDislikeResponse(message: "added", current: 1))
+        let interactor = PostDetailInteractor(
+            post: post,
+            service: service,
+            postUpvoteSubmitter: upvoteSubmitter,
+            postChickenLegSubmitter: chickenLegSubmitter,
+            postDislikeSubmitter: dislikeSubmitter,
+            actionPagePreparer: SpyPostDetailActionPagePreparer(),
+            sessionStore: NodeSeekSessionStore()
+        )
+        interactor.presenter = SpyPostDetailInteractorOutput()
+
+        // 跳回第 1 页后列表会续载第 2 页，主楼操作仍须落在第 1 页。
+        interactor.loadPostDetail(page: 2)
+        await waitForInteractorCallbacks()
+        interactor.addPostLike()
+        interactor.addPostChickenLeg()
+        interactor.addPostOppose()
+        await waitForInteractorCallbacks()
+
+        let firstPage = "https://www.nodeseek.com/post-703863-1"
+        #expect(upvoteSubmitter.submittedReferer?.absoluteString == firstPage)
+        #expect(chickenLegSubmitter.submittedReferer?.absoluteString == firstPage)
+        #expect(dislikeSubmitter.submittedReferer?.absoluteString == firstPage)
+    }
+
     @Test func submitReplyUsesCommentSubmitterAndReportsSuccess() async throws {
         let automation = SpyCommentSubmissionAutomation(response: CommentAutomationResponse(
             ok: true,
