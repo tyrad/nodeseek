@@ -99,6 +99,9 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         // 后台期间外观若真的变了，回到前台再补一次重排。
         NotificationCenter.default.addObserver(self, selector: #selector(appWillEnterForeground),
                                                name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(rulingHistoryAvailabilityDidChange),
+                                               name: RulingHistoryAvailability.didChangeNotification, object: nil)
+        _ = RulingHistoryAvailability.shared
         cache.totalCostLimit = 24 * 1024 * 1024
         cache.countLimit = 80
     }
@@ -145,6 +148,17 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
 
     @objc private func appWillEnterForeground() {
         DispatchQueue.main.async { [weak self] in self?.updateAppearance() }
+    }
+
+    /// 登录状态变化后，只重配已显示的楼层来增减管理记录入口；离屏楼层下次绑定时自然更新。
+    @objc private func rulingHistoryAvailabilityDidChange() {
+        let visible = view.indexPathsForVisibleItems.compactMap { path in
+            view.cellForItem(at: path) is DetailFloorListCell ? data.itemIdentifier(for: path) : nil
+        }
+        guard !visible.isEmpty else { return }
+        var snapshot = data.snapshot()
+        snapshot.reconfigureItems(visible)
+        data.apply(snapshot, animatingDifferences: false)
     }
 
     func invalidate() {
@@ -342,6 +356,10 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         } else {
             cell.configureThreadEntry(floor: nil, perform: nil)
         }
+        cell.configureRulingEntry(perform: RulingHistoryEntry.action(
+            authorName: author, profileURL: comment.map(\.authorProfileURL) ?? page.currentHeaderContent?.authorProfileURL,
+            avatarURL: comment.map(\.avatarURL) ?? page.currentHeaderContent?.avatarURL, badges: badges, from: page
+        ) { [weak page] in page?.handleContentLinkTap($0) })
         cell.configureHeader(title: title, requiredLevel: requiredLevel, name: author, isPoster: isPoster, badges: badges, time: time,
                              floor: floor, isHot: isHot, isPinnedCopy: comment?.isPinnedCopy == true, showsRiskWarning: showsRiskWarning)
         let sourceFloor = comment.flatMap(CommentReplyRelationParser.floorNumber(for:)) ?? 0

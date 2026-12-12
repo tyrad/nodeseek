@@ -36,6 +36,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     private let overflowRows = UIStackView()
     private var badgeLabels: [AuthorBadgeLabel] = []
     private let floorBadge = UIImageView()
+    /// 管理记录入口，逻辑在 Features/RulingHistory。
+    private let rulingButton = RulingHistoryEntryButton()
     private let riskWarning = DetailRiskWarningView()
     private var topInset: NSLayoutConstraint!
     private var headerHeight: NSLayoutConstraint!
@@ -306,6 +308,11 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         if !avatar.isHidden { ImageLoad.url(avatarURL).toAvatar(requestID: request?.id ?? name).into(avatar) }
     }
 
+    /// 需在 configureHeader 之前调用，折行时才能把图标排在禁言标签后面。
+    func configureRulingEntry(perform: (() -> Void)?) {
+        rulingButton.onTap = perform
+    }
+
     func configureThreadEntry(floor: Int?, perform: (() -> Void)?) {
         openThread = perform
         let isEnabled = floor != nil && perform != nil
@@ -329,6 +336,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
 
     /// 作者标签按作者栏实际宽度折行：第一行跟在作者名、楼主之后，右侧留出热评和楼层号。
     private func wrapBadges(_ labels: [AuthorBadgeLabel]) {
+        rulingButton.removeFromSuperview()
+        rulingButton.updateSymbol(font: AppTypography.commentMetadataFont())
         // 作者栏与正文同在楼层内容区，左侧再让出头像；主楼正文不缩进，不能直接用正文宽度。
         let contentWidth = request.map { $0.appearance.width + textIndent } ?? stack.bounds.width
         let width = contentWidth - header.directionalLayoutMargins.leading
@@ -336,15 +345,20 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         func size(_ view: UIView) -> CGFloat { view.isHidden ? 0 : ceil(view.intrinsicContentSize.width) + spacing }
         var used = size(metadata) + size(posterBadge) + size(floorBadge) + size(threadButton) + size(floorNumber)
         var lineHasContent = !metadata.isHidden || !posterBadge.isHidden
-        var lines: [[AuthorBadgeLabel]] = [[]]
+        var lines: [[UIView]] = [[]]
+        var rulingPlaced = rulingButton.onTap == nil
         for label in labels {
-            let w = ceil(label.intrinsicContentSize.width)
+            // 管理记录图标紧跟第一个禁言标签，与它一起折行。
+            let withRuling = !rulingPlaced && label.isMuted
+            let views: [UIView] = withRuling ? [label, rulingButton] : [label]
+            if withRuling { rulingPlaced = true }
+            let w = views.map { ceil($0.intrinsicContentSize.width) }.reduce(-spacing) { $0 + $1 + spacing }
             // 行首的标签即使超宽也放下，避免空行。
             if lineHasContent, used + w > width {
                 lines.append([])
                 used = 0
             }
-            lines[lines.count - 1].append(label)
+            lines[lines.count - 1].append(contentsOf: views)
             used += w + spacing
             lineHasContent = true
         }
@@ -422,6 +436,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         // 只在 UIKit 命中当前楼层后扩大楼号热区，避免隐藏的热评拦截其他楼层的触摸。
         guard let hit = super.hitTest(point, with: event) else { return nil }
+        if let ruling = rulingButton.expandedHit(point, in: self) { return ruling }
         if !threadButton.isHidden, threadButton.isUserInteractionEnabled, openThread != nil {
             let iconRect = threadButton.convert(threadButton.bounds, to: self)
             let combinedRect = floorNumber.isHidden
@@ -584,6 +599,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         openThread = nil
         threadButton.isHidden = true
         threadButton.accessibilityIdentifier = nil
+        rulingButton.onTap = nil
+        rulingButton.removeFromSuperview()
         replaceActions {}
         footer.contentOffset = .zero
         contentInstalled = false
@@ -692,7 +709,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
 /// 作者状态标签：禁言、封禁标红，其余用分隔线色描边。
 final class AuthorBadgeLabel: UILabel {
     private let insets = UIEdgeInsets(top: 2, left: 5, bottom: 2, right: 5)
-    private var isMuted = false
+    private(set) var isMuted = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -707,7 +724,7 @@ final class AuthorBadgeLabel: UILabel {
         self.text = text
         self.font = font
         accessibilityLabel = text
-        isMuted = text.contains("禁言") || text.contains("封禁")
+        isMuted = RulingHistoryEntry.isMutedBadge(text)
         applyColors()
     }
 
