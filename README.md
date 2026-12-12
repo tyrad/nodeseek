@@ -68,6 +68,12 @@ NS Connect 是一个开源、非官方的 NodeSeek iOS 客户端，使用 UIKit 
 
 打开 **侧边栏 → 设置 → 关于**，即可查看版本号、Build 和 **Git hash**，并通过 **Workflow** 进入对应构建记录，方便核对源码版本和反馈问题。本地构建未写入这些信息时，会显示“未注入”或“本地构建”。
 
+## 问题反馈
+
+请通过 [GitHub Issues](https://github.com/tyrad/nodeseek/issues/new/choose) 按模板提交。反馈问题时必须填写 App 版本号和复现步骤；如果有日志，请在「设置」中打开「记录日志」后重新复现，再从「日志文件」复制并附上。信息不全的 Issue 会被直接关闭。
+
+嫌提交 Issue 麻烦，也可以直接在 NodeSeek [私信联系](https://www.nodeseek.com/notification#/message?mode=talk&to=31037)。
+
 ## 本地开发
 
 使用 Xcode 打开 `nodeseek.xcodeproj` 即可开始。环境要求、项目结构与测试命令见[开发文档](docs/project-overview.md)，自动打包配置见[发布文档](docs/testflight-release.md)。

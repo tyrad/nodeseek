@@ -1,0 +1,88 @@
+name: 问题反馈
+description: App 出现闪退、显示错误或功能异常。需提供版本号、复现步骤，有日志请一并附上；信息不全的 Issue 会被直接关闭。
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先搜索已有 Issue，避免重复反馈。
+        **版本号**和**复现步骤**为必填，缺少任意一项的 Issue 会被直接关闭。
+        **日志**能大幅加快定位，请尽量附上：「设置」打开「记录日志」→ 复现问题 →「日志文件」点复制，粘贴到下方「日志」一栏。
+        嫌提交 Issue 麻烦，也可以直接在 NodeSeek [私信联系](https://www.nodeseek.com/notification#/message?mode=talk&to=31037)，同样请附上版本号和复现步骤。
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App 版本
+      description: 打开「侧边栏 → 设置 → 关于」，填写版本号、Build 和 Git hash。
+      placeholder: "例如：1.8.2 (123) / a1b2c3d"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统版本
+      placeholder: "例如：iPhone 16 Pro / iOS 26.1"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从打开 App 开始，按顺序写出每一步操作。涉及具体帖子时请附上帖子链接。
+      placeholder: |
+        1. 打开首页，进入某个帖子（链接：https://www.nodeseek.com/post-xxx-1）
+        2. 翻到第 2 页
+        3. 点击主楼的点赞按钮
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 描述实际发生了什么，可以附上截图或录屏。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 出现频率
+      options:
+        - 每次都出现
+        - 偶尔出现
+        - 只出现过一次
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（有的话）
+      description: |
+        在「设置」中打开「记录日志」，重新操作一遍复现问题，再进入「日志文件」点击复制按钮，粘贴到这里。
+        粘贴前请检查并删除账号、Cookie 等隐私信息。
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索过已有 Issue，没有找到相同的问题
+          required: true
+        - label: 我已更新到最新版本，问题仍然存在
+          required: true

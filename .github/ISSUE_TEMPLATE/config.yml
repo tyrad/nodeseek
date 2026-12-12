@@ -1,0 +1,2 @@
+# 关闭空白 Issue，所有反馈必须走模板，保证带上版本号和复现信息
+blank_issues_enabled: false

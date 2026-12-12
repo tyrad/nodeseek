@@ -1,0 +1,42 @@
+name: 功能建议
+description: 希望新增或改进的功能。
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先搜索已有 Issue，避免重复建议。
+        嫌提交 Issue 麻烦，也可以直接在 NodeSeek [私信联系](https://www.nodeseek.com/notification#/message?mode=talk&to=31037)。
+
+  - type: input
+    id: app-version
+    attributes:
+      label: 当前使用的 App 版本
+      description: 打开「侧边栏 → 设置 → 关于」查看。
+      placeholder: "例如：1.8.2 (123)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 遇到的问题或使用场景
+      description: 说明你在什么情况下需要这个功能，现在的做法哪里不方便。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的效果
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索过已有 Issue，没有找到相同的建议
+          required: true
