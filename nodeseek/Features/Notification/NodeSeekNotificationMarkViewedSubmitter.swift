@@ -25,6 +25,7 @@ struct WebViewNodeSeekNotificationMarkViewedSubmitter: NodeSeekNotificationMarkV
         let startedAt = Date()
         AppLog.info(.webView, "\(NotificationReadTrace.label) WebView 请求开始: path=\(request.apiPath), hasBody=\(request.bodyJSON != nil), referer=\(referer.absoluteString)")
         let object = try await withHiddenWebViewPageActionLoader(
+            scheduler: .notificationRead,
             logMessage: "准备通过隐藏 WebView 标记通知已读: path=\(request.apiPath), referer=\(referer.absoluteString)"
         ) { loader in
             try await WebViewJSONPost.submit(
@@ -57,6 +58,10 @@ nonisolated enum NotificationMarkViewedFailureMessage {
     static func describe(_ error: Error) -> String {
         if let failure = error as? NodeSeekNotificationClientError { return failure.localizedDescription }
         let failure = error as NSError
+        if (error as? URLError)?.code == .cancelled {
+            let summary = NSLocalizedString("通知页加载中断，自动重试后仍未能标记已读。请稍后再试。", comment: "")
+            return summary + "\nGET /notification · \(failure.domain) \(failure.code)"
+        }
         let stage = UserFacingError.isCancellation(error) ? "cancelled" : "page_load"
         return make(statusCode: nil, reason: "\(stage) · \(failure.domain) \(failure.code)", serverMessage: failure.localizedDescription)
     }
@@ -76,6 +81,8 @@ nonisolated enum NotificationMarkViewedFailureMessage {
             summary = NSLocalizedString("需要网页验证，请打开通知网页后重试", comment: "")
         } else if reason == "submit_timeout" {
             summary = NSLocalizedString("提交超时，请刷新确认是否成功。", comment: "")
+        } else if let statusCode, (500..<600).contains(statusCode) {
+            summary = NSLocalizedString("服务器出错，请刷新确认是否已读。", comment: "")
         } else if let statusCode, let hint = UserFacingError.submissionHTTPStatusMessage(statusCode) {
             summary = NSLocalizedString(hint, comment: "")
         } else if reason == "server_error" || reason.hasPrefix("page_load") {

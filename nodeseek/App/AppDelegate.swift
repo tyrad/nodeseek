@@ -37,6 +37,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         return true
     }
 
+    func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
+        HiddenWebViewPageActionScheduler.notificationRead.releaseIfIdle()
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         PushNotificationTokenStore.shared.update(deviceToken: deviceToken)
     }

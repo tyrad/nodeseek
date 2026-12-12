@@ -504,10 +504,15 @@ final class NotificationViewController: UIViewController {
                 isMarkingAllRead = false
                 updateMarkAllButton()
             }
+            guard let session = await currentAccountStore.sessionID else { return }
             let tabs = await tabsToMarkAllRead()
             var failedTabs: [(tab: NodeSeekNotificationTab, error: Error)] = []
             // 官网按分类提交；即使一类失败，仍继续处理剩余分类。
             for tab in tabs {
+                guard await currentAccountStore.sessionID == session else {
+                    AppLog.info(.service, "\(NotificationReadTrace.label) 账号已切换，停止全部已读")
+                    return
+                }
                 do {
                     try await client.markAllViewed(tab: tab)
                     markAllLocally(tab: tab)
@@ -517,6 +522,7 @@ final class NotificationViewController: UIViewController {
                     AppLog.warning(.service, "\(NotificationReadTrace.label) 分类已读失败 tab=\(tab.title)")
                 }
             }
+            guard await currentAccountStore.sessionID == session else { return }
             let cleared = await tabsClearedOnServer(after: failedTabs.map(\.tab)).cleared
             cleared.forEach { markAllLocally(tab: $0) }
             let failures = failedTabs.filter { !cleared.contains($0.tab) }.map { failure in
@@ -635,7 +641,8 @@ final class NotificationViewController: UIViewController {
                         markCurrentAccountNotificationStateStale()
                         return
                     }
-                    if showFailure, !Task.isCancelled, !UserFacingError.isCancellation(error) {
+                    // 网页重试后仍被中断时，手动标记已读需要提示失败。
+                    if showFailure, !Task.isCancelled, !(error is CancellationError) {
                         BottomToast.show(NotificationMarkViewedFailureMessage.toast(for: error), style: .failure, in: view, duration: 8)
                     }
                 }

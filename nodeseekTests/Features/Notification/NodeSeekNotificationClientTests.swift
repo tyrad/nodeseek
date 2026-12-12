@@ -57,9 +57,11 @@ struct NodeSeekNotificationClientTests {
         #expect(NotificationMarkViewedFailureMessage.make(
             statusCode: 500, reason: "server_error", serverMessage: "USER NOT FOUND"
         ) == NSLocalizedString("登录状态已失效，请重新登录。", comment: "") + "\nHTTP 500 · server_error · USER NOT FOUND")
-        #expect(NotificationMarkViewedFailureMessage.make(
+        let unavailable = NotificationMarkViewedFailureMessage.make(
             statusCode: 503, reason: "server_error", serverMessage: nil
-        ).hasSuffix("HTTP 503 · server_error"))
+        )
+        #expect(unavailable.hasPrefix(NSLocalizedString("服务器出错，请刷新确认是否已读。", comment: "")))
+        #expect(unavailable.hasSuffix("HTTP 503 · server_error"))
     }
 
     @Test func markViewedBridgeReturnsCompactJSONAndSubmitsOnce() async throws {

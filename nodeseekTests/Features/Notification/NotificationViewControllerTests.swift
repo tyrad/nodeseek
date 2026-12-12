@@ -161,6 +161,23 @@ struct NotificationViewControllerTests {
         #expect(screen.control.titleForSegment(at: 2) == "私信")
     }
 
+    @Test func switchingAccountDuringUnreadQueryStopsBulkRead() async throws {
+        let counts = NotificationLoadQueue<NodeSeekNotificationUnreadCount>()
+        let client = StubNotificationViewClient(unreadCount: .zero, unreadLoads: counts)
+        let store = makeCurrentAccountStore()
+        let screen = try makeNotificationScreen(client: client, accountStore: store)
+        defer { screen.window.isHidden = true }
+        await counts.complete(id: try await nextLoadID(in: counts), returning: .zero)
+
+        try screen.tapMarkAll()
+        let preCheck = try await nextLoadID(in: counts)
+        _ = await store.rotateSessionID()
+        await counts.complete(id: preCheck, returning: .zero)
+        try await waitUntil { screen.markAllButton?.isEnabled == true }
+        #expect(await client.markAllTabs().isEmpty)
+        await counts.finishAll(returning: .zero)
+    }
+
     @Test func markAllSubmitsOnlyCategoriesWithServerUnread() async throws {
         // 本地显示 @我 1，服务端实际只有私信 1：以服务端为准
         let local = NodeSeekNotificationUnreadCount(message: 0, atMe: 1, reply: 0, all: 1)
@@ -395,6 +412,26 @@ struct NotificationViewControllerTests {
         try await waitUntil { screen.control.titleForSegment(at: 0) == "@我 1" }
     }
 
+    @Test func interruptedPageShowsReasonWhenTappingMarkRead() async throws {
+        let client = StubNotificationViewClient(
+            unreadCount: NodeSeekNotificationUnreadCount(message: 0, atMe: 1, reply: 0, all: 1),
+            atMeRecords: [makeNotificationRecord(id: 7, viewed: 0)],
+            markViewedError: URLError(.cancelled)
+        )
+        let screen = try makeNotificationScreen(client: client)
+        defer { screen.window.isHidden = true }
+        try await waitUntil { screen.table.numberOfRows(inSection: 0) == 1 }
+        let cell = screen.controller.tableView(screen.table, cellForRowAt: IndexPath(row: 0, section: 0))
+        let button = try #require(cell.firstButton(accessibilityIdentifier: "notification-mark-read-button"))
+        button.sendActions(for: .touchUpInside)
+
+        try await waitUntil {
+            let toast = screen.window.subviews.first { $0.accessibilityIdentifier == BottomToast.accessibilityIdentifier }
+            return toast?.subviews.compactMap { ($0 as? UILabel)?.text }.first?
+                .contains(NSLocalizedString("通知页加载中断，自动重试后仍未能标记已读。请稍后再试。", comment: "")) == true
+        }
+    }
+
     @Test func cancelledRequestDoesNotStopRemainingCategories() async throws {
         let unread = NodeSeekNotificationUnreadCount(message: 1, atMe: 1, reply: 1, all: 3)
         let client = StubNotificationViewClient(
@@ -410,7 +447,8 @@ struct NotificationViewControllerTests {
         let toast = try #require(screen.window.subviews.first { $0.accessibilityIdentifier == BottomToast.accessibilityIdentifier })
         let labels = toast.subviews.compactMap { ($0 as? UILabel)?.text }
         let text = try #require(labels.first)
-        #expect(text.contains("cancelled · NSURLErrorDomain -999"))
+        #expect(text.contains(NSLocalizedString("通知页加载中断，自动重试后仍未能标记已读。请稍后再试。", comment: "")))
+        #expect(text.contains("GET /notification · NSURLErrorDomain -999"))
         #expect(text.contains("[#"))
     }
 
@@ -687,13 +725,14 @@ private struct NotificationScreen {
 @MainActor
 private func makeNotificationScreen(
     client: NodeSeekNotificationClientProtocol,
+    accountStore: CurrentAccountStore? = nil,
     initialTab: NodeSeekNotificationTab = .atMe,
     isLoggedIn: Bool = true
 ) throws -> NotificationScreen {
     let controller = NotificationViewController(
         initialTab: initialTab,
         client: client,
-        currentAccountStore: makeCurrentAccountStore(),
+        currentAccountStore: accountStore ?? makeCurrentAccountStore(),
         isLoggedIn: { isLoggedIn }
     )
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))

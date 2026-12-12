@@ -234,8 +234,8 @@ export async function switchAccounts(ctx) {
     assert.ok((await ctx.attr(row, 'label')).includes('当前使用'), '当前账号 UID 不符');
   }
   await chooser(owner);
-  const peerRow = await ui.find('account-row-' + peer.uid);
-  if (!peerRow || (await ctx.attr(peerRow, 'label')).includes('登录已失效')) {
+  const peerRow = 'account-row-' + peer.uid;
+  if (!await ui.find(peerRow) || (await ui.element(peerRow, '/attribute/label')).includes('登录已失效')) {
     return t.skip('回风的设备上缺少缭雾的有效已保存会话');
   }
   async function switchTo(member) {
@@ -251,8 +251,9 @@ export async function switchAccounts(ctx) {
     // 若冷启动或验证中断，先确认当前账号，再恢复回风。
     await ctx.start();
     await ui.tap('post-list-menu-button');
-    const current = await ui.element('post-list-side-menu-name-label', '/attribute/label');
-    if (current === peer.name) {
+    // 昵称与头像合并为一个可访问元素，子标签的 visible 可能为 false。
+    await ui.get('post-list-side-menu-switch-account-button');
+    if ((await ctx.ids('name == "post-list-side-menu-name-label" AND label == "' + peer.name + '"')).length) {
       await ui.tap('post-list-side-menu-switch-account-button');
       await switchTo(owner);
     }

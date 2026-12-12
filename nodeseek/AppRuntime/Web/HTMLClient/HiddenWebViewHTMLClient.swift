@@ -448,6 +448,8 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
         AppLog.info(.webView, "开始加载页面: \(request.url?.absoluteString ?? "nil"), timeout: \(Int(self.timeoutInterval))s")
         await cookieSession.prepareHTTPLoad()
         await cookieSession.prepareWebViewLoad()
+        // 同步期间切换账号会清空当前请求，此时还没有可取消的导航。
+        guard initialURL != nil else { throw CancellationError() }
         let cookieNames = HTTPCookieStorage.shared
             .cookies(for: request.url ?? NodeSeekSite.baseURL)?
             .map(\.name)
@@ -743,6 +745,7 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
 
         AppLog.info(.webView, "自动化页面已就绪，开始脚本 action=\(actionName), loadID=\(loadLogID), status=\(response.statusCode)")
         try Task.checkCancellation()
+        guard initialURL != nil else { throw CancellationError() }
         var scriptArguments = arguments
         scriptArguments["timeoutMs"] = max(5_000, Int(timeoutInterval * 1_000))
         let result: Any?
@@ -777,7 +780,14 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
     private func loadAutomationPage(pageURL: URL, timeoutInterval: TimeInterval) async throws -> HTMLResponse {
         let request = makeAutomationPageRequest(pageURL: pageURL, timeoutInterval: timeoutInterval)
         AppLog.info(.webView, "自动化页面请求已创建: method=\(request.httpMethod ?? "nil"), url=\(pageURL.absoluteString), cachePolicy=\(request.cachePolicy.rawValue), timeout=\(Int(timeoutInterval))s")
-        return try await load(request: request, timeoutInterval: timeoutInterval)
+        do {
+            return try await load(request: request, timeoutInterval: timeoutInterval)
+        } catch let error as URLError where error.code == .cancelled {
+            try Task.checkCancellation()
+            // 旧页面跳转可能打断新导航。此时操作脚本尚未执行，只重试一次页面 GET。
+            AppLog.warning(.webView, "动作页加载被取消，重试一次 id=\(loadLogID), path=\(pageURL.path), code=\(error.errorCode)")
+            return try await load(request: request, timeoutInterval: timeoutInterval)
+        }
     }
 
     private func loadAutomationPageIfNeeded(
