@@ -1087,6 +1087,34 @@ struct PostDetailPresenterTests {
         #expect(view.errorMessage == "网络错误")
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func favoriteFailureKeepsLikeConfirmedWhileRequestWasPending(initiallyCollected: Bool, refreshing: Bool) {
+        let presenter = PostDetailPresenter(interactor: SpyPostDetailInteractor(), router: SpyPostDetailRouter())
+        let view = SpyPostDetailView()
+        presenter.setView(view)
+        presenter.didLoadPostDetail(PostDetailResponse(detail: .init(
+            id: "711898", title: "标题", authorName: "mist", avatarURL: nil, metadataText: nil,
+            contentHTML: "正文", likeCount: 10, favoriteCount: 5, isFavoriteCollected: initiallyCollected, comments: []
+        )))
+
+        presenter.didTapFavorite()
+        presenter.didTapPostLike()
+        presenter.didAddPostLike(PostUpvoteResponse(message: "added", current: 11))
+        if refreshing { presenter.refreshInitialPage() }
+        if initiallyCollected {
+            presenter.didFailRemoveFavorite(error: "网络错误")
+        } else {
+            presenter.didFailAddFavorite(error: "网络错误")
+        }
+
+        if refreshing { presenter.didFailLoadPostDetail(error: "刷新失败") }
+        let updated = view.updatedPostBodyDetails.last
+        #expect(updated?.favoriteCount == 5)
+        #expect(updated?.isFavoriteCollected == initiallyCollected)
+        #expect(updated?.likeCount == 11)
+        #expect(updated?.isLikeClicked == true)
+    }
+
     @Test func tappingPostLikeSubmitsUpvoteAndUpdatesPostBody() {
         let interactor = SpyPostDetailInteractor()
         let router = SpyPostDetailRouter()

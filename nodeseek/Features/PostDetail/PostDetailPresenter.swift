@@ -194,8 +194,7 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
     private var submittingCommentLikeIDs = Set<String>()
     private var submittingCommentChickenLegIDs = Set<String>()
     private var submittingCommentOpposeIDs = Set<String>()
-    private var favoriteRollbackDetail: PostDetail?
-    private var favoriteRollbackCollectedState: Bool?
+    private var favoriteRollback: (count: Int?, isCollected: Bool)?
     
     // MARK: - Initialization
     init(
@@ -374,9 +373,9 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
         guard isSubmittingFavorite == false else { return }
         isSubmittingFavorite = true
         view?.setFavoriteSubmitting(true)
-        let isCollecting = currentFavoriteCollectedState == false
-        favoriteRollbackDetail = currentDetail
-        favoriteRollbackCollectedState = currentFavoriteCollectedState
+        let wasCollected = currentFavoriteCollectedState
+        favoriteRollback = ((currentDetail ?? reloadRollback?.detail)?.favoriteCount, wasCollected)
+        let isCollecting = !wasCollected
         applyOptimisticFavoriteState(isCollected: isCollecting)
         if isCollecting {
             interactor.addFavorite()
@@ -577,13 +576,19 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
     }
 
     private func restoreFavoriteStateFromRollback() {
-        if let rollbackCollectedState = favoriteRollbackCollectedState {
-            fallbackFavoriteCollectedState = rollbackCollectedState
+        guard let rollback = favoriteRollback else { return }
+        fallbackFavoriteCollectedState = rollback.isCollected
+        // 收藏请求期间可能已有点赞等操作成功，只恢复收藏字段。
+        guard let detail = currentDetail ?? reloadRollback?.detail else { return }
+        let restored = detail.updatingFavoriteState(count: rollback.count, isCollected: rollback.isCollected)
+        guard restored != detail else { return }
+        if currentDetail != nil {
+            currentDetail = restored
+        } else {
+            // 刷新期间旧页暂存在这里，刷新失败后仍需保持已回滚的收藏状态。
+            reloadRollback?.detail = restored
         }
-        guard let rollback = favoriteRollbackDetail else { return }
-        guard currentDetail != rollback else { return }
-        currentDetail = rollback
-        view?.updatePostReactions(detail: rollback)
+        view?.updatePostReactions(detail: restored)
     }
 
     private func normalizedReactionToast(message: String?, kind: ReactionKind) -> String {
@@ -711,8 +716,7 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
                 staleInFlightPage = nil
             }
         }
-        favoriteRollbackDetail = nil
-        favoriteRollbackCollectedState = nil
+        favoriteRollback = nil
         reloadRollback = nil
         let commentRequest = activeCommentPageRequest
         activeCommentPageRequest = nil
@@ -956,8 +960,7 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
     func didAddFavorite(_ response: PostCollectionResponse) {
         isSubmittingFavorite = false
         applyFavoriteState(isCollected: true, response: response)
-        favoriteRollbackDetail = nil
-        favoriteRollbackCollectedState = nil
+        favoriteRollback = nil
         view?.setFavoriteSubmitting(false)
         view?.showToast(message: "已收藏")
     }
@@ -965,8 +968,7 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
     func didFailAddFavorite(error: String) {
         isSubmittingFavorite = false
         restoreFavoriteStateFromRollback()
-        favoriteRollbackDetail = nil
-        favoriteRollbackCollectedState = nil
+        favoriteRollback = nil
         view?.setFavoriteSubmitting(false)
         view?.showError(message: error)
     }
@@ -974,8 +976,7 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
     func didRemoveFavorite(_ response: PostCollectionResponse) {
         isSubmittingFavorite = false
         applyFavoriteState(isCollected: false, response: response)
-        favoriteRollbackDetail = nil
-        favoriteRollbackCollectedState = nil
+        favoriteRollback = nil
         view?.setFavoriteSubmitting(false)
         view?.showToast(message: "已取消收藏")
     }
@@ -983,8 +984,7 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
     func didFailRemoveFavorite(error: String) {
         isSubmittingFavorite = false
         restoreFavoriteStateFromRollback()
-        favoriteRollbackDetail = nil
-        favoriteRollbackCollectedState = nil
+        favoriteRollback = nil
         view?.setFavoriteSubmitting(false)
         view?.showError(message: error)
     }
