@@ -7,11 +7,6 @@
 
 import Foundation
 
-struct PostDetailRequest {
-    let postID: String
-    let page: Int
-}
-
 struct PostDetailResponse {
     let detail: PostDetail
 }
@@ -139,32 +134,5 @@ struct PostDetailHeaderContent: Equatable {
         isOpposeClicked = detail.isOpposeClicked
         favoriteCount = detail.favoriteCount
         isFavoriteCollected = detail.isFavoriteCollected
-    }
-
-    func updatingFavoriteSubmitting(_ isSubmitting: Bool) -> PostDetailHeaderContent {
-        var updated = self
-        updated.isFavoriteSubmitting = isSubmitting
-        return updated
-    }
-
-    func updatingLikeReaction(count: Int?, isClicked: Bool) -> PostDetailHeaderContent {
-        var updated = self
-        updated.likeCount = count
-        updated.isLikeClicked = isClicked
-        return updated
-    }
-
-    func updatingChickenLegReaction(count: Int?, isClicked: Bool) -> PostDetailHeaderContent {
-        var updated = self
-        updated.chickenLegCount = count
-        updated.isChickenLegClicked = isClicked
-        return updated
-    }
-
-    func updatingOpposeReaction(count: Int?, isClicked: Bool) -> PostDetailHeaderContent {
-        var updated = self
-        updated.opposeCount = count
-        updated.isOpposeClicked = isClicked
-        return updated
     }
 }

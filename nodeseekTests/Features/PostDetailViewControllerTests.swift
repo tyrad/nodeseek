@@ -224,17 +224,20 @@ struct PostDetailViewControllerTests {
             authorBadgeTexts: ["临时禁言", "Dev"], avatarURL: nil,
             metadataText: "刚刚 · 交易", contentHTML: "正文", comments: []
         )
-        let header = PostDetailHeaderContent(detail: detail)
-        let updates = [
-            header.updatingFavoriteSubmitting(true),
-            header.updatingLikeReaction(count: 1, isClicked: true),
-            header.updatingChickenLegReaction(count: 1, isClicked: true),
-            header.updatingOpposeReaction(count: 1, isClicked: true)
-        ]
+        var header = PostDetailHeaderContent(detail: detail)
         #expect(header.authorBadgeTexts == detail.authorBadgeTexts)
-        for update in updates {
-            #expect(update.authorBadgeTexts == detail.authorBadgeTexts)
-        }
+        // 后续页的互动数据可能不带主楼的作者标签。
+        header.updateReactions(from: PostDetail(
+            id: detail.id, title: detail.title, authorName: detail.authorName, avatarURL: nil,
+            metadataText: nil, contentHTML: "", likeCount: 1, isLikeClicked: true,
+            chickenLegCount: 2, isChickenLegClicked: true, opposeCount: 3, isOpposeClicked: true,
+            favoriteCount: 4, isFavoriteCollected: true, comments: [], page: 2
+        ))
+        #expect(header.authorBadgeTexts == detail.authorBadgeTexts)
+        #expect(header.likeCount == 1 && header.isLikeClicked)
+        #expect(header.chickenLegCount == 2 && header.isChickenLegClicked)
+        #expect(header.opposeCount == 3 && header.isOpposeClicked)
+        #expect(header.favoriteCount == 4 && header.isFavoriteCollected)
     }
 
     @Test(arguments: [UIUserInterfaceStyle.light, .dark])
@@ -454,7 +457,11 @@ struct PostDetailViewControllerTests {
 
         #expect(viewController.testRowCount(inSection: 0) == 4)
         #expect(viewController.authorFilterBannerText == "只看楼主的回复")
-        #expect(viewController.authorFilterMenuTitle(defaultTitle: "只看楼主") == "查看全部回复")
+        let actions = viewController.collectionList.floorActions(
+            page: viewController, cell: DetailFloorListCell(frame: .zero), comment: nil
+        )
+        #expect(actions.contains { $0.title == DetailListStrings.text("all") })
+        #expect(!actions.contains { $0.title == DetailListStrings.text("author-poster") })
         #expect(presenter.didApproachCommentEndCount == 0)
 
         // 筛选中任何入口都会回到全部回复。

@@ -332,12 +332,6 @@ extension PostDetailViewController {
     }
 
     @objc
-    func clearReplyContext() {
-        replyComposerMode = .plain
-        updateReplyContext(for: .plain)
-    }
-
-    @objc
     func removeReplyContextTarget(_ sender: UIButton) {
         replyComposerMode = replyComposerMode.removingTarget(at: sender.tag)
         updateReplyContext(for: replyComposerMode)

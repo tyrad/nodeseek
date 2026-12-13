@@ -354,25 +354,3 @@ extension PostDetailViewController: UIGestureRecognizerDelegate {
         return touchedView.isDescendant(of: replyEditorContainer) == false
     }
 }
-
-#if DEBUG
-extension PostDetailViewController {
-    func showReplyEditorForTesting(action: String, authorName: String, floorText: String?) {
-        showsReplyEntry = true
-        let comment = Comment(
-            id: "reply-editor-test-comment",
-            authorName: authorName,
-            avatarURL: nil,
-            floorText: floorText,
-            createdAtText: nil,
-            contentHTML: ""
-        )
-        replyComposerMode = action == "引用" ? .quote([comment]) : .reply([comment])
-        updateReplyContext(for: replyComposerMode)
-        replyEditorBackdrop.isHidden = false
-        replyEditorContainer.isHidden = false
-        view.bringSubviewToFront(replyEditorBackdrop)
-        view.bringSubviewToFront(replyEditorContainer)
-    }
-}
-#endif

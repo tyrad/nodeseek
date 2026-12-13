@@ -9,14 +9,10 @@ enum PostDetailContentLayout {
     static let avatarSpacing: CGFloat = 10
     static let reactionActionHeight: CGFloat = 30
     static let reactionActionMinWidth: CGFloat = 48
-    static let reactionIconReservedWidth: CGFloat = 16
-    static let reactionTitleSpacing: CGFloat = 3
-    static let reactionHorizontalWidthPadding: CGFloat = 16
     static let reactionIconOnlyWidth: CGFloat = 36
     static let reactionActionSpacing: CGFloat = 4
     static let reactionSymbolPointSize: CGFloat = 14
     static let inactiveReactionAlpha: CGFloat = 0.62
-    static let reactionContentEdgeInsets = UIEdgeInsets(top: 5, left: 7, bottom: 5, right: 7)
 
     static func reactionCountText(_ count: Int) -> String {
         let safeCount = max(0, count)

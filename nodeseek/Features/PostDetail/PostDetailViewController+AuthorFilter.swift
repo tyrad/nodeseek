@@ -29,10 +29,6 @@ extension PostDetailViewController {
         return authorFilter.bannerText
     }
 
-    func authorFilterMenuTitle(defaultTitle: String) -> String {
-        authorFilter == nil ? defaultTitle : "查看全部回复"
-    }
-
     /// 已在筛选中时任何入口都视为「查看全部回复」。
     func toggleAuthorFilter(_ filter: PostDetailAuthorFilter?, focusingCommentID: String?) {
         let nextFilter = authorFilter == nil ? filter : nil
