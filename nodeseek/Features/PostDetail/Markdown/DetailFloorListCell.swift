@@ -308,7 +308,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         if !avatar.isHidden { ImageLoad.url(avatarURL).toAvatar(requestID: request?.id ?? name).into(avatar) }
     }
 
-    /// 需在 configureHeader 之前调用，折行时才能把图标排在禁言标签后面。
+    /// 需在 configureHeader 之前调用，折行时才能把图标排在对应标签后面。
     func configureRulingEntry(perform: (() -> Void)?) {
         rulingButton.onTap = perform
     }
@@ -348,8 +348,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         var lines: [[UIView]] = [[]]
         var rulingPlaced = rulingButton.onTap == nil
         for label in labels {
-            // 管理记录图标紧跟第一个禁言标签，与它一起折行。
-            let withRuling = !rulingPlaced && label.isMuted
+            // 管理记录图标紧跟第一个可查询的标签，与它一起折行。
+            let withRuling = !rulingPlaced && label.supportsRulingHistory
             let views: [UIView] = withRuling ? [label, rulingButton] : [label]
             if withRuling { rulingPlaced = true }
             let w = views.map { ceil($0.intrinsicContentSize.width) }.reduce(-spacing) { $0 + $1 + spacing }
@@ -706,10 +706,10 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     }
 }
 
-/// 作者状态标签：禁言、封禁标红，其余用分隔线色描边。
+/// 作者状态标签。禁言、封禁和交易风险标红，账号停用保留普通样式。
 final class AuthorBadgeLabel: UILabel {
     private let insets = UIEdgeInsets(top: 2, left: 5, bottom: 2, right: 5)
-    private(set) var isMuted = false
+    private(set) var supportsRulingHistory = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -724,13 +724,14 @@ final class AuthorBadgeLabel: UILabel {
         self.text = text
         self.font = font
         accessibilityLabel = text
-        isMuted = RulingHistoryEntry.isMutedBadge(text)
+        supportsRulingHistory = RulingHistoryEntry.supportsLookup(text)
         applyColors()
     }
 
     private func applyColors() {
-        textColor = isMuted ? .systemRed : .label
-        layer.borderColor = (isMuted ? UIColor.systemRed : UIColor.separator).resolvedColor(with: traitCollection).cgColor
+        let isWarning = supportsRulingHistory && text != "已停用"
+        textColor = isWarning ? .systemRed : .label
+        layer.borderColor = (isWarning ? UIColor.systemRed : UIColor.separator).resolvedColor(with: traitCollection).cgColor
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {

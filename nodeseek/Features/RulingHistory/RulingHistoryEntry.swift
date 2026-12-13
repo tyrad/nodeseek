@@ -34,14 +34,19 @@ final class RulingHistoryAvailability: NSObject {
 
 /// 详情页楼层的接入点：满足条件时返回点按动作，否则返回 nil，楼层不显示入口。
 enum RulingHistoryEntry {
-    nonisolated static func isMutedBadge(_ text: String) -> Bool {
-        text.contains("禁言") || text.contains("封禁")
+    nonisolated static func supportsLookup(_ text: String) -> Bool {
+        switch text {
+        case "违规禁止", "骗子", "疑似骗子", "低信誉", "跑路", "疑似跑路", "已停用":
+            return true
+        default:
+            return text.contains("禁言") || text.contains("封禁")
+        }
     }
 
     static func action(authorName: String, profileURL: URL?, avatarURL: URL?, badges: [String],
                        availability: RulingHistoryAvailability = .shared,
                        from presenter: UIViewController, openLink: @escaping (URL) -> Void) -> (() -> Void)? {
-        guard availability.isAvailable, badges.contains(where: isMutedBadge),
+        guard availability.isAvailable, badges.contains(where: supportsLookup),
               let profileURL, let uid = NodeSeekUserIDResolver.uid(from: profileURL),
               let name = AuthorDisplayPolicy.displayName(from: authorName) else { return nil }
         return { [weak presenter] in
@@ -55,7 +60,7 @@ enum RulingHistoryEntry {
     }
 }
 
-/// 紧跟禁言标签的独立图标。视觉随楼层元信息字号，点击区域扩到 44×44。
+/// 紧跟作者状态标签的独立图标。视觉随楼层元信息字号，点击区域扩到 44×44。
 final class RulingHistoryEntryButton: UIButton {
     var onTap: (() -> Void)?
 

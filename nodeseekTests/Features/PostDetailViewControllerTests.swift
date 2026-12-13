@@ -240,11 +240,15 @@ struct PostDetailViewControllerTests {
     @Test(arguments: [UIUserInterfaceStyle.light, .dark])
     func authorStatusBadgesUseSemanticColorsInBothThemes(style: UIUserInterfaceStyle) {
         UITraitCollection(userInterfaceStyle: style).performAsCurrent {
-            let texts = ["临时禁言", "永久禁言", "Dev", "新身份"]
-            for text in texts {
+            let statuses: [(String, UIColor)] = [
+                ("临时禁言", .systemRed), ("永久禁言", .systemRed), ("已封禁", .systemRed),
+                ("违规禁止", .systemRed), ("骗子", .systemRed), ("疑似骗子", .systemRed),
+                ("低信誉", .systemRed), ("跑路", .systemRed), ("疑似跑路", .systemRed),
+                ("已停用", .label), ("Dev", .label), ("新身份", .label)
+            ]
+            for (text, expected) in statuses {
                 let label = AuthorBadgeLabel()
                 label.configure(text, font: .preferredFont(forTextStyle: .caption1))
-                let expected: UIColor = text.contains("禁言") ? .systemRed : .label
                 #expect(label.textColor == expected)
             }
         }

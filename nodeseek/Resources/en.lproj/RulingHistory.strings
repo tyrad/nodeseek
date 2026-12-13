@@ -12,7 +12,7 @@
 "coverage" = "Public records from the last 90 days only · Updated %@";
 "open-site" = "View on NodeSeek";
 "empty-title" = "No moderation records in the last 90 days";
-"empty-message" = "Any action may be older than 90 days or earlier than %@, when collection began.";
+"empty-message" = "Some user badges have no corresponding public record. Available records go back to %@.";
 "error-title" = "Couldn’t load records";
 "error-message" = "Check your connection and try again.";
 "rate-limited" = "Too many requests. Try again in a moment.";

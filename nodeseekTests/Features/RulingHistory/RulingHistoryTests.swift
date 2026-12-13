@@ -69,33 +69,31 @@ struct RulingHistoryTests {
         #expect(box.calls == 3)
     }
 
-    @Test func entryIconFollowsTheMutedBadge() {
+    @Test(arguments: ["临时禁言", "已封禁", "违规禁止", "骗子", "疑似骗子", "低信誉", "跑路", "疑似跑路", "已停用"])
+    func entryIconFollowsTheFirstEligibleBadge(badge: String) throws {
         let cell = DetailFloorListCell(frame: CGRect(x: 0, y: 0, width: 390, height: 120))
         cell.configureRulingEntry(perform: {})
-        cell.configureHeader(title: nil, requiredLevel: nil, name: "user_demo", badges: ["新身份", "临时禁言"],
+        cell.configureHeader(title: nil, requiredLevel: nil, name: "user_demo", badges: ["新身份", badge, "永久禁言"],
                              time: nil, floor: "#5")
-        let button = Self.find(RulingHistoryEntryButton.self, in: cell)
-        #expect(button != nil)
-        let row = button?.superview as? UIStackView
-        let muted = row?.arrangedSubviews.first { ($0 as? AuthorBadgeLabel)?.isMuted == true }
-        #expect(muted != nil)
-        if let row, let muted, let button {
-            #expect(row.arrangedSubviews.firstIndex(of: button) == row.arrangedSubviews.firstIndex(of: muted).map { $0 + 1 })
-        }
+        let button = try #require(Self.find(RulingHistoryEntryButton.self, in: cell))
+        let row = try #require(button.superview as? UIStackView)
+        let index = try #require(row.arrangedSubviews.firstIndex(of: button))
+        let precedingBadge = row.arrangedSubviews.prefix(index).last as? AuthorBadgeLabel
+        #expect(precedingBadge?.text == badge)
 
-        // 没有入口动作或没有禁言标签时，不放图标。
+        // 没有入口动作或没有可查询的标签时，不放图标。
         cell.configureRulingEntry(perform: nil)
-        cell.configureHeader(title: nil, requiredLevel: nil, name: "user_demo", badges: ["临时禁言"], time: nil, floor: "#5")
+        cell.configureHeader(title: nil, requiredLevel: nil, name: "user_demo", badges: [badge], time: nil, floor: "#5")
         #expect(Self.find(RulingHistoryEntryButton.self, in: cell) == nil)
         cell.configureRulingEntry(perform: {})
         cell.configureHeader(title: nil, requiredLevel: nil, name: "user_demo", badges: ["新身份"], time: nil, floor: "#5")
         #expect(Self.find(RulingHistoryEntryButton.self, in: cell) == nil)
     }
 
-    @Test func mutedBadgeDetection() {
-        #expect(RulingHistoryEntry.isMutedBadge("临时禁言"))
-        #expect(RulingHistoryEntry.isMutedBadge("已封禁"))
-        #expect(!RulingHistoryEntry.isMutedBadge("新身份"))
+    @Test func unrelatedBadgesDoNotEnableLookup() {
+        #expect(!RulingHistoryEntry.supportsLookup("禁止转载"))
+        #expect(!RulingHistoryEntry.supportsLookup("新身份"))
+        #expect(!RulingHistoryEntry.supportsLookup("交易中介"))
     }
 
     @Test func stringsExistInAllLanguages() throws {

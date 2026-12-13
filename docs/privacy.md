@@ -10,7 +10,7 @@ This information is processed by Google Firebase. NS Connect does not attach you
 
 When you sign in or interact with forum content, NS Connect connects to NodeSeek using your own NodeSeek account session. Those interactions are handled by NodeSeek and are subject to NodeSeek's own terms and privacy practices.
 
-When you are signed in and tap the moderation record icon next to a muted user in a post, NS Connect sends only that user's public NodeSeek UID to the project's moderation record lookup service (ns-ruling.mistj.dev) to fetch their public moderation records from the last 90 days. The request does not include your NodeSeek account, session cookies, or device identifiers. Nothing is sent unless you tap the icon.
+When you are signed in and tap the moderation record icon next to a user's status badge in a post, NS Connect sends only that user's public NodeSeek UID to the project's moderation record lookup service (ns-ruling.mistj.dev) to fetch their public moderation records from the last 90 days. The request does not include your NodeSeek account, session cookies, or device identifiers. Nothing is sent unless you tap the icon.
 
 ## Local Data
 
@@ -42,7 +42,7 @@ NS Connect 使用 Google Firebase Crashlytics 自动收集崩溃报告和诊断�
 
 当你登录或与论坛内容互动时，NS Connect 会使用你自己的 NodeSeek 账号会话连接 NodeSeek。这些互动由 NodeSeek 处理，并受 NodeSeek 自身条款和隐私实践约束。
 
-登录后，在帖子里点按被禁言用户旁的管理记录图标时，NS Connect 只会把该用户公开的 NodeSeek UID 发送到本项目的管理记录查询服务（ns-ruling.mistj.dev），用于获取其近 90 天的公开管理记录。请求不包含你的 NodeSeek 账号、会话 Cookie 或设备标识。不点按图标就不会发送任何请求。
+登录后，在帖子里点按用户状态标签旁的管理记录图标时，NS Connect 只会把该用户公开的 NodeSeek UID 发送到本项目的管理记录查询服务（ns-ruling.mistj.dev），用于获取其近 90 天的公开管理记录。请求不包含你的 NodeSeek 账号、会话 Cookie 或设备标识。不点按图标就不会发送任何请求。
 
 ## 本地数据
 

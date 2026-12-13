@@ -12,7 +12,7 @@
 "coverage" = "僅查詢近 90 天的公開紀錄，更新於 %@";
 "open-site" = "在原站查看";
 "empty-title" = "近 90 天未找到管理紀錄";
-"empty-message" = "處理可能發生在 90 天以前，或早於收錄起點 %@。";
+"empty-message" = "使用者標籤不一定有對應的公開紀錄。目前可查的紀錄最早到 %@。";
 "error-title" = "暫時無法取得";
 "error-message" = "網路異常，請稍後再試。";
 "rate-limited" = "請求過於頻繁，請稍後再試。";
