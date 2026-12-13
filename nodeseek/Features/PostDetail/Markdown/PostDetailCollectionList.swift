@@ -25,20 +25,26 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         typealias Measurement = (width: CGFloat, height: CGFloat)
         var latest: Measurement
         var previous: Measurement?
+        // 内容变更或尚未装完时，旧高度只用于预估，不能跳过实测。
+        var isSettled = false
 
         func estimate(at width: CGFloat) -> CGFloat {
             if let previous, previous.width == width { return previous.height }
             return latest.height
         }
 
-        mutating func record(width: CGFloat, height: CGFloat) {
+        mutating func record(width: CGFloat, height: CGFloat, settled: Bool) {
             if latest.width != width { previous = latest }
             else if abs(latest.height - height) >= 0.5 { previous = nil }
             latest = (width, height)
+            isSettled = settled
         }
     }
 
     private var heights: [String: FloorHeights] = [:]
+    #if DEBUG
+    var onMeasureFloor: ((String) -> Void)?
+    #endif
     private var headerEstimate: CGFloat = 100
     /// 测评标签选中栏，按楼层 key 和楼层内第几个标签组记录。
     private struct TabGroup: Hashable { let floor: String; let ordinal: Int }
@@ -152,6 +158,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
 
     /// 登录状态变化后，只重配已显示的楼层来增减管理记录入口；离屏楼层下次绑定时自然更新。
     @objc private func rulingHistoryAvailabilityDidChange() {
+        for key in keys { heights[key]?.isSettled = false }
         let visible = view.indexPathsForVisibleItems.compactMap { path in
             view.cellForItem(at: path) is DetailFloorListCell ? data.itemIdentifier(for: path) : nil
         }
@@ -208,6 +215,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             snapshot.reconfigureItems(["reply-pages"])
         }
         if refresh {
+            for key in keys { heights[key]?.isSettled = false }
             let previous = Set(data.snapshot().itemIdentifiers)
             snapshot.reconfigureItems(keys.filter(previous.contains))
         }
@@ -369,7 +377,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         cell.body.imageSize = { [weak page] in page?.cachedDetailImageSize(for: $0) }
         cell.body.onImageSize = { [weak page] in page?.cacheDetailImageSize($1, for: $0) }
         cell.body.viewport = list
-        let resized = { [weak self, weak cell] in
+        let scheduleMeasurement = { [weak self, weak cell] in
             DispatchQueue.main.async { [weak self, weak cell] in
                 guard let self, let cell, cell.request == request else { return }
                 self.updateHeight(cell, key: key)
@@ -378,10 +386,14 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         let disclosureState = disclosures[key] ?? DetailBlockStack.DisclosureState()
         disclosures[key] = disclosureState
         cell.body.disclosureState = disclosureState
-        cell.body.onSizeChange = resized
+        cell.body.onSizeChange = { [weak self, weak cell] in
+            guard cell?.request == request else { return }
+            self?.heights[key]?.isSettled = false
+            scheduleMeasurement()
+        }
         cell.body.savedTab = { [weak self] in self?.tabSelections[.init(floor: key, ordinal: $0)] ?? 0 }
         cell.body.onTabSelected = { [weak self] in self?.tabSelections[.init(floor: key, ordinal: $0)] = $1 }
-        cell.didInstall = resized
+        cell.didInstall = scheduleMeasurement
         cell.body.onStickerSizeChange = { [weak self, weak cell] in
             guard let self, cell?.request == request else { return }
             self.cache.removeObject(forKey: key as NSString)
@@ -475,7 +487,12 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             guard case .comment(let index) = row, page.comments[index].id == commentID else { return nil }
             return key
         }
+        refresh(affected)
+    }
+
+    private func refresh(_ affected: [String]) {
         guard !affected.isEmpty else { return }
+        for key in affected { heights[key]?.isSettled = false }
         var snapshot = data.snapshot()
         snapshot.reconfigureItems(affected)
         data.apply(snapshot, animatingDifferences: false)
@@ -514,21 +531,23 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
 
     private func refresh(_ key: String) {
         guard data.indexPath(for: key) != nil else { return }
-        var snapshot = data.snapshot()
-        snapshot.reconfigureItems([key])
-        data.apply(snapshot, animatingDifferences: false)
+        refresh([key])
     }
 
     private func updateHeight(_ cell: DetailFloorListCell, key: String) {
         guard let index = data.indexPath(for: key), view.bounds.width > 0 else { return }
         let width = appearance.width
         guard cell.request?.appearance.width == max(1, width - cell.textIndent) else { return }
+        if let cached = heights[key], cached.isSettled, cached.latest.width == width { return }
         let height = cell.measuredHeight(width: view.bounds.width)
+        #if DEBUG
+        onMeasureFloor?(key)
+        #endif
         // 已量过的楼层在复用时先收到正文、后收到签名；不能用半成品缩短列表。
         let estimate = heights[key]?.estimate(at: width)
         if let estimate, !cell.isSettled, height < estimate { return }
         let old = estimate ?? estimatedHeight(for: key)
-        heights[key, default: FloorHeights(latest: (width, height))].record(width: width, height: height)
+        heights[key, default: FloorHeights(latest: (width, height))].record(width: width, height: height, settled: cell.canReuseHeight)
         guard abs(old - height) >= 0.5 else { return }
         let context = UICollectionViewFlowLayoutInvalidationContext()
         context.invalidateFlowLayoutDelegateMetrics = true

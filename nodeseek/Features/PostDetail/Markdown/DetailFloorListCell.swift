@@ -76,8 +76,11 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     private(set) var request: DetailFloorRequest?
     private(set) var contentInstalled = false
     private var signatureLoading = false
-    /// 正文和签名都已装入，楼层高度不会再因异步内容变化。
+    /// 正文和签名装好即可展示首屏，图片尺寸可以稍后回填。
     var isSettled: Bool { contentInstalled && !signatureLoading && !body.isLayingOutDisclosures }
+    var canReuseHeight: Bool {
+        isSettled && !body.hasEstimatedMediaHeight && signatureStack?.hasEstimatedMediaHeight != true
+    }
     private(set) var copyText: String?
     var onNative: (([DetailLayoutBlock]) -> Void)?
     private var signatureStack: DetailBlockStack?

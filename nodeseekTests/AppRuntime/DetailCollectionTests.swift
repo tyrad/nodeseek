@@ -629,6 +629,111 @@ final class DetailCollectionTests: XCTestCase {
         XCTAssertEqual(spy.didApproachCommentEndCount, 2)
     }
 
+    func testBackscrollReusesSettledHeightUntilContentChanges() async throws {
+        let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
+        let window = try pagingWindow(for: page)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let host = page.collectionList
+        let list = host.view
+        list.isPrefetchingEnabled = false
+        var measurements: [String: Int] = [:]
+        host.onMeasureFloor = { measurements[$0, default: 0] += 1 }
+        let detail = makePagedDetail(1...35, pageNumber: 1, next: nil)
+        page.render(detail: detail)
+        window.layoutIfNeeded()
+        let path = try XCTUnwrap(page.indexPathForCurrentPageAnchor("1"))
+        func settledCell() async throws -> DetailFloorListCell {
+            let cell: DetailFloorListCell = try await waitForCell(list) {
+                list.indexPath(for: $0) == path && $0.isSettled
+            }
+            // 高度回写在正文安装后的下一轮主队列执行。
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+            list.layoutIfNeeded()
+            return cell
+        }
+        let first = try await settledCell()
+        let request = try XCTUnwrap(first.request)
+        let initial = first.bounds.height
+        let count = try XCTUnwrap(measurements[request.id])
+        let distant = try XCTUnwrap(page.indexPathForCurrentPageAnchor("30"))
+        list.scrollToItem(at: distant, at: .top, animated: false)
+        list.layoutIfNeeded()
+        XCTAssertFalse(list.indexPathsForVisibleItems.contains(path))
+        list.scrollToItem(at: path, at: .top, animated: false)
+        let reused = try await settledCell()
+        XCTAssertNotEqual(reused.request?.version, request.version)
+        XCTAssertEqual(reused.bounds.height, initial)
+        XCTAssertEqual(measurements[request.id], count)
+
+        let extra = UIView()
+        extra.heightAnchor.constraint(equalToConstant: 80).isActive = true
+        reused.body.addArrangedSubview(extra)
+        reused.body.onSizeChange?()
+        let resized = try await settledCell()
+        XCTAssertGreaterThan(resized.bounds.height, initial)
+        XCTAssertEqual(measurements[request.id], count + 1)
+
+        let text = String(repeating: "编辑后的长评论。", count: 60)
+        let edited = Comment(id: "1", anchorID: "1", authorName: "Alice", avatarURL: nil,
+                             floorText: "#1", createdAtText: nil, contentHTML: text, markdown: text, hasVisibleMarkdown: true)
+        page.refreshCurrentCommentPage(detail: PostDetail(id: "10", title: "分页", authorName: "Bob", avatarURL: nil,
+            metadataText: nil, contentHTML: "主楼", comments: [edited] + detail.comments.dropFirst()))
+        let updated = try await settledCell()
+        XCTAssertGreaterThan(updated.bounds.height, initial + 100)
+        XCTAssertGreaterThan(measurements[request.id] ?? 0, count + 1)
+    }
+
+    func testBackscrollRemeasuresPlaceholderWhenImageSizeBecameKnownOffscreen() async throws {
+        // 让本楼请求一直等待，只有离屏期间写入的尺寸会影响回滑布局。
+        let server = try await LocalHTTPFixtureServer.start(routes: ["/image.png": .init(hangs: true)])
+        defer { server.stop() }
+        for imageHeight: CGFloat in [300, 1200] {
+            let page = PostDetailViewController(presenter: SpyPostDetailPresenter())
+            let window = try pagingWindow(for: page)
+            defer { window.isHidden = true; window.rootViewController = nil }
+            let list = page.collectionList.view
+            list.isPrefetchingEnabled = false
+            let url = server.url("/image.png?height=\(imageHeight)")
+            let text = "![图](\(url.absoluteString))"
+            let replies = makePagedDetail(1...30, pageNumber: 1, next: nil).comments
+            page.render(detail: PostDetail(id: "10", title: "图文", authorName: "Bob", avatarURL: nil,
+                metadataText: nil, contentHTML: text, visibleMarkdown: text, comments: replies))
+            window.layoutIfNeeded()
+            let header = try XCTUnwrap(page.indexPathForCurrentPageAnchor("0"))
+            let distant = try XCTUnwrap(page.indexPathForCurrentPageAnchor("25"))
+            func installedHeader() async throws -> DetailFloorListCell {
+                let cell: DetailFloorListCell = try await waitForCell(list) {
+                    list.indexPath(for: $0) == header && $0.contentInstalled
+                }
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.main.async { continuation.resume() }
+                }
+                list.layoutIfNeeded()
+                return cell
+            }
+            let first = try await installedHeader()
+            XCTAssertFalse(first.canReuseHeight)
+            let initial = first.bounds.height
+            let version = try XCTUnwrap(first.request?.version)
+            XCTAssertNil(page.cachedDetailImageSize(for: url))
+            list.scrollToItem(at: distant, at: .top, animated: false)
+            list.layoutIfNeeded()
+            XCTAssertFalse(list.indexPathsForVisibleItems.contains(header))
+
+            // 主楼离屏期间，其他楼层或楼中楼已拿到同图尺寸。回滑时图片回调不会再改变约束。
+            page.cacheDetailImageSize(CGSize(width: 1200, height: imageHeight), for: url)
+            list.scrollToItem(at: header, at: .top, animated: false)
+            let rebound = try await installedHeader()
+            XCTAssertTrue(rebound.canReuseHeight)
+            XCTAssertNotEqual(rebound.request?.version, version)
+            let expected = rebound.measuredHeight(width: list.bounds.width)
+            XCTAssertNotEqual(expected, initial)
+            XCTAssertEqual(rebound.bounds.height, expected, accuracy: 1)
+        }
+    }
+
     func testMeasuredFloorKeepsItsHeightWhileSignatureReloads() async throws {
         let settings = PostSignatureDisplaySettings.shared
         let previous = settings.showsSignatures

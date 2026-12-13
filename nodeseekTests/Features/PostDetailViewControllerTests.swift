@@ -2860,7 +2860,7 @@ struct PostDetailViewControllerTests {
         let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in }
         block.applyLoadedImage(.init(image: thumbnail, resolvedKind: nil, originalSize: original))
         #expect(invalidated)
-        #expect(height.constant == DetailImageLayout.presentation(for: original, maxWidth: width, kind: .normal).size.height)
+        #expect(height.constant == ceil(DetailImageLayout.presentation(for: original, maxWidth: width, kind: .normal).size.height))
     }
 
     @Test func imageBlockWaitsForFinalRowHeightBeforeShowingPortrait() {

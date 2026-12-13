@@ -62,6 +62,34 @@ final class MagicTabIntegrationTests: XCTestCase {
         web.stopLoading()
     }
 
+    func testReusedTerminalReservesItsRenderedHeightBeforeLoading() async throws {
+        let window = makeWindow(controller: UIViewController())
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let host = try XCTUnwrap(window.rootViewController?.view)
+        let stack = DetailBlockStack()
+        stack.axis = .vertical
+        stack.frame = CGRect(x: 0, y: 0, width: 370, height: 392)
+        let report = RenderedContentBlock.terminal(.init(ansi: "同一份报告"))
+        stack.appendLegacy([report], to: stack, width: 370)
+        XCTAssertTrue(stack.hasEstimatedMediaHeight)
+        host.addSubview(stack)
+        stack.layoutIfNeeded()
+        let view = try XCTUnwrap(stack.arrangedSubviews.first as? DetailTerminalView)
+        for _ in 0..<400 where view.snapshot == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        let first = try XCTUnwrap(view.snapshot?.pages.first)
+        XCTAssertFalse(stack.hasEstimatedMediaHeight)
+        let reused = DetailBlockStack()
+        reused.disclosureState = stack.disclosureState
+        reused.axis = .vertical
+        for width: CGFloat in [370, 320] {
+            reused.removeAllBlocks()
+            reused.appendLegacy([report], to: reused, width: width)
+            XCTAssertFalse(reused.hasEstimatedMediaHeight)
+            let height = reused.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
+            XCTAssertEqual(height, ceil(width * (first.height / first.width)))
+        }
+    }
+
     func testReportViewsReusePreviewOnlyForSameContentAndSize() async throws {
         let window = makeWindow(controller: UIViewController())
         defer { window.isHidden = true; window.rootViewController = nil }

@@ -4,6 +4,45 @@ import XCTest
 
 @MainActor
 final class DetailImagePlaceholderTests: XCTestCase {
+    func testCachedImagesKeepFloorHeightWhenLoadedAgain() throws {
+        let stack = DetailBlockStack()
+        stack.axis = .vertical
+        let url = try DetailWebPTestFixture.url()
+        let original = CGSize(width: 1200, height: 948)
+        stack.imageSize = { _ in original }
+        let image = RenderedContentBlock.image(.init(url: url, altText: nil))
+        stack.appendLegacy(Array(repeating: image, count: 6), to: stack, width: 370)
+        XCTAssertFalse(stack.hasEstimatedMediaHeight)
+        func height() -> CGFloat {
+            stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
+        }
+        let initial = height()
+        let blocks = stack.arrangedSubviews.compactMap { $0 as? DetailImageBlockView }
+        XCTAssertEqual(blocks.count, 6)
+        for block in blocks {
+            block.applyLoadedImage(.init(image: UIImage(), resolvedKind: nil, originalSize: original))
+        }
+        XCTAssertEqual(height(), initial)
+    }
+
+    func testEachOccurrenceMustResolveBeforeReusingImageHeight() throws {
+        let stack = DetailBlockStack()
+        let image = RenderedContentBlock.image(.init(url: try DetailWebPTestFixture.url(), altText: nil))
+        stack.appendLegacy([image, image], to: stack, width: 320)
+        let first = try XCTUnwrap(stack.arrangedSubviews.first as? DetailImageBlockView)
+        let last = try XCTUnwrap(stack.arrangedSubviews.last as? DetailImageBlockView)
+        // 真实尺寸与占位高度相同，也要结束等待。
+        let result = DetailInlineImageResult(image: UIImage(), resolvedKind: nil, originalSize: CGSize(width: 640, height: 480))
+        first.applyLoadedImage(result)
+        XCTAssertTrue(stack.hasEstimatedMediaHeight)
+        last.applyLoadedImage(result)
+        XCTAssertFalse(stack.hasEstimatedMediaHeight)
+        last.applyLoadedImage(.failure)
+        XCTAssertTrue(stack.hasEstimatedMediaHeight)
+        stack.removeAllBlocks()
+        XCTAssertFalse(stack.hasEstimatedMediaHeight)
+    }
+
     func testBlockKeepsGrayPlaceholderUntilImageCanFit() throws {
         let block = DetailImageBlockView(
             imageBlock: RenderedImageBlock(url: try DetailWebPTestFixture.url(), altText: nil), imageKind: .normal,

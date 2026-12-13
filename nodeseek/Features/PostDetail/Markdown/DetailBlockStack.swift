@@ -21,6 +21,9 @@ final class DetailBlockStack: UIStackView {
     /// 图片尺寸由页面统一缓存：已知尺寸按最终高度占位，加载后回写。
     var imageSize: ((URL) -> CGSize?)?
     var onImageSize: ((URL, CGSize) -> Void)?
+    // 同一张图可以出现多次。按占位约束分别跟踪，折叠或切栏移除的视图随之释放。
+    private var estimatedMediaHeights: NSHashTable<NSLayoutConstraint>?
+    var hasEstimatedMediaHeight: Bool { estimatedMediaHeights?.anyObject != nil }
     /// 按楼层内第几个标签组读写选中栏，楼层复用重建后恢复原来的选中栏。
     var savedTab: ((Int) -> Int)?
     var onTabSelected: ((Int, Int) -> Void)?
@@ -28,6 +31,8 @@ final class DetailBlockStack: UIStackView {
     final class DisclosureState {
         var expandedLines: Set<Int> = []
         var selectedTabs: [Int: Int] = [:]
+        // 按楼层保留报告原始尺寸，复用或宽度变化时直接按当前栏宽占位。
+        var terminalSizes: [String: CGSize] = [:]
     }
     var disclosureState = DisclosureState()
     weak var viewport: UIView?
@@ -35,6 +40,7 @@ final class DetailBlockStack: UIStackView {
     /// 清空正文以便重新装入；标签组序号随之从头计数，复用后能对上之前的选中栏。
     func removeAllBlocks() {
         arrangedSubviews.forEach { $0.removeFromSuperview() }
+        estimatedMediaHeights = nil
         nextTabOrdinal = 0
     }
 
@@ -510,8 +516,32 @@ final class DetailBlockStack: UIStackView {
     }
     #endif
 
+    private func markEstimated(_ height: NSLayoutConstraint) {
+        if estimatedMediaHeights == nil { estimatedMediaHeights = .weakObjects() }
+        estimatedMediaHeights?.add(height)
+    }
+
+    private func resolveMediaHeight(_ height: NSLayoutConstraint?, to measured: CGFloat) {
+        guard let height else { return }
+        estimatedMediaHeights?.remove(height)
+        guard height.constant != measured else { return }
+        height.constant = measured
+        onSizeChange?()
+    }
+
     func appendLegacy(_ blocks: [RenderedContentBlock], to stack: UIStackView, width: CGFloat) {
         let size = CGSize(width: max(1, width), height: .greatestFiniteMagnitude)
+        // 与 attach 的占位高度保持相同取整方式，避免多图的小数差累积成楼层高度变化。
+        func imageHeight(_ original: CGSize, kind: DetailImageKind) -> CGFloat {
+            DetailImageBlockLayout.measure(originalSize: original, constrainedSize: size, kind: kind).height
+        }
+        func attachMedia(_ view: UIView, original: CGSize?, kind: DetailImageKind) -> NSLayoutConstraint {
+            let placeholder = original.map { imageHeight($0, kind: kind) }
+                ?? DetailImageLayout.placeholderSize(maxWidth: width, kind: kind).height
+            let height = attach(view, to: stack, height: placeholder)
+            if original == nil { markEstimated(height) }
+            return height
+        }
         let open: (URL) -> Void = { [weak self] in self?.onLink?($0) }
         let photos: ([URL], Int) -> Void = { [weak self, weak stack] urls, index in
             guard urls.indices.contains(index) else { return }
@@ -542,11 +572,11 @@ final class DetailBlockStack: UIStackView {
                 height = attach(view, to: stack, height: 65)
             case .terminal(let terminal):
                 weak var height: NSLayoutConstraint?
-                let view = DetailTerminalView(terminal: terminal, onImageTapped: photos) { [weak self] original in
-                    height?.constant = DetailImageLayout.presentation(for: original, maxWidth: width, kind: .report).size.height
-                    self?.onSizeChange?()
+                let view = DetailTerminalView(terminal: terminal, onImageTapped: photos) { [weak self, disclosureState] original in
+                    disclosureState.terminalSizes[terminal.ansi] = original
+                    self?.resolveMediaHeight(height, to: imageHeight(original, kind: .report))
                 }
-                height = attach(view, to: stack, height: DetailImageLayout.reportPlaceholderSize(maxWidth: width).height)
+                height = attachMedia(view, original: disclosureState.terminalSizes[terminal.ansi], kind: .report)
             case .image(let image):
                 weak var height: NSLayoutConstraint?
                 weak var tapped: DetailImageBlockView?
@@ -555,10 +585,11 @@ final class DetailBlockStack: UIStackView {
                 let kind: DetailImageKind = inTab ? .report : DetailImageKind.resolved(isSticker: false, imageURL: image.url)
                 let view = DetailImageBlockView(imageBlock: image, imageKind: kind, onImageLoaded: { [weak self] original, resolved in
                     self?.onImageSize?(image.url, original)
-                    height?.constant = DetailImageLayout.presentation(for: original, maxWidth: width, kind: resolved ?? kind).size.height
-                    self?.onSizeChange?()
+                    self?.resolveMediaHeight(height, to: imageHeight(original, kind: resolved ?? kind))
                 }, onImageFailed: { [weak self] in
-                    height?.constant = DetailImagePlaceholderView.failureSize(maxWidth: width).height
+                    guard let height else { return }
+                    self?.markEstimated(height)
+                    height.constant = DetailImagePlaceholderView.failureSize(maxWidth: width).height
                     self?.onSizeChange?()
                 }, onImageTapped: { [weak self, weak stack] in
                     guard let self else { return }
@@ -568,16 +599,13 @@ final class DetailBlockStack: UIStackView {
                     }
                 })
                 tapped = view
-                // 同一进程内加载过的图按已知尺寸占位，复用或重新进入时不再先缩后撑。
-                let placeholder = imageSize?(image.url).map { DetailImageLayout.presentation(for: $0, maxWidth: width, kind: kind).size }
-                    ?? (kind == .report ? DetailImageLayout.reportPlaceholderSize(maxWidth: width) : DetailImageLayout.normalPlaceholderSize(maxWidth: width))
                 // 正文图片可被读屏点按，E2E 按地址定位。
                 view.isAccessibilityElement = true
                 view.accessibilityTraits = [.image, .button]
                 view.accessibilityLabel = image.altText.flatMap { $0.isEmpty ? nil : $0 } ?? DetailListStrings.text("image")
                 view.accessibilityValue = image.url.absoluteString
                 view.accessibilityIdentifier = "detail-content-image"
-                height = attach(view, to: stack, height: placeholder.height)
+                height = attachMedia(view, original: imageSize?(image.url), kind: kind)
             case .iframeLink(let link):
                 // 嵌入内容显示为带标题和来源的卡片。
                 attach(DetailIFrameLinkView(iframeBlock: link) { open(link.openURL) }, to: stack,
