@@ -3,6 +3,7 @@
 "账号管理" = "Account Management";
 "添加账号" = "Add Account";
 "管理账号" = "Manage Accounts";
+"切换到游客" = "Switch to Guest";
 "已保存账号" = "Saved Accounts";
 "尚未保存任何账号" = "No Saved Accounts";
 "点击可切换账号，左滑可移除本机保存的登录凭证。凭证仅保存在本机钥匙串。" = "Tap to switch accounts or swipe left to remove locally stored credentials. Credentials are stored only in this device's Keychain.";

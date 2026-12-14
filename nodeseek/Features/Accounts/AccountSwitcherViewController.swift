@@ -12,12 +12,16 @@ final class AccountSwitcherViewController: UITableViewController {
         case actions
     }
 
-    private enum ActionRow: Int, CaseIterable {
+    private enum ActionRow {
         case addAccount
         case manageAccounts
+        #if DEBUG
+        case switchToGuest
+        #endif
     }
 
     private let vaultStore: AccountVaultStore
+    private var actions: [ActionRow] = []
     private var accounts: [SavedAccount] = []
     private var activeUID: Int?
     private var vaultObserver: NSObjectProtocol?
@@ -71,6 +75,12 @@ final class AccountSwitcherViewController: UITableViewController {
     private func reloadAccounts() {
         accounts = vaultStore.accounts
         activeUID = vaultStore.activeUID
+        actions = [.addAccount, .manageAccounts]
+        #if DEBUG
+        if vaultStore.activeAccount?.credentialState == .valid {
+            actions.append(.switchToGuest)
+        }
+        #endif
         tableView.reloadData()
     }
 
@@ -89,7 +99,7 @@ final class AccountSwitcherViewController: UITableViewController {
         case .accounts:
             return max(1, accounts.count)
         case .actions:
-            return ActionRow.allCases.count
+            return actions.count
         case .none:
             return 0
         }
@@ -115,7 +125,7 @@ final class AccountSwitcherViewController: UITableViewController {
             let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
             cell.textLabel?.textColor = ReadingColors.text
             cell.textLabel?.font = AppTypography.font(.body)
-            switch ActionRow(rawValue: indexPath.row) {
+            switch actions[indexPath.row] {
             case .addAccount:
                 cell.textLabel?.text = AccountsL10n.text("添加账号")
                 cell.imageView?.image = UIImage(systemName: "plus.circle")
@@ -127,8 +137,13 @@ final class AccountSwitcherViewController: UITableViewController {
                 cell.imageView?.tintColor = .label
                 cell.accessoryType = .disclosureIndicator
                 cell.accessibilityIdentifier = "account-switcher-manage-button"
-            case .none:
-                break
+            #if DEBUG
+            case .switchToGuest:
+                cell.textLabel?.text = AccountsL10n.text("切换到游客")
+                cell.imageView?.image = UIImage(systemName: "person.crop.circle.dashed")
+                cell.imageView?.tintColor = .label
+                cell.accessibilityIdentifier = "account-switcher-guest-button"
+            #endif
             }
             return cell
 
@@ -155,13 +170,21 @@ final class AccountSwitcherViewController: UITableViewController {
             }
 
         case .actions:
-            switch ActionRow(rawValue: indexPath.row) {
+            guard actions.indices.contains(indexPath.row) else { return }
+            switch actions[indexPath.row] {
             case .addAccount:
                 AccountsModule.presentAddAccount(from: self)
             case .manageAccounts:
                 navigationController?.pushViewController(AccountManagementViewController(vaultStore: vaultStore), animated: true)
-            case .none:
-                break
+            #if DEBUG
+            case .switchToGuest:
+                Task { @MainActor [weak self] in
+                    guard let self, !AccountsModule.coordinator.isTransitioning else { return }
+                    if await AccountsModule.coordinator.switchToGuestForTesting() == false {
+                        BottomToast.show(AccountsL10n.text("保存当前账号凭证失败，已取消切换"), style: .failure, in: self.view)
+                    }
+                }
+            #endif
             }
 
         case .none:

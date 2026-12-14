@@ -174,6 +174,70 @@ struct AccountSwitchCoordinatorTests {
         #expect(loginCloseCount == 1)
     }
 
+    #if DEBUG
+    @Test func guestSwitchProtectsCurrentSessionAndAllowsSwitchingBack() async throws {
+        let env = try makeIsolatedEnvironment()
+        let account = SavedAccount(uid: 101, displayName: "Alpha", profileURL: URL(string: "https://www.nodeseek.com/space/101")!)
+        env.vaultStore.upsert(account, setActive: true)
+        await env.currentAccountStore.save(account.toAccountResponse())
+        let originalSession = await env.currentAccountStore.sessionID
+        let coordinator = AccountSwitchCoordinator(
+            vaultStore: env.vaultStore,
+            cookieVault: env.cookieVault,
+            cookieSession: env.cookieSession,
+            currentAccountStore: env.currentAccountStore,
+            clearSessionCaches: {},
+            invalidateHiddenWebViews: {},
+            notificationCenter: NotificationCenter()
+        )
+        var resets = 0
+        coordinator.registerRootResetHandler { completion in
+            resets += 1
+            completion(nil)
+        }
+
+        // 没有可备份的会话，或钥匙串不可写时，不能清掉当前登录。
+        #expect(await coordinator.switchToGuestForTesting() == false)
+        let cookie = try makeCookie(name: "session", value: "alpha")
+        let clearance = try makeCookie(name: "cf_clearance", value: "keep")
+        for item in [cookie, clearance] {
+            env.urlStorage.setCookie(item)
+            await env.webStore.setCookie(item)
+        }
+        env.cookieVault.shouldFailSave = true
+        #expect(await coordinator.switchToGuestForTesting() == false)
+        #expect(env.vaultStore.activeUID == account.uid)
+        #expect(await env.currentAccountStore.sessionID == originalSession)
+        #expect(await env.cookieSession.exportAccountSessionCookies().first?.value == "alpha")
+        #expect(resets == 0)
+
+        env.cookieVault.shouldFailSave = false
+        #expect(await coordinator.switchToGuestForTesting())
+        #expect(env.vaultStore.activeUID == nil)
+        #expect(env.vaultStore.account(uid: account.uid)?.credentialState == .valid)
+        #expect(env.cookieVault.loadCookies(forUID: account.uid)?.first?.value == "alpha")
+        #expect(await env.currentAccountStore.snapshot() == nil)
+        #expect(await env.currentAccountStore.save(account.toAccountResponse(), for: originalSession) == false)
+        #expect(await env.cookieSession.exportAccountSessionCookies().isEmpty)
+        #expect(await env.cookieSession.exportCloudflareCookies().first?.value == "keep")
+        #expect(resets == 1)
+
+        await coordinator.prepareAtLaunch()
+        #expect(env.vaultStore.activeUID == nil)
+        let result = await coordinator.switchToAccount(uid: account.uid)
+        guard case .switched = result else {
+            Issue.record("未能从游客切回已保存账号")
+            return
+        }
+        #expect(env.vaultStore.activeUID == account.uid)
+        #expect(await env.currentAccountStore.snapshot()?.account.displayName == "Alpha")
+        #expect(env.urlStorage.cookies?.first(where: { $0.name == "session" })?.value == "alpha")
+        #expect(await env.webStore.allCookies().first(where: { $0.name == "session" })?.value == "alpha")
+        #expect(!env.defaults.bool(forKey: CurrentAccountStore.pendingLogoutCleanupKey))
+        #expect(resets == 2)
+    }
+    #endif
+
     @Test func staleAdoptRequestCannotOverwriteAnotherAccountsKeychainSnapshot() async throws {
         let env = try makeIsolatedEnvironment()
         let accountA = SavedAccount(uid: 101, displayName: "A", profileURL: URL(string: "https://www.nodeseek.com/space/101")!)

@@ -349,6 +349,34 @@ final class AccountSwitchCoordinator {
     }
 
     #if DEBUG
+    /// 仅分离当前会话，保留账号和凭证，以便从游客状态切回。
+    func switchToGuestForTesting() async -> Bool {
+        guard !isTransitioning, let active = vaultStore.activeAccount,
+              active.credentialState == .valid else { return false }
+        isTransitioning = true
+        defer { isTransitioning = false }
+
+        let cookies = await cookieSession.exportAccountSessionCookies()
+        guard !cookies.isEmpty,
+              cookieVault.saveCookies(cookies, forUID: active.uid),
+              let saved = cookieVault.loadCookies(forUID: active.uid),
+              cookies.allSatisfy({ cookie in
+                  saved.contains { $0.name == cookie.name && $0.domain == cookie.domain
+                      && $0.path == cookie.path && $0.value == cookie.value }
+              }) else { return false }
+
+        await currentAccountStore.beginLogoutCleanup()
+        vaultStore.setActive(uid: nil)
+        lastSwitchedFromUID = nil
+        lastExpiredPromptUID = nil
+        invalidateHiddenWebViews()
+        await clearSessionCaches()
+        await cookieSession.clearAccountSessionCookies()
+        await currentAccountStore.finishLogoutCleanup(atLaunch: false)
+        await finishTransitionResetToHome { _ in }
+        return true
+    }
+
     /// 仅供开发调试：将当前活跃账号的真实 Cookie 复制为一个虚拟 UID 测试分身，便于单账号验证多账号互切与退登引导。
     func cloneActiveAccountForTesting() async -> Result<SavedAccount, NSError> {
         let activeAccount: AccountResponse?
