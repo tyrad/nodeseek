@@ -3,6 +3,7 @@
 //  nodeseek
 //
 
+import SkeletonKit
 import UIKit
 
 enum SeekMailFormat {
@@ -222,30 +223,22 @@ final class SeekMailSkeletonCell: UITableViewCell {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         selectionStyle = .none
         isUserInteractionEnabled = false
-        let ratios: [CGFloat] = [0.45, 0.8, 0.65]
-        let bars = ratios.map { _ -> UIView in
-            let bar = UIView()
-            bar.backgroundColor = .secondarySystemFill
-            bar.layer.cornerRadius = 5
-            bar.translatesAutoresizingMaskIntoConstraints = false
-            return bar
+        accessibilityElementsHidden = true
+        let skeleton = SkeletonView(style: .init(color: .secondarySystemFill, duration: 0))
+        let widths: [CGFloat] = [0.45, 0.8, 0.65]
+        skeleton.rows(count: 1, height: 79) { row, _ in
+            for (index, ratio) in widths.enumerated() {
+                row.rect(x: 24, y: 14 + CGFloat(index) * 20, width: row.width * ratio, height: 11, cornerRadius: 5)
+            }
         }
-        let stack = UIStackView(arrangedSubviews: bars)
-        stack.axis = .vertical
-        stack.spacing = 9
-        stack.alignment = .leading
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
+        skeleton.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(skeleton)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 14),
-            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14)
+            skeleton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            skeleton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            skeleton.topAnchor.constraint(equalTo: contentView.topAnchor),
+            skeleton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
         ])
-        // 宽度约束跨到 contentView，必须等条形视图进了视图层级再激活
-        for (bar, ratio) in zip(bars, ratios) {
-            bar.heightAnchor.constraint(equalToConstant: 11).isActive = true
-            bar.widthAnchor.constraint(equalTo: contentView.widthAnchor, multiplier: ratio).isActive = true
-        }
         separatorInset = UIEdgeInsets(top: 0, left: 24, bottom: 0, right: 0)
     }
 

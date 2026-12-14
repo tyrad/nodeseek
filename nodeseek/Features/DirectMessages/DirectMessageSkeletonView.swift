@@ -1,6 +1,8 @@
+import SkeletonKit
 import UIKit
 
-final class DirectMessageSkeletonView: UIView {
+@MainActor
+enum DirectMessageSkeletonView {
     private struct Row {
         let outgoing: Bool
         let width: CGFloat
@@ -17,66 +19,25 @@ final class DirectMessageSkeletonView: UIView {
         .init(outgoing: true, width: 0.44, lines: 1)
     ]
 
-    private static let pulseKey = "skeleton_pulse"
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        accessibilityIdentifier = "direct-message-skeleton"
-        accessibilityLabel = DirectMessageL10n.text("正在加载私信")
-        isAccessibilityElement = true
-        isUserInteractionEnabled = false
-        contentMode = .redraw
-        backgroundColor = .clear
-        isOpaque = false
-        NotificationCenter.default.addObserver(self, selector: #selector(updatePulse),
-            name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    override var isHidden: Bool {
-        didSet { updatePulse() }
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        updatePulse()
-    }
-
-    override func draw(_ rect: CGRect) {
-        let lineHeight = ceil(DirectMessageCell.font(.body).lineHeight)
-        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        UIColor.systemGray5.setFill()
-        var top = bounds.minY + 12
-        for row in Self.rows where top < bounds.maxY {
-            let height = max(40, CGFloat(row.lines) * lineHeight + 16)
-            let width = max(40, min(bounds.width * row.width, bounds.width - 78, 262))
-            let trailing = row.outgoing != rtl
-            let x = trailing ? bounds.maxX - width - 50 : bounds.minX + 50
-            let bubble = CGRect(x: x, y: top, width: width, height: height)
-            UIBezierPath(roundedRect: bubble, cornerRadius: 18).fill()
-            if row.showsAvatar {
-                let avatarX = trailing ? bounds.maxX - 42 : bounds.minX + 12
-                let avatar = CGRect(x: avatarX, y: bubble.maxY - 32, width: 30, height: 30)
-                UIBezierPath(ovalIn: avatar).fill()
+    static func make() -> SkeletonView {
+        let skeleton = SkeletonView(style: .init(minimumOpacity: 0.6)) { canvas in
+            let lineHeight = ceil(DirectMessageCell.font(.body).lineHeight)
+            var top: CGFloat = 12
+            for row in rows where top < canvas.height {
+                let height = max(40, CGFloat(row.lines) * lineHeight + 16)
+                let width = max(40, min(canvas.width * row.width, canvas.width - 78, 262))
+                let x = row.outgoing ? canvas.width - width - 50 : 50
+                canvas.rect(x: x, y: top, width: width, height: height, cornerRadius: 18)
+                if row.showsAvatar {
+                    let avatarX = row.outgoing ? canvas.width - 42 : 12
+                    canvas.circle(x: avatarX, y: top + height - 32, diameter: 30)
+                }
+                top += height + (row.showsAvatar ? 11 : 6)
             }
-            top = bubble.maxY + (row.showsAvatar ? 11 : 6)
         }
-    }
-
-    @objc private func updatePulse() {
-        guard window != nil, !isHidden, !UIAccessibility.isReduceMotionEnabled else {
-            layer.removeAnimation(forKey: Self.pulseKey)
-            return
-        }
-        guard layer.animation(forKey: Self.pulseKey) == nil else { return }
-        let animation = CABasicAnimation(keyPath: "opacity")
-        animation.fromValue = 1
-        animation.toValue = 0.6
-        animation.duration = 0.8
-        animation.autoreverses = true
-        animation.repeatCount = .infinity
-        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        layer.add(animation, forKey: Self.pulseKey)
+        skeleton.accessibilityIdentifier = "direct-message-skeleton"
+        skeleton.accessibilityLabel = DirectMessageL10n.text("正在加载私信")
+        skeleton.isAccessibilityElement = true
+        return skeleton
     }
 }

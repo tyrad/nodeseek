@@ -1,42 +1,19 @@
 import UIKit
 
 @MainActor
-final class UserStardustCell: UITableViewCell {
-    private let reasonLabel = UILabel()
-    private let changeLabel = UILabel()
-    private let timeLabel = UILabel()
-    private let balanceLabel = UILabel()
+final class UserStardustCell: BalanceHistoryCell {
     private let peer = StardustMemberView()
     private let member = StardustMemberView()
     private let arrow = UIImageView()
     private let members = UIStackView()
-    private let stack = UIStackView()
     private var equalMemberWidths: NSLayoutConstraint!
     var onSelectUser: ((Int) -> Void)?
 
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        selectionStyle = .none
-        backgroundColor = .secondarySystemGroupedBackground
-        reasonLabel.font = AppTypography.font(basePointSize: 16, weight: .semibold)
-        changeLabel.font = AppTypography.monospacedDigitFont(basePointSize: 20, weight: .semibold)
-        timeLabel.font = AppTypography.font(basePointSize: 12)
-        balanceLabel.font = AppTypography.font(basePointSize: 12)
-        [reasonLabel, changeLabel, timeLabel, balanceLabel].forEach {
-            $0.numberOfLines = 0
-            $0.textColor = ReadingColors.text
-        }
-        timeLabel.textColor = .secondaryLabel
-        balanceLabel.textColor = .secondaryLabel
-        changeLabel.textAlignment = .right
-        balanceLabel.textAlignment = .right
-        changeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let top = UIStackView(arrangedSubviews: [reasonLabel, changeLabel])
-        top.spacing = 12
-        top.alignment = .firstBaseline
-        let bottom = UIStackView(arrangedSubviews: [timeLabel, balanceLabel])
-        bottom.spacing = 8
-        bottom.alignment = .firstBaseline
+        installSummary(detail: members)
         arrow.tintColor = .secondaryLabel
         arrow.contentMode = .scaleAspectFit
         arrow.setContentHuggingPriority(.required, for: .horizontal)
@@ -49,22 +26,9 @@ final class UserStardustCell: UITableViewCell {
         members.spacing = 8
         equalMemberWidths = peer.widthAnchor.constraint(equalTo: member.widthAnchor)
         equalMemberWidths.isActive = true
-        stack.axis = .vertical
-        stack.spacing = 2
-        [top, members, bottom].forEach { stack.addArrangedSubview($0) }
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
-            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -12)
-        ])
         peer.onSelect = { [weak self] uid in self?.onSelectUser?(uid) }
         member.onSelect = { [weak self] uid in self?.onSelectUser?(uid) }
     }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func prepareForReuse() {
         super.prepareForReuse()
@@ -74,10 +38,7 @@ final class UserStardustCell: UITableViewCell {
     }
 
     func configure(record: UserStardustRecord, profile: UserProfileRecord?) {
-        reasonLabel.text = record.typeText
-        changeLabel.text = record.changeText
-        balanceLabel.text = "余额 \(record.result)"
-        timeLabel.text = Self.timeText(record.createdAt)
+        configureSummary(reason: record.typeText, change: record.changeText, balance: record.result, createdAt: record.createdAt)
         let showsPeer = record.validPeerID != nil
         peer.isHidden = !showsPeer
         arrow.isHidden = !showsPeer
@@ -89,21 +50,6 @@ final class UserStardustCell: UITableViewCell {
         peer.configure(uid: record.validPeerID, name: nil)
         let memberName = profile?.uid == record.memberID ? profile?.name : nil
         member.configure(uid: record.memberID, name: memberName)
-    }
-
-    private static func timeText(_ raw: String) -> String {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var date = iso.date(from: raw)
-        if date == nil {
-            iso.formatOptions = [.withInternetDateTime]
-            date = iso.date(from: raw)
-        }
-        guard let date else { return raw }
-        let formatter = DateFormatter()
-        formatter.locale = .current
-        formatter.dateFormat = "yyyy/MM/dd HH:mm"
-        return formatter.string(from: date)
     }
 }
 
@@ -121,7 +67,6 @@ private final class StardustMemberView: UIControl {
         avatar.layer.cornerRadius = 7
         avatar.layer.cornerCurve = .continuous
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.font = AppTypography.font(basePointSize: 13)
         nameLabel.textColor = ReadingColors.text
         nameLabel.numberOfLines = 0
         let content = UIStackView(arrangedSubviews: [avatar, nameLabel])
@@ -153,6 +98,7 @@ private final class StardustMemberView: UIControl {
         self.uid = uid
         cancelImage()
         avatar.backgroundColor = .systemGray5
+        nameLabel.font = AppTypography.font(basePointSize: 13)
         nameLabel.text = name?.isEmpty == false ? name : uid.map { "UID \($0)" }
         accessibilityLabel = nameLabel.text
         accessibilityHint = "查看用户主页"

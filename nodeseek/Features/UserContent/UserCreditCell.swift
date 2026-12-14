@@ -1,70 +1,15 @@
 import UIKit
 
-@MainActor
-final class UserCreditCell: UITableViewCell {
-    private let reasonLabel = UILabel()
-    private let changeLabel = UILabel()
-    private let timeLabel = UILabel()
-    private let balanceLabel = UILabel()
-    private let stack = UIStackView()
+final class UserCreditCell: BalanceHistoryCell {
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        selectionStyle = .none
-        backgroundColor = .secondarySystemGroupedBackground
-        reasonLabel.font = AppTypography.font(basePointSize: 16, weight: .semibold)
-        changeLabel.font = AppTypography.monospacedDigitFont(basePointSize: 20, weight: .semibold)
-        [timeLabel, balanceLabel].forEach {
-            $0.font = AppTypography.font(basePointSize: 12)
-            $0.textColor = .secondaryLabel
-        }
-        [reasonLabel, changeLabel].forEach { $0.textColor = ReadingColors.text }
-        [reasonLabel, changeLabel, timeLabel, balanceLabel].forEach {
-            $0.numberOfLines = 0
-        }
-        changeLabel.textAlignment = .right
-        balanceLabel.textAlignment = .right
-        changeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let top = UIStackView(arrangedSubviews: [reasonLabel, changeLabel])
-        top.alignment = .firstBaseline
-        top.spacing = 12
-        let bottom = UIStackView(arrangedSubviews: [timeLabel, balanceLabel])
-        bottom.alignment = .firstBaseline
-        bottom.spacing = 8
-        stack.axis = .vertical
-        stack.spacing = 8
-        [top, bottom].forEach { stack.addArrangedSubview($0) }
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 14),
-            stack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -14)
-        ])
+        installSummary()
+        isUserInteractionEnabled = false
     }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(record: UserCreditRecord) {
-        isUserInteractionEnabled = false
-        reasonLabel.text = record.reason
-        changeLabel.text = record.changeText
-        balanceLabel.text = "余额 \(record.balance)"
-        timeLabel.text = Self.timeText(record.createdAt)
-    }
-
-    private static func timeText(_ raw: String) -> String {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var date = iso.date(from: raw)
-        if date == nil {
-            iso.formatOptions = [.withInternetDateTime]
-            date = iso.date(from: raw)
-        }
-        guard let date else { return raw }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy/MM/dd HH:mm"
-        return formatter.string(from: date)
+        configureSummary(reason: record.reason, change: record.changeText, balance: record.balance, createdAt: record.createdAt)
     }
 }

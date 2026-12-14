@@ -201,11 +201,7 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
         let kind = kind(of: tableView)
         guard model.state(for: kind).showsSkeleton, let skeleton = skeletons[kind] else { return UITableView.automaticDimension }
-        return skeleton.systemLayoutSizeFitting(
-            CGSize(width: tableView.bounds.width, height: 0),
-            withHorizontalFittingPriority: .required,
-            verticalFittingPriority: .fittingSizeLevel
-        ).height
+        return skeleton.intrinsicContentSize.height
     }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {

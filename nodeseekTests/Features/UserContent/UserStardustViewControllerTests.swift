@@ -6,6 +6,10 @@ import XCTest
 final class UserStardustViewControllerTests: XCTestCase {
     func testLedgerRendersBothThemesLargeTextAndNavigatesToMember() async throws {
         let client = LedgerScreenClient()
+        let settings = AppTextSizeSettings.shared
+        let originalOffset = settings.pointOffset
+        defer { settings.setPointOffset(originalOffset) }
+        settings.reset()
         let controller = UserStardustViewController(uid: 31037, isSelf: true, client: client)
         let root = UIViewController()
         root.title = "个人页"
@@ -24,6 +28,8 @@ final class UserStardustViewControllerTests: XCTestCase {
         XCTAssertNotNil(client.pending)
         window.layoutIfNeeded()
         try await Task.sleep(nanoseconds: 250_000_000)
+        let skeleton = descendants(controller.view).first { $0 is UserListSkeletonView }
+        XCTAssertEqual(skeleton?.bounds.height, 479)
         try capture(window, name: "stardust-skeleton")
         client.pending?.resume(returning: Self.page)
         client.pending = nil
@@ -32,6 +38,13 @@ final class UserStardustViewControllerTests: XCTestCase {
         XCTAssertEqual(table.numberOfRows(inSection: 0), 3)
         let owner = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "stardust-owner" })
         XCTAssertEqual(owner.text, "缭雾")
+        let balance = try XCTUnwrap(descendants(table).compactMap { $0 as? UILabel }.first {
+            $0.accessibilityIdentifier == "stardust-balance"
+        })
+        XCTAssertEqual(balance.text, "11")
+        XCTAssertEqual(balance.font.pointSize, 28)
+        XCTAssertEqual(table.frame.minX, controller.view.safeAreaLayoutGuide.layoutFrame.minX, accuracy: 1)
+        XCTAssertEqual(table.frame.maxX, controller.view.safeAreaLayoutGuide.layoutFrame.maxX, accuracy: 1)
         for (style, name) in [(UIUserInterfaceStyle.light, "light"), (.dark, "dark")] {
             window.overrideUserInterfaceStyle = style
             try await Task.sleep(nanoseconds: 150_000_000)
@@ -39,13 +52,13 @@ final class UserStardustViewControllerTests: XCTestCase {
             try capture(window, name: "stardust-\(name)")
             XCTAssertTrue(descendants(controller.view).compactMap { $0 as? UILabel }.contains { $0.text == "转账" })
         }
-        navigation.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge), forChild: controller)
-        table.reloadData()
+        settings.setPointOffset(AppTextSizeSettings.maximumPointOffset)
+        XCTAssertEqual(balance.font.pointSize, 28 + AppTextSizeSettings.maximumPointOffset)
         window.layoutIfNeeded()
         table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
         try capture(window, name: "stardust-large-text")
-        navigation.setOverrideTraitCollection(nil, forChild: controller)
-        table.reloadData()
+        settings.reset()
+        XCTAssertEqual(balance.font.pointSize, 28)
         window.layoutIfNeeded()
         let member = try XCTUnwrap(descendants(table).compactMap { $0 as? UIControl }.first { $0.accessibilityLabel == "UID 70992" })
         member.sendActions(for: .touchUpInside)

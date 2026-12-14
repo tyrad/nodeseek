@@ -88,7 +88,9 @@ struct HotListViewControllerTests {
         viewController.onSelectPost = { selected = $0 }
 
         // 首次加载先显示骨架屏
-        #expect(table(viewController, .realtime)?.backgroundView is HotListSkeletonView)
+        let loading = try #require(table(viewController, .realtime)?.backgroundView as? HotListSkeletonView)
+        #expect(loading.accessibilityIdentifier == "hot-list-loading")
+        #expect(loading.accessibilityLabel == HotListL10n.text("正在加载…"))
 
         let titleView = try #require(viewController.navigationItem.titleView)
         #expect(titleView.hotListFirstView(accessibilityIdentifier: "hot-list-tab-realtime") != nil)
@@ -96,6 +98,8 @@ struct HotListViewControllerTests {
         #expect(viewController.navigationItem.rightBarButtonItem?.accessibilityIdentifier == "hot-list-settings-button")
 
         try await waitUntil { table(viewController, .realtime)?.numberOfRows(inSection: 0) == 2 }
+        #expect(table(viewController, .realtime)?.backgroundView == nil)
+        #expect(loading.window == nil)
         // 其他榜单还没显示，不应提前请求
         #expect(loader.requests == [HotListKind.realtime.defaultURL])
 
@@ -104,6 +108,30 @@ struct HotListViewControllerTests {
         #expect(selected?.id == "12")
         #expect(selected?.url.absoluteString == "https://www.nodeseek.com/post-12-1")
         withExtendedLifetime(window) {}
+    }
+
+    @Test func skeletonKeepsRowsAlignedAndSeparatorsStaticAfterResizing() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let view = HotListSkeletonView(frame: CGRect(x: 0, y: 0, width: 402, height: 720))
+        window.addSubview(view)
+        let content = try #require(view.subviews.first)
+        let separators = try #require(view.layer.sublayers?.compactMap { $0 as? CAShapeLayer }.first)
+        for width: CGFloat in [402, 320, 640] {
+            view.frame.size.width = width
+            view.layoutIfNeeded()
+            let rows = try #require(content.layer.sublayers as? [CAShapeLayer])
+            #expect(rows.count == 10)
+            #expect(rows.first?.frame == CGRect(x: 0, y: 0, width: width, height: 72))
+            #expect(rows.last?.frame.maxY == 720)
+            #expect(separators.path?.boundingBoxOfPath.width == width - 48)
+            #expect(separators.animationKeys()?.isEmpty != false)
+            #expect((content.layer.animationKeys()?.count ?? 0) == (UIAccessibility.isReduceMotionEnabled ? 0 : 1))
+        }
+        view.isHidden = true
+        #expect(content.layer.animationKeys()?.isEmpty != false)
     }
 
     @Test func tappingTabShowsSeparateListForThatKind() async throws {

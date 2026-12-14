@@ -6,6 +6,10 @@ import XCTest
 final class UserCreditViewControllerTests: XCTestCase {
     func testCreditRendersSkeletonThemesLargeTextAndPagination() async throws {
         let client = CreditScreenClient()
+        let settings = AppTextSizeSettings.shared
+        let originalOffset = settings.pointOffset
+        defer { settings.setPointOffset(originalOffset) }
+        settings.reset()
         let controller = UserCreditViewController(uid: 31037, client: client)
         let root = UIViewController()
         root.title = "个人页"
@@ -24,6 +28,8 @@ final class UserCreditViewControllerTests: XCTestCase {
         XCTAssertNotNil(client.pending)
         window.layoutIfNeeded()
         try await Task.sleep(nanoseconds: 250_000_000)
+        let skeleton = descendants(controller.view).first { $0 is UserListSkeletonView }
+        XCTAssertEqual(skeleton?.bounds.height, 319)
         try capture(window, name: "credit-skeleton")
         client.pending?.resume(returning: Self.page)
         client.pending = nil
@@ -32,6 +38,13 @@ final class UserCreditViewControllerTests: XCTestCase {
         XCTAssertEqual(table.numberOfRows(inSection: 0), 4)
         let owner = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "credit-owner" })
         XCTAssertEqual(owner.text, "缭雾")
+        let balance = try XCTUnwrap(descendants(table).compactMap { $0 as? UILabel }.first {
+            $0.accessibilityIdentifier == "credit-balance"
+        })
+        XCTAssertEqual(balance.text, "1758")
+        XCTAssertEqual(balance.font.pointSize, 28)
+        XCTAssertEqual(table.frame.minX, controller.view.safeAreaLayoutGuide.layoutFrame.minX, accuracy: 1)
+        XCTAssertEqual(table.frame.maxX, controller.view.safeAreaLayoutGuide.layoutFrame.maxX, accuracy: 1)
         for (style, name) in [(UIUserInterfaceStyle.light, "light"), (.dark, "dark")] {
             window.overrideUserInterfaceStyle = style
             try await Task.sleep(nanoseconds: 150_000_000)
@@ -39,13 +52,13 @@ final class UserCreditViewControllerTests: XCTestCase {
             try capture(window, name: "credit-\(name)")
             XCTAssertTrue(descendants(controller.view).compactMap { $0 as? UILabel }.contains { $0.text == "签到收益6个鸡腿" })
         }
-        navigation.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge), forChild: controller)
-        table.reloadData()
+        settings.setPointOffset(AppTextSizeSettings.maximumPointOffset)
+        XCTAssertEqual(balance.font.pointSize, 28 + AppTextSizeSettings.maximumPointOffset)
         window.layoutIfNeeded()
         table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
         try capture(window, name: "credit-large-text")
-        navigation.setOverrideTraitCollection(nil, forChild: controller)
-        table.reloadData()
+        settings.reset()
+        XCTAssertEqual(balance.font.pointSize, 28)
         window.layoutIfNeeded()
         let more = try XCTUnwrap(descendants(table).compactMap { $0 as? UIButton }.first { $0.title(for: .normal) == "加载更多" })
         more.sendActions(for: .touchUpInside)
@@ -56,6 +69,29 @@ final class UserCreditViewControllerTests: XCTestCase {
         navigation.popViewController(animated: true)
         try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertTrue(navigation.topViewController === root)
+    }
+
+    func testInitialFailureRetriesFirstPageAndShowsEmptyState() async throws {
+        let client = CreditScreenClient()
+        let controller = UserCreditViewController(uid: 31037, client: client)
+        controller.loadViewIfNeeded()
+        for _ in 0..<100 where client.pending == nil { await Task.yield() }
+        try XCTUnwrap(client.pending).resume(throwing: URLError(.timedOut))
+        client.pending = nil
+        let table = controller.tableView
+        for _ in 0..<100 where table.backgroundView == nil { await Task.yield() }
+        let errorView = try XCTUnwrap(table.backgroundView)
+        let retry = try XCTUnwrap(descendants(errorView).compactMap { $0 as? UIButton }.first)
+        XCTAssertFalse(retry.isHidden)
+        retry.sendActions(for: .touchUpInside)
+        for _ in 0..<100 where client.pending == nil { await Task.yield() }
+        try XCTUnwrap(client.pending).resume(returning: UserCreditPage(records: [], total: 0))
+        client.pending = nil
+        for _ in 0..<100 where !controller.model.hasLoaded { await Task.yield() }
+        XCTAssertEqual(client.pages, [1, 1])
+        let emptyView = try XCTUnwrap(table.backgroundView)
+        XCTAssertTrue(descendants(emptyView).compactMap { $0 as? UILabel }.contains { $0.text == "暂无鸡腿记录" })
+        XCTAssertFalse(descendants(emptyView).contains { $0 is UIButton && !$0.isHidden })
     }
 
     private func capture(_ window: UIWindow, name: String) throws {

@@ -17,6 +17,7 @@
 		7A10001C2FA0000000000001 /* SVGKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7A10001D2FA0000000000001 /* SVGKit */; };
 		7A1000202FA0000000000001 /* FramePlay in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1000212FA0000000000001 /* FramePlay */; };
 		7B1000202FA0000000000001 /* TabStripKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1000212FA0000000000001 /* TabStripKit */; };
+		7C1000202FA0000000000001 /* SkeletonKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7C1000212FA0000000000001 /* SkeletonKit */; };
 		7A1000232FA0000000000001 /* WhatsNewKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1000242FA0000000000001 /* WhatsNewKit */; };
 		FA1000010000000000000001 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = FA1000020000000000000001 /* FirebaseCrashlytics */; };
 /* End PBXBuildFile section */
@@ -147,6 +148,7 @@
 				7A10001C2FA0000000000001 /* SVGKit in Frameworks */,
 				7A1000202FA0000000000001 /* FramePlay in Frameworks */,
 				7B1000202FA0000000000001 /* TabStripKit in Frameworks */,
+				7C1000202FA0000000000001 /* SkeletonKit in Frameworks */,
 				7A1000232FA0000000000001 /* WhatsNewKit in Frameworks */,
 				7A1000262FA0000000000001 /* libwebp in Frameworks */,
 				FA1000010000000000000001 /* FirebaseCrashlytics in Frameworks */,
@@ -236,6 +238,7 @@
 				7A10001D2FA0000000000001 /* SVGKit */,
 				7A1000212FA0000000000001 /* FramePlay */,
 				7B1000212FA0000000000001 /* TabStripKit */,
+				7C1000212FA0000000000001 /* SkeletonKit */,
 				7A1000242FA0000000000001 /* WhatsNewKit */,
 				7A1000272FA0000000000001 /* libwebp */,
 				FA1000020000000000000001 /* FirebaseCrashlytics */,
@@ -309,6 +312,7 @@
 				7A10001B2FA0000000000001 /* XCRemoteSwiftPackageReference "SVGKit" */,
 				7A1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/FramePlay" */,
 				7B1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/TabStripKit" */,
+				7C1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/SkeletonKit" */,
 				7A1000252FA0000000000001 /* XCRemoteSwiftPackageReference "WhatsNewKit" */,
 				7A1000282FA0000000000001 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */,
 				FA1000030000000000000001 /* Firebase */,
@@ -761,6 +765,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TabStripKit;
 		};
+		7C1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/SkeletonKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SkeletonKit;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -856,6 +864,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7B1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/TabStripKit" */;
 			productName = TabStripKit;
+		};
+		7C1000212FA0000000000001 /* SkeletonKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7C1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/SkeletonKit" */;
+			productName = SkeletonKit;
 		};
 		7A1000022FA0000000000001 /* Kanna */ = {
 			isa = XCSwiftPackageProductDependency;

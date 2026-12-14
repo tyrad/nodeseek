@@ -1,141 +1,73 @@
-//
-//  UserListSkeletonView.swift
-//  nodeseek
-//
-//  Created by Claude on 2026/10/30.
-//
-
+import SkeletonKit
 import UIKit
 
-/// 个人相关列表（关注、星辰、鸡腿）首次加载的骨架。
-/// 直接铺在分组背景上，不放进卡片单元格，避免加载时先出现一圈卡片边框和分隔线。
-@MainActor
+/// 同时用于分组页脚和可复用的单行卡片。卡片背景不参与呼吸动画。
 final class UserListSkeletonView: UIView {
     enum Style {
-        case member
-        case stardust
-        case credit
-        case collection
+        case member, stardust, credit, collection
+
+        var height: CGFloat {
+            switch self {
+            case .member: 84
+            case .stardust: 71
+            case .credit: 39
+            case .collection: 40
+            }
+        }
     }
 
-    private static let pulseKey = "user_list_skeleton_pulse"
-    private let style: Style
-    private var placeholders: [UIView] = []
+    private let skeleton = SkeletonView()
+    private let contentHeight: CGFloat
 
     init(style: Style, rowCount: Int = 5) {
-        self.style = style
+        let spacing: CGFloat = 26
+        let step = style.height + spacing
+        contentHeight = CGFloat(rowCount) * style.height + CGFloat(max(0, rowCount - 1)) * spacing
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
         accessibilityIdentifier = "user-list-skeleton"
-
-        let stack = UIStackView(arrangedSubviews: (0..<rowCount).map { makeRow(index: $0) })
-        stack.axis = .vertical
-        stack.spacing = 26
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        // 分组页脚本身已按卡片外边距缩进，再加卡片内边距 16，和分组标题、正文左边对齐
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10)
-        ])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        window == nil ? stopAnimating() : startAnimating()
-    }
-
-    private func startAnimating() {
-        for view in placeholders where view.layer.animation(forKey: Self.pulseKey) == nil {
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = 1.0
-            animation.toValue = 0.45
-            animation.duration = 0.8
-            animation.autoreverses = true
-            animation.repeatCount = .infinity
-            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            view.layer.add(animation, forKey: Self.pulseKey)
+        skeleton.rows(count: rowCount, height: step) { row, index in
+            let ratio: CGFloat = index.isMultiple(of: 2) ? 1 : 0.78
+            switch style {
+            case .collection:
+                row.bar(x: 0, y: 0, width: min(200, row.width), height: 18)
+                row.bar(x: 0, y: 27, width: 80, height: 13)
+                row.bar(x: 88, y: 27, width: 50, height: 13)
+            case .member:
+                row.rect(x: 0, y: 0, width: 44, height: 44, cornerRadius: 10)
+                row.bar(x: 56, y: 4, width: 110 * ratio, height: 16)
+                row.bar(x: 56, y: 28, width: 76, height: 12)
+                row.bar(x: 0, y: 53, width: min(230 * ratio, row.width), height: 11)
+                row.bar(x: 0, y: 73, width: min(190, row.width), height: 11)
+            case .credit, .stardust:
+                let titleWidth: CGFloat = style == .credit ? 150 : 120
+                row.bar(x: 0, y: 1, width: min(titleWidth * ratio, row.width - 52), height: 16)
+                row.bar(x: row.width - 44, y: 0, width: 44, height: 18)
+                if style == .stardust { Self.drawParticipants(row, ratio: ratio) }
+                row.bar(x: 0, y: style.height - 11, width: min(104, row.width - 66), height: 11)
+                row.bar(x: row.width - 58, y: style.height - 11, width: 58, height: 11)
+            }
         }
+        addSubview(skeleton)
     }
 
-    private func stopAnimating() {
-        placeholders.forEach { $0.layer.removeAnimation(forKey: Self.pulseKey) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: contentHeight + 20)
     }
 
-    // MARK: - 占位行
-
-    private func makeRow(index: Int) -> UIView {
-        // 宽度轻微错落，看起来更像真实内容
-        let wide: CGFloat = index.isMultiple(of: 2) ? 1 : 0.78
-        switch style {
-        case .collection:
-            return vertical([block(width: 200, height: 18), horizontal([
-                block(width: 80, height: 13), block(width: 50, height: 13)
-            ], alignment: .center, spacing: 8)], spacing: 9)
-        case .member:
-            let info = vertical([block(width: 110 * wide, height: 16), block(width: 76, height: 12)], spacing: 8)
-            let head = horizontal([block(width: 44, height: 44, radius: 10), info], alignment: .center, spacing: 12)
-            return vertical([head, block(width: 230 * wide, height: 11), block(width: 190, height: 11)], spacing: 9)
-        case .stardust:
-            let members = horizontal([
-                block(width: 22, height: 22, radius: 11), block(width: 54, height: 12),
-                block(width: 16, height: 10, radius: 3),
-                block(width: 22, height: 22, radius: 11), block(width: 54 * wide, height: 12),
-                UIView()
-            ], alignment: .center, spacing: 8)
-            return vertical(alignment: .fill, [
-                spread(block(width: 120 * wide, height: 16), block(width: 44, height: 18)),
-                members,
-                spread(block(width: 104, height: 11), block(width: 58, height: 11))
-            ], spacing: 10)
-        case .credit:
-            return vertical(alignment: .fill, [
-                spread(block(width: 150 * wide, height: 16), block(width: 44, height: 18)),
-                spread(block(width: 104, height: 11), block(width: 58, height: 11))
-            ], spacing: 10)
-        }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        skeleton.frame = CGRect(x: 16, y: 10, width: max(0, bounds.width - 32), height: max(0, bounds.height - 20))
     }
 
-    private func block(width: CGFloat, height: CGFloat, radius: CGFloat = 4) -> UIView {
-        let view = UIView()
-        view.backgroundColor = .systemGray5
-        view.layer.cornerRadius = radius
-        view.layer.cornerCurve = .continuous
-        view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            view.widthAnchor.constraint(equalToConstant: width),
-            view.heightAnchor.constraint(equalToConstant: height)
-        ])
-        placeholders.append(view)
-        return view
-    }
-
-    private func vertical(alignment: UIStackView.Alignment = .leading, _ views: [UIView], spacing: CGFloat) -> UIStackView {
-        let stack = UIStackView(arrangedSubviews: views)
-        stack.axis = .vertical
-        stack.alignment = alignment
-        stack.spacing = spacing
-        return stack
-    }
-
-    private func horizontal(_ views: [UIView], alignment: UIStackView.Alignment, spacing: CGFloat) -> UIStackView {
-        let stack = UIStackView(arrangedSubviews: views)
-        stack.alignment = alignment
-        stack.spacing = spacing
-        return stack
-    }
-
-    /// 左右两端对齐的一行，对应「原因 … 变动值」「时间 … 余额」
-    private func spread(_ leading: UIView, _ trailing: UIView) -> UIView {
-        let row = UIStackView(arrangedSubviews: [leading, UIView(), trailing])
-        row.alignment = .center
-        return row
+    private static func drawParticipants(_ row: SkeletonCanvas, ratio: CGFloat) {
+        row.circle(x: 0, y: 28, diameter: 22)
+        row.bar(x: 30, y: 33, width: 54, height: 12)
+        row.rect(x: 92, y: 34, width: 16, height: 10, cornerRadius: 3)
+        row.circle(x: 116, y: 28, diameter: 22)
+        row.bar(x: 146, y: 33, width: min(54 * ratio, row.width - 146), height: 12)
     }
 }

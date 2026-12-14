@@ -57,7 +57,7 @@ final class DirectMessageViewController: UIViewController {
     private let stateLabel = UILabel()
     private let stateAction = UIButton(type: .system)
     private let backgroundView = UIView()
-    private let skeleton = DirectMessageSkeletonView()
+    private let skeleton = DirectMessageSkeletonView.make()
     private let peerTitleButton = DirectMessagePeerTitleButton()
     private let contentAreaGuide = UILayoutGuide()
     private var keyboardDismiss: KeyboardDismissCoordinator?

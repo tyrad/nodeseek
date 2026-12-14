@@ -26,6 +26,8 @@ final class UserConnectionsViewControllerTests: XCTestCase {
         for _ in 0..<100 where client.pending[.following] == nil { await Task.yield() }
         XCTAssertEqual(tabs.selectedSegmentIndex, 0)
         try await Task.sleep(nanoseconds: 200_000_000)
+        let skeleton = descendants(table).first { $0 is UserListSkeletonView }
+        XCTAssertEqual(skeleton?.bounds.height, 544)
         capture(window, name: "connections-skeleton")
         client.pending.removeValue(forKey: .following)?.resume(returning: (0..<25).map { Self.person(uid: 9 + $0) })
         for _ in 0..<100 where table.numberOfRows(inSection: 0) != 25 { await Task.yield() }
