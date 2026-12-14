@@ -822,12 +822,6 @@ final class NotificationViewController: UIViewController {
         present(SFSafariViewController(url: url), animated: true)
     }
 
-    private func showErrorMessage(_ message: String) {
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "好", style: .default))
-        present(alert, animated: true)
-    }
-
     private func postNotificationReadStateChange() {
         NotificationCenter.default.post(name: .nodeSeekNotificationReadStateDidChange, object: nil)
     }

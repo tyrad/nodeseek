@@ -23,7 +23,6 @@ final class UserDiscussionsViewController: UIViewController {
     private var hasMorePages = true
     private var requestGeneration = 0
     private var isLoadingFirstPage = false
-    private var isRefreshing = false
     private var isLoadingMore = false
     private var lastBatchFetchRequestedCount: Int?
     private let skeletonRowCount = 9
@@ -97,7 +96,6 @@ final class UserDiscussionsViewController: UIViewController {
         let generation = requestGeneration
         isLoadingMore = false
         isLoadingFirstPage = true
-        isRefreshing = false
         hasMorePages = true
         nextPage = 2
         lastBatchFetchRequestedCount = nil
@@ -153,7 +151,6 @@ final class UserDiscussionsViewController: UIViewController {
         self.records = records
         displayMode = .content
         isLoadingFirstPage = false
-        isRefreshing = false
         isLoadingMore = false
         hasMorePages = !records.isEmpty
         errorView.isHidden = true
@@ -201,7 +198,6 @@ final class UserDiscussionsViewController: UIViewController {
         displayMode = .firstPageError
         records = []
         isLoadingFirstPage = false
-        isRefreshing = false
         isLoadingMore = false
         refreshControl.endRefreshing()
         footerView.stopAnimating()

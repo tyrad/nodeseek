@@ -628,14 +628,6 @@ final class UserProfileViewController: UIViewController {
         DirectMessageRouter.open(peerID: uid, name: profile?.name, from: self)
     }
 
-    private func openWeb(path: String, query: [URLQueryItem]) {
-        var components = URLComponents(url: NodeSeekSite.baseURL, resolvingAgainstBaseURL: false)
-        components?.path = path
-        components?.queryItems = query
-        guard let url = components?.url else { return }
-        navigationController?.pushViewController(NodeSeekWebViewController(url: url), animated: true)
-    }
-
     private func openWebProfile() {
         let viewController = UserInfoWebViewController(profileURL: profileURL, title: profile?.name ?? "用户主页")
         navigationController?.pushViewController(viewController, animated: true)

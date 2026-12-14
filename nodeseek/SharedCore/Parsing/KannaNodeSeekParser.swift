@@ -1111,31 +1111,6 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         components.fragment = "/general"
         return components.url
     }
-
-    private func isLastPostPage(in document: HTMLDocument, currentURL: URL) -> Bool {
-        guard let currentPostID = Self.postID(from: currentURL) else { return true }
-        let currentPage = currentPostPage(from: currentURL)
-        let nextLinks = document.xpath("//a[@rel='next' and contains(@href, '/post-')]")
-
-        return nextLinks.contains { link in
-            guard let href = link["href"],
-                  let url = URL(string: href, relativeTo: baseURL)?.absoluteURL,
-                  Self.postID(from: url) == currentPostID else {
-                return false
-            }
-
-            return currentPostPage(from: url) > currentPage
-        } == false
-    }
-
-    private func currentPostPage(from url: URL) -> Int {
-        let path = url.path
-        guard let range = path.range(of: #"post[-/]\d+[-/](\d+)"#, options: .regularExpression) else {
-            return 1
-        }
-
-        return Int(String(path[range]).components(separatedBy: CharacterSet.decimalDigits.inverted).last ?? "") ?? 1
-    }
 }
 
 nonisolated private extension AccountResponse {
