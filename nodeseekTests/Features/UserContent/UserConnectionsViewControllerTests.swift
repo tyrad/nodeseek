@@ -131,7 +131,7 @@ final class UserConnectionsViewControllerTests: XCTestCase {
 }
 
 @MainActor
-private final class ConnectionsScreenClient: UserConnectionsLoading {
+final class ConnectionsScreenClient: UserConnectionsLoading {
     var calls: [UserConnectionKind] = []
     var pending: [UserConnectionKind: CheckedContinuation<[UserConnectionRecord], Error>] = [:]
     func loadConnections(kind: UserConnectionKind) async throws -> [UserConnectionRecord] {

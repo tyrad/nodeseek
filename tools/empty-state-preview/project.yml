@@ -1,0 +1,30 @@
+name: EmptyStatePreview
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  EmptyStatePreview:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - ../../nodeseek/AppRuntime/UI/EmptyStateView.swift
+      - ../../nodeseek/AppRuntime/UI/AppTextSizeSettings.swift
+      - ../../nodeseek/AppRuntime/UI/AppTypography+Button.swift
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Empty States
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Preview
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).PreviewScene
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.nodeseek.EmptyStatePreview
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: 1

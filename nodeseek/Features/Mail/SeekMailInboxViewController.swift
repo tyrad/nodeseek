@@ -6,8 +6,8 @@
 import UIKit
 
 /// 已绑定时的邮件列表。顶部平铺邮箱标签，搜索框由导航栏入口展开。
-final class SeekMailInboxViewController: UIViewController {
-    private var keyboardDismissCoordinator: KeyboardDismissCoordinator?
+final class SeekMailInboxViewController: UIViewController, TableStateBackgroundPresenting {
+    private(set) var keyboardDismissCoordinator: KeyboardDismissCoordinator?
     let model: SeekMailInboxModel
     /// 401 时回调，由入口页清掉 Key 并回到绑定页。
     var onUnauthorized: (() -> Void)?
@@ -20,7 +20,7 @@ final class SeekMailInboxViewController: UIViewController {
     let searchBar = ProbeSearchBarView(textBasePointSize: 16)
     private let searchContainer = UIView()
 
-    private let tableView = UITableView(frame: .zero, style: .plain)
+    let tableView = UITableView(frame: .zero, style: .plain)
     private let mailboxTags = SeekMailMailboxTagsView()
     private let folderTabs = SeekMailFolderTabsView()
     private let noticeLabel = UILabel()
@@ -333,8 +333,8 @@ final class SeekMailInboxViewController: UIViewController {
         view.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             folderTabs.heightAnchor.constraint(equalToConstant: 44),
             noticeLabel.leadingAnchor.constraint(equalTo: noticeBar.layoutMarginsGuide.leadingAnchor),
@@ -456,26 +456,29 @@ final class SeekMailInboxViewController: UIViewController {
     }
 
     private func updateBackground() {
-        if let old = tableView.backgroundView { keyboardDismissCoordinator?.unregister(old) }
-        defer {
-            if let background = tableView.backgroundView { keyboardDismissCoordinator?.register(background) }
-        }
         switch model.phase {
         case .loading:
-            tableView.backgroundView = nil
+            setStateBackground(nil)
             tableView.separatorStyle = .singleLine
         case .failed(let message):
-            tableView.backgroundView = SeekMailStateView(message: message, actionTitle: SeekMailL10n.text("重试")) { [weak self] in
-                self?.model.reload()
-            }
+            let retry = UIAction(title: SeekMailL10n.text("重试")) { [weak self] _ in self?.model.reload() }
+            setStateBackground(makeState(message: message, action: retry))
             tableView.separatorStyle = .none
         case .loaded where model.mails.isEmpty:
-            tableView.backgroundView = SeekMailStateView(message: emptyMessage, actionTitle: nil, action: nil)
+            setStateBackground(makeState(message: emptyMessage))
             tableView.separatorStyle = .none
         case .loaded:
-            tableView.backgroundView = nil
+            setStateBackground(nil)
             tableView.separatorStyle = .singleLine
         }
+    }
+
+    private func makeState(message: String, action: UIAction? = nil) -> EmptyStateView {
+        let state = EmptyStateView(message: message, action: action)
+        state.verticalOffset = -40
+        state.messageLabel?.accessibilityIdentifier = "seek-mail-state-message"
+        state.button?.accessibilityIdentifier = "seek-mail-state-action"
+        return state
     }
 
     private var emptyMessage: String {
@@ -758,7 +761,7 @@ final class SeekMailProgressBar: UIView {
     }
 }
 
-/// 横向文件夹 tab，选中态用 .label 反色胶囊。
+/// 横向滚动的文件夹筛选栏，右侧固定「全部已读」。
 final class SeekMailFolderTabsView: UIView {
     var onSelect: ((SeekMailFolderScope) -> Void)?
     var onMarkAllRead: (() -> Void)?
@@ -833,7 +836,7 @@ final class SeekMailFolderTabsView: UIView {
             configuration.baseForegroundColor = isSelected ? .label : .secondaryLabel
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
             var title = AttributedString(titles[index])
-            title.font = SeekMailFont.system(15, weight: isSelected ? .semibold : .regular)
+            title.font = AppTypography.font(exactPointSize: 15, weight: isSelected ? .semibold : .regular)
             configuration.attributedTitle = title
             button.configuration = configuration
             button.accessibilityTraits = isSelected ? [.button, .selected] : .button
@@ -888,43 +891,6 @@ final class SeekMailFolderTabsView: UIView {
         indicator.isHidden = false
         indicator.frame = CGRect(x: frame.minX + 8, y: bounds.height - 2, width: max(frame.width - 16, 0), height: 2)
     }
-}
-
-/// 空列表和加载失败时的居中提示。
-final class SeekMailStateView: UIView {
-    init(message: String, actionTitle: String?, action: (() -> Void)?) {
-        super.init(frame: .zero)
-        let label = UILabel()
-        label.text = message
-        label.font = SeekMailFont.of(.subheadline)
-        label.textColor = .secondaryLabel
-        label.numberOfLines = 0
-        label.textAlignment = .center
-        label.accessibilityIdentifier = "seek-mail-state-message"
-        let stack = UIStackView(arrangedSubviews: [label])
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = 12
-        if let actionTitle, let action {
-            var configuration = UIButton.Configuration.filled()
-            configuration.baseBackgroundColor = .label
-            configuration.baseForegroundColor = .systemBackground
-            configuration.cornerStyle = .capsule
-            configuration.title = actionTitle
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
-            button.accessibilityIdentifier = "seek-mail-state-action"
-            stack.addArrangedSubview(button)
-        }
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -40),
-            stack.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor, constant: -24)
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
 /// 底部 toast：删除后倒计时可撤销，或者显示一句错误提示。

@@ -5,3 +5,6 @@
 "无法读取或更新本机探针凭据，请重试。" = "Couldn’t access or update the probe credentials. Try again.";
 "Komari 支持公开面板或使用 API Key 的私有面板。面板需要使用 HTTPS。" = "Komari supports public dashboards and private dashboards with an API key. Use an HTTPS address.";
 "好" = "OK";
+"还没有添加探针" = "No monitors yet";
+"添加探针" = "Add monitor";
+"probe.empty.description" = "Add a dashboard URL to check server status and load. Public dashboards need no sign-in.";

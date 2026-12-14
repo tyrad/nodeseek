@@ -15,9 +15,6 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
     private var currentPage = CollectionFolderPage(filter: .all)
     var tableView: UITableView { currentPage.table }
     private var contextBar: CollectionFolderContextBar { currentPage.contextBar }
-    private var emptyView: UserContentEmptyView { currentPage.emptyView }
-    private var folderEmptyView: UserContentEmptyView { currentPage.folderEmptyView }
-
     private let topChromeStack = UIStackView()
     private let tabStrip = CollectionFolderTabStrip()
     private let refreshControl = UIRefreshControl()
@@ -467,9 +464,8 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
         displayedRecords = []
         updateTabStrip()
         tableView.tableHeaderView = nil
-        folderEmptyView.isHidden = true
         errorView.isHidden = true
-        emptyView.isHidden = true
+        currentPage.emptyView.isHidden = true
         footerView.stopAnimating()
         tableView.reloadData()
     }
@@ -480,14 +476,13 @@ final class UserCollectionsViewController: UIViewController, TabReselectHandling
         displayedRecords = []
         updateTabStrip()
         tableView.tableHeaderView = nil
-        folderEmptyView.isHidden = true
         isLoadingFirstPage = false
         isLoadingMore = false
         refreshControl.endRefreshing()
         footerView.stopAnimating()
         errorView.messageLabel.text = message
         errorView.isHidden = false
-        emptyView.isHidden = true
+        currentPage.emptyView.isHidden = true
         tableView.reloadData()
     }
 
@@ -933,32 +928,24 @@ extension UserCollectionsViewController {
     }
 
     private func updateEmptyState(for page: CollectionFolderPage) {
-        let emptyView = page.emptyView
-        let folderEmptyView = page.folderEmptyView
-        guard displayMode == .content else {
-            emptyView.isHidden = true
-            folderEmptyView.isHidden = true
+        let state = page.emptyView
+        guard displayMode == .content, page.rows.isEmpty else {
+            state.isHidden = true
             return
         }
-        let isEmpty = page.rows.isEmpty
         switch page.filter {
-        case .all:
-            emptyView.isHidden = !isEmpty || hasMorePages
-            folderEmptyView.isHidden = true
-        case .uncategorized:
-            emptyView.isHidden = true
-            folderEmptyView.update(title: UserContentL10n.text("没有未分类的帖子"), message: "")
-            folderEmptyView.isHidden = !isEmpty || hasMorePages
+        case .all, .uncategorized:
+            state.isHidden = hasMorePages
         case .folder(let id):
-            emptyView.isHidden = true
             let name = library?.folder(id: id)?.name ?? ""
-            let canImport = canRemove && isEmpty && records.contains { library?.folderID(for: $0.postID) == nil }
-            folderEmptyView.actionButton?.isHidden = !canImport
-            folderEmptyView.update(
+            let canImport = canRemove && records.contains { library?.folderID(for: $0.postID) == nil }
+            state.update(
+                symbol: "folder",
                 title: String(format: UserContentL10n.text("「%@」还没有帖子"), name),
-                message: canImport || records.isEmpty ? "" : UserContentL10n.text("在全部收藏里长按帖子，选择「移至分类」。")
+                message: canImport || records.isEmpty ? nil : UserContentL10n.text("在全部收藏里长按帖子，选择「移至分类」。"),
+                actionTitle: canImport ? UserContentL10n.text("从未分类导入") : nil
             )
-            folderEmptyView.isHidden = !isEmpty
+            state.isHidden = false
         }
     }
 

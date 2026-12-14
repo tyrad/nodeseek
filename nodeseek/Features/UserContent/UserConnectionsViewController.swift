@@ -47,8 +47,8 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
             tabs.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             tabs.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
             pager.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 12),
-            pager.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            pager.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            pager.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            pager.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             pager.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         var previous: UITableView?
@@ -160,32 +160,12 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
         }
     }
 
-    private func messageView(kind: UserConnectionKind, error: String?) -> UIView {
-        let container = UIView()
-        let label = UILabel()
-        label.text = error ?? kind.emptyText
-        label.font = AppTypography.font(.body)
-        label.textColor = .secondaryLabel
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        let retry = UIButton(type: .system)
-        retry.setTitle("重试", for: .normal)
-        retry.tintColor = .label
-        retry.isHidden = error == nil
-        retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        retry.addAction(UIAction { [weak self] _ in self?.load(kind, refresh: true) }, for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [label, retry])
-        stack.axis = .vertical
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24)
-        ])
-        return container
+    private func messageView(kind: UserConnectionKind, error: String?) -> EmptyStateView {
+        guard let error else { return EmptyStateView(message: kind.emptyText) }
+        let retry = UIAction(title: UserContentL10n.text("重试")) { [weak self] _ in
+            self?.load(kind, refresh: true)
+        }
+        return EmptyStateView(message: error, action: retry)
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

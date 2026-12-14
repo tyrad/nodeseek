@@ -212,32 +212,37 @@ final class HotListPageViewController: UIViewController, UITableViewDataSource, 
             tableView.backgroundView = nil
             return
         }
-        if snapshot == nil, lastLoadFailed {
+        let state: EmptyStateView
+        if snapshot != nil {
+            state = EmptyStateView(
+                symbol: "flame",
+                title: HotListL10n.text("暂时没有热门帖子"),
+                message: HotListL10n.text("下拉可以刷新，稍后再来看看")
+            )
+            state.accessibilityIdentifier = "hot-list-empty"
+        } else if lastLoadFailed {
             let message = failureError is HotListDecodingError
                 ? HotListL10n.text("热榜数据格式不正确")
                 : HotListL10n.text("网络不可用或热榜服务暂时无法访问")
-            tableView.backgroundView = HotListStateView.message(
-                symbolName: "wifi.exclamationmark",
+            state = EmptyStateView(
+                symbol: "wifi.exclamationmark",
                 title: HotListL10n.text("热榜加载失败"),
-                body: message,
-                retryTitle: HotListL10n.text("重试")
-            ) { [weak self] in
-                self?.load(userInitiated: false)
-            }
-        } else if snapshot == nil {
+                message: message,
+                action: UIAction(title: HotListL10n.text("重试")) { [weak self] _ in
+                    self?.load(userInitiated: false)
+                }
+            )
+            state.accessibilityIdentifier = "hot-list-error"
+            state.button?.accessibilityIdentifier = "hot-list-retry-button"
+        } else {
             // 已在显示骨架屏时不重建，避免呼吸动画重新开始
             if !(tableView.backgroundView is HotListSkeletonView) {
                 tableView.backgroundView = HotListSkeletonView()
             }
-        } else {
-            tableView.backgroundView = HotListStateView.message(
-                symbolName: "flame",
-                title: HotListL10n.text("暂时没有热门帖子"),
-                body: HotListL10n.text("下拉可以刷新，稍后再来看看"),
-                retryTitle: nil,
-                onRetry: nil
-            )
+            return
         }
+        state.verticalOffset = -40
+        tableView.backgroundView = state
     }
 
     private func relativeText(for date: Date) -> String {

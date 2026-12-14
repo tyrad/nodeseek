@@ -52,10 +52,10 @@ final class DirectMessageViewController: UIViewController {
     private var imageUploader: NewDiscussionImageUploader?
     private var imageBrowser: DetailPhotoBrowserPresenter?
     private let latest = UIButton(type: .system)
-    private let stateView = UIStackView()
-    private let stateIcon = UIImageView()
-    private let stateLabel = UILabel()
-    private let stateAction = UIButton(type: .system)
+    private lazy var stateView = EmptyStateView(
+        symbol: "bubble.left.and.bubble.right.fill", title: DirectMessageL10n.text("还没有私信"),
+        action: UIAction(title: DirectMessageL10n.text("重试")) { [weak self] _ in self?.stateActionTapped() }
+    )
     private let backgroundView = UIView()
     private let skeleton = DirectMessageSkeletonView.make()
     private let peerTitleButton = DirectMessagePeerTitleButton()
@@ -554,43 +554,18 @@ final class DirectMessageViewController: UIViewController {
     }
 
     private func configureState() {
-        stateIcon.contentMode = .scaleAspectFit
-        stateIcon.tintColor = .tertiaryLabel
-        stateIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 38, weight: .light)
-        stateIcon.isHidden = true
-
-        stateLabel.numberOfLines = 0
-        stateLabel.font = DirectMessageCell.font(.body)
-        stateLabel.textAlignment = .center
-        stateLabel.textColor = .secondaryLabel
-        stateLabel.accessibilityIdentifier = "direct-message-state-message"
-
-        var actionConfig = UIButton.Configuration.filled()
-        actionConfig.baseBackgroundColor = .label
-        actionConfig.baseForegroundColor = .systemBackground
-        actionConfig.cornerStyle = .capsule
-        actionConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 22, bottom: 10, trailing: 22)
-        actionConfig.setTitleFont(DirectMessageCell.font(.body, weight: .medium))
-        stateAction.configuration = actionConfig
-        stateAction.addTarget(self, action: #selector(stateActionTapped), for: .touchUpInside)
-        stateAction.accessibilityIdentifier = "direct-message-state-action"
-        stateAction.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-
-        for element in [stateIcon, stateLabel, stateAction] { stateView.addArrangedSubview(element) }
-        stateView.setCustomSpacing(16, after: stateLabel)
-        stateView.axis = .vertical
-        stateView.alignment = .center
-        stateView.spacing = 10
+        stateView.titleLabel?.accessibilityIdentifier = "direct-message-state-message"
+        stateView.button?.accessibilityIdentifier = "direct-message-state-action"
         stateView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stateView)
         NSLayoutConstraint.activate([
-            stateView.centerXAnchor.constraint(equalTo: contentAreaGuide.centerXAnchor),
-            stateView.centerYAnchor.constraint(equalTo: contentAreaGuide.centerYAnchor),
-            stateView.leadingAnchor.constraint(greaterThanOrEqualTo: contentAreaGuide.leadingAnchor, constant: 28),
-            stateView.trailingAnchor.constraint(lessThanOrEqualTo: contentAreaGuide.trailingAnchor, constant: -28)
+            stateView.leadingAnchor.constraint(equalTo: contentAreaGuide.leadingAnchor),
+            stateView.trailingAnchor.constraint(equalTo: contentAreaGuide.trailingAnchor),
+            stateView.topAnchor.constraint(equalTo: contentAreaGuide.topAnchor),
+            stateView.bottomAnchor.constraint(equalTo: contentAreaGuide.bottomAnchor)
         ])
         keyboardDismiss = KeyboardDismissCoordinator(rootView: view, backgrounds: [
-            view, composer, tableView, backgroundView, stateView, stateLabel, stateIcon
+            view, composer, tableView, backgroundView, stateView
         ])
         showState(nil, action: nil, isLoading: true)
     }
@@ -612,9 +587,7 @@ final class DirectMessageViewController: UIViewController {
         let stickToBottom = followsLatest
         input.font = DirectMessageCell.font(.body)
         placeholder.font = input.font
-        stateLabel.font = input.font
         deliveryLabel.font = DirectMessageCell.font(.footnote, weight: .medium)
-        stateAction.configuration?.setTitleFont(DirectMessageCell.font(.body, weight: .medium))
         latest.configuration?.setTitleFont(DirectMessageCell.font(.footnote, weight: .semibold))
         peerTitleButton.updateTypography()
         updateDraft()
@@ -822,9 +795,7 @@ final class DirectMessageViewController: UIViewController {
         }
         setLatestVisible(hasNewerMessages, animated: true)
         let isEmpty = incoming.isEmpty && pendingRowMessage == nil
-        showState(isEmpty ? DirectMessageL10n.text("还没有私信") : nil,
-                  action: nil,
-                  icon: isEmpty ? "bubble.left.and.bubble.right" : nil)
+        showEmptyConversation(isEmpty)
         updateDraft()
     }
 
@@ -956,23 +927,22 @@ final class DirectMessageViewController: UIViewController {
         }
     }
 
+    private func showEmptyConversation(_ isEmpty: Bool) {
+        showState(isEmpty ? DirectMessageL10n.text("还没有私信") : nil,
+                  action: nil, icon: "bubble.left.and.bubble.right.fill")
+    }
+
     private func showState(_ text: String?, action: String?, icon: String? = nil, isLoading: Bool = false) {
         stateView.isHidden = text == nil
         skeleton.isHidden = !isLoading
-        if let icon, text != nil {
-            stateIcon.image = UIImage(systemName: icon)
-            stateIcon.isHidden = false
-        } else {
-            stateIcon.image = nil
-            stateIcon.isHidden = true
+        guard let text, let icon else {
+            stateView.button?.isHidden = true
+            return
         }
-        stateLabel.text = text
-        stateLabel.isHidden = text == nil
-        stateAction.configuration?.title = action
-        stateAction.isHidden = action == nil
+        stateView.update(symbol: icon, title: text, actionTitle: action)
     }
 
-    @objc private func stateActionTapped() {
+    private func stateActionTapped() {
         guard loginRequired else {
             refresh(.retry)
             return
@@ -1010,9 +980,7 @@ final class DirectMessageViewController: UIViewController {
             displayedSyncFailed = nextSyncFailed
             if didLoadHistory && isSessionVerified {
                 let isEmpty = timeline.visibleMessages.isEmpty && pendingRowMessage == nil
-                showState(isEmpty ? DirectMessageL10n.text("还没有私信") : nil,
-                          action: nil,
-                          icon: isEmpty ? "bubble.left.and.bubble.right" : nil)
+                showEmptyConversation(isEmpty)
                 reloadRows(anchor: scrollAnchor(), stickToBottom: pendingAppeared || followsLatest)
             }
         }

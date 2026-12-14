@@ -116,7 +116,7 @@ final class UserCreditViewControllerTests: XCTestCase {
 }
 
 @MainActor
-private final class CreditScreenClient: UserCreditLoading {
+final class CreditScreenClient: UserCreditLoading {
     var pending: CheckedContinuation<UserCreditPage, Error>?
     var pages: [Int] = []
     func loadCredits(page: Int) async throws -> UserCreditPage {

@@ -155,32 +155,13 @@ class BalanceHistoryViewController<Model: BalanceHistoryModel>: UIViewController
         if footerVisible && model.isLoading { footerSpinner.startAnimating() } else { footerSpinner.stopAnimating() }
     }
 
-    private func makeMessageView() -> UIView {
-        let container = UIView()
-        let label = UILabel()
-        label.text = model.errorMessage ?? emptyMessage
-        label.font = AppTypography.font(.body)
-        label.textColor = .secondaryLabel
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        let button = UIButton(type: .system)
-        button.setTitle("重试", for: .normal)
-        button.tintColor = .label
-        button.isHidden = model.errorMessage == nil
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        button.addAction(UIAction { [weak self] _ in self?.reload() }, for: .touchUpInside)
-        let stack = UIStackView(arrangedSubviews: [label, button])
-        stack.axis = .vertical
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: container.centerYAnchor, constant: 60),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24)
-        ])
-        return container
+    private func makeMessageView() -> EmptyStateView {
+        let retry = model.errorMessage.map { _ in
+            UIAction(title: UserContentL10n.text("重试")) { [weak self] _ in self?.reload() }
+        }
+        let state = EmptyStateView(message: model.errorMessage ?? emptyMessage, action: retry)
+        state.verticalOffset = 60
+        return state
     }
 
     private var showsSkeleton: Bool { !model.hasLoaded && model.isLoading }

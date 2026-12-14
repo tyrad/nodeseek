@@ -5,15 +5,31 @@ final class CollectionFolderPage: UIViewController, UITableViewDataSource {
     let filter: CollectionFolderFilter
     let table = UITableView(frame: .zero, style: .plain)
     let contextBar = CollectionFolderContextBar()
-    let emptyView = UserContentEmptyView(
-        symbolName: "star", title: UserContentL10n.text("还没有收藏"),
-        message: UserContentL10n.text("在帖子页点「收藏」，之后可以在这里找到。"),
-        accessibilityIdentifier: "user-collections-empty-view"
-    )
-    let folderEmptyView = UserContentEmptyView(
-        symbolName: "folder", title: "", message: "",
-        accessibilityIdentifier: "collection-folder-empty-view"
-    )
+    private(set) lazy var emptyView: EmptyStateView = {
+        let state: EmptyStateView
+        switch filter {
+        case .all:
+            state = EmptyStateView(
+                symbol: "star", title: UserContentL10n.text("还没有收藏"),
+                message: UserContentL10n.text("在帖子页点「收藏」，之后可以在这里找到。")
+            )
+            state.accessibilityIdentifier = "user-collections-empty-view"
+            state.verticalOffset = -24
+        case .uncategorized:
+            state = EmptyStateView(symbol: "folder", title: UserContentL10n.text("没有未分类的帖子"))
+        case .folder:
+            let action = UIAction(title: UserContentL10n.text("从未分类导入")) { [weak self] _ in self?.onImport?() }
+            state = EmptyStateView(symbol: "folder", title: "", action: action, actionStyle: .secondary)
+            state.button?.accessibilityIdentifier = "collection-empty-import-button"
+        }
+        if filter != .all {
+            state.accessibilityIdentifier = "collection-folder-empty-view"
+            state.verticalOffset = 12
+        }
+        state.isHidden = true
+        return state
+    }()
+
     var rows: [UserCollectionRecord] = []
     var library: CollectionFolderLibrary?
     var initialOffset: CGPoint?
@@ -38,29 +54,15 @@ final class CollectionFolderPage: UIViewController, UITableViewDataSource {
         table.frame = view.bounds
         table.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(table)
-        if case .folder = filter {
-            var config = UIButton.Configuration.tinted()
-            config.title = UserContentL10n.text("从未分类导入")
-            config.baseForegroundColor = .label
-            config.baseBackgroundColor = .secondarySystemFill
-            config.setTitleFont(AppTypography.font(.body))
-            let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.onImport?() })
-            button.accessibilityIdentifier = "collection-empty-import-button"
-            let minimumHeight = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
-            minimumHeight.priority = .defaultHigh
-            minimumHeight.isActive = true
-            folderEmptyView.addActionButton(button)
-        }
-        for empty in [emptyView, folderEmptyView] {
-            view.addSubview(empty)
-            let safe = view.safeAreaLayoutGuide
-            NSLayoutConstraint.activate([
-                empty.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-                empty.centerYAnchor.constraint(equalTo: safe.centerYAnchor, constant: empty === emptyView ? -24 : 12),
-                empty.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: 40),
-                empty.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -40)
-            ])
-        }
+        emptyView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(emptyView)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            emptyView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            emptyView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            emptyView.topAnchor.constraint(equalTo: safe.topAnchor),
+            emptyView.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
+        ])
     }
 
     override func viewDidLayoutSubviews() {

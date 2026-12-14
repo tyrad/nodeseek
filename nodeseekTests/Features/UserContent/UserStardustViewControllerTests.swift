@@ -91,7 +91,7 @@ final class UserStardustViewControllerTests: XCTestCase {
 }
 
 @MainActor
-private final class LedgerScreenClient: UserStardustLoading {
+final class LedgerScreenClient: UserStardustLoading {
     var pending: CheckedContinuation<UserStardustPage, Error>?
     func loadStardust(uid: Int, beforeID: Int?) async throws -> UserStardustPage {
         try await withCheckedThrowingContinuation { pending = $0 }

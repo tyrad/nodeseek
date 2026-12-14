@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UIKit
+import XCTest
 
 @testable import nodeseek
 
@@ -641,8 +642,9 @@ struct CollectionFolderRegressionTests {
         let center = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: root)
         let hit = try #require(root.hitTest(center, with: nil))
         #expect(hit === button || hit.isDescendant(of: button))
-        let placeholder = try #require(button.superview as? UIStackView)
-        for item in placeholder.arrangedSubviews where !item.isHidden && item !== button {
+        let placeholder = try #require(findView("collection-folder-empty-view", in: root) as? EmptyStateView)
+        let stack = try #require(button.superview as? UIStackView)
+        for item in stack.arrangedSubviews where !item.isHidden && item !== button {
             let point = item.convert(CGPoint(x: item.bounds.midX, y: item.bounds.midY), to: root)
             let hit = try #require(root.hitTest(point, with: nil))
             #expect(hit === page.tableView || hit.isDescendant(of: page.tableView))
@@ -679,9 +681,10 @@ struct CollectionFolderRegressionTests {
             page.view.layoutIfNeeded()
             let id = filter == .all ? "user-collections-empty-view" : "collection-folder-empty-view"
             let container = try #require(table.superview)
-            let placeholder = try #require(findView(id, in: container) as? UIStackView)
+            let placeholder = try #require(findView(id, in: container) as? EmptyStateView)
             #expect(!placeholder.isHidden)
-            for item in placeholder.arrangedSubviews where !item.isHidden {
+            let stack = try #require(placeholder.titleLabel?.superview as? UIStackView)
+            for item in stack.arrangedSubviews where !item.isHidden {
                 let center = CGPoint(x: item.bounds.midX, y: item.bounds.midY)
                 let point = item.convert(center, to: page.view)
                 let hit = try #require(page.view.hitTest(point, with: nil))
@@ -738,5 +741,26 @@ struct CollectionFolderRegressionTests {
         #expect(fixture.server.pages == [1, 2])
         #expect(fixture.store.load(uid: 1).folderID(for: 1) == nil)
         #expect(fixture.store.load(uid: 1).cachedTotalCount == 2)
+    }
+}
+
+extension EmptyStateUITests {
+    func testEmptyCollectionPages() async throws {
+        for posts in [[], [1]] {
+            let fixture = try await Fixture(posts: posts, size: 5, categorized: [])
+            defer { fixture.close() }
+            _ = try fixture.store.update(uid: 1) { try $0.renameFolder(id: fixture.folder, to: "技术") }
+            let page = fixture.page()
+            try fixture.show(page)
+            try await waitFor { fixture.store.load(uid: 1).cachedTotalCount == posts.count }
+            if !posts.isEmpty { page.selectFilter(.folder(fixture.folder)) }
+            let window = try XCTUnwrap(fixture.windows.first)
+            try await capture(window, posts.isEmpty ? "favorites" : "folder")
+            let id = posts.isEmpty ? "user-collections-empty-view" : "collection-folder-empty-view"
+            let container = try XCTUnwrap(page.tableView.superview)
+            let state = try XCTUnwrap(container.notificationTestView(identifier: id) as? EmptyStateView)
+            XCTAssertFalse(state.isHidden)
+            XCTAssertEqual(state.button?.isHidden == false, !posts.isEmpty)
+        }
     }
 }

@@ -1,10 +1,10 @@
 import UIKit
 
 /// 探针列表：一个探针一张汇总卡，下面只显示当前卡片的服务器。
-final class ProbeMonitorViewController: UIViewController {
-    private var keyboardDismissCoordinator: KeyboardDismissCoordinator?
+final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPresenting {
+    private(set) var keyboardDismissCoordinator: KeyboardDismissCoordinator?
     let viewModel: ProbeMonitorViewModel
-    private let tableView = UITableView(frame: .zero, style: .plain)
+    let tableView = UITableView(frame: .zero, style: .plain)
     private let heroCarousel = ProbeHeroCarouselView()
     private let chipsView = ProbeFilterChipsView()
     private let errorLabel = ProbeStyle.label(AppTypography.font(basePointSize: 12, weight: .medium), .systemRed, lines: 0)
@@ -110,8 +110,8 @@ final class ProbeMonitorViewController: UIViewController {
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
         ])
     }
 
@@ -204,9 +204,8 @@ final class ProbeMonitorViewController: UIViewController {
         errorLabel.text = viewModel.selectedErrorMessage
         errorLabel.isHidden = viewModel.selectedErrorMessage == nil
         let isEmptyResult = viewModel.sections.isEmpty && !viewModel.visibleEntries.isEmpty
-        if let old = tableView.backgroundView { keyboardDismissCoordinator?.unregister(old) }
-        tableView.backgroundView = viewModel.instances.isEmpty ? emptyView : isEmptyResult ? makeNoResultView() : nil
-        if let background = tableView.backgroundView { keyboardDismissCoordinator?.register(background) }
+        let background = viewModel.instances.isEmpty ? emptyView : isEmptyResult ? makeNoResultView() : nil
+        setStateBackground(background)
     }
 
     private func configureNavigationItems() {
@@ -350,55 +349,27 @@ final class ProbeMonitorViewController: UIViewController {
 
     // MARK: - 空状态
 
-    private func makeEmptyView() -> UIView {
-        let icon = UIImageView(image: UIImage(systemName: "server.rack"))
-        icon.tintColor = .secondaryLabel
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 40, weight: .light)
-        let title = ProbeStyle.label(AppTypography.font(basePointSize: 17, weight: .semibold))
-        title.text = "还没有添加探针"
-        let body = ProbeStyle.label(AppTypography.font(basePointSize: 14), .secondaryLabel, lines: 0)
-        body.text = "填入 Komari 或极简探针的面板地址，即可查看服务器的在线状态和负载。只读取游客可见的数据，不需要登录。"
-        body.textAlignment = .center
-        var config = UIButton.Configuration.filled()
-        config.title = "添加探针"
-        config.cornerStyle = .capsule
-        config.baseBackgroundColor = .label
-        config.baseForegroundColor = .systemBackground
-        config.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 22, bottom: 10, trailing: 22)
-        config.setTitleFont(AppTypography.font(.body))
-        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.presentEditor(for: nil) })
-        button.accessibilityIdentifier = "probe-empty-add"
-        let stack = UIStackView(arrangedSubviews: [icon, title, body, button])
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = 10
-        stack.setCustomSpacing(20, after: body)
-        return centered(stack)
+    private func makeEmptyView() -> EmptyStateView {
+        let add = UIAction(
+            title: NSLocalizedString("添加探针", tableName: "Probe", comment: ""),
+            image: UIImage(systemName: "plus")
+        ) { [weak self] _ in self?.presentEditor(for: nil) }
+        let state = EmptyStateView(
+            symbol: "server.rack",
+            title: NSLocalizedString("还没有添加探针", tableName: "Probe", comment: ""),
+            message: NSLocalizedString("probe.empty.description", tableName: "Probe", comment: ""),
+            action: add
+        )
+        state.button?.accessibilityIdentifier = "probe-empty-add"
+        state.verticalOffset = -40
+        return state
     }
 
-    private func makeNoResultView() -> UIView {
-        let label = ProbeStyle.label(AppTypography.font(basePointSize: 15), .secondaryLabel)
-        label.text = viewModel.query.isEmpty ? "没有\(viewModel.filter.title)的服务器" : "没有匹配的服务器"
-        let container = UIView()
-        label.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-            label.centerYAnchor.constraint(equalTo: container.centerYAnchor, constant: 80),
-        ])
-        return container
-    }
-
-    private func centered(_ content: UIView) -> UIView {
-        let container = UIView()
-        content.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.centerYAnchor.constraint(equalTo: container.centerYAnchor, constant: -40),
-            content.leadingAnchor.constraint(equalTo: container.layoutMarginsGuide.leadingAnchor, constant: 24),
-            content.trailingAnchor.constraint(equalTo: container.layoutMarginsGuide.trailingAnchor, constant: -24),
-        ])
-        return container
+    private func makeNoResultView() -> EmptyStateView {
+        let message = viewModel.query.isEmpty ? "没有\(viewModel.filter.title)的服务器" : "没有匹配的服务器"
+        let state = EmptyStateView(message: message)
+        state.verticalOffset = 80
+        return state
     }
 }
 
