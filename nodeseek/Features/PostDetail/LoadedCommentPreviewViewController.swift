@@ -24,7 +24,8 @@ final class LoadedCommentPreviewViewController: UIViewController {
     private let baseURL: URL
     private let showsFullPostButton: Bool
     private let onOpenFullPost: () -> Void
-    private let onReveal: () -> Void
+    private let onReveal: (() -> Void)?
+    var showsFooter: Bool { showsFullPostButton || onReveal != nil }
     private let preview = DetailFloorPreviewScrollView()
     private let headerView = UIView()
     private let headerSeparator = UIView()
@@ -37,7 +38,7 @@ final class LoadedCommentPreviewViewController: UIViewController {
         baseURL: URL,
         showsFullPostButton: Bool,
         onOpenFullPost: @escaping () -> Void,
-        onReveal: @escaping () -> Void
+        onReveal: (() -> Void)?
     ) {
         self.comment = comment
         self.baseURL = baseURL
@@ -49,7 +50,8 @@ final class LoadedCommentPreviewViewController: UIViewController {
 
     static func preferredSize(
         comment: Comment,
-        containerSize: CGSize
+        containerSize: CGSize,
+        showsFooter: Bool = true
     ) -> CGSize {
         let containerWidth = containerSize.width > 0 ? containerSize.width : Layout.fallbackContainerWidth
         let containerHeight = containerSize.height > 0 ? containerSize.height : Layout.fallbackContainerHeight
@@ -62,7 +64,7 @@ final class LoadedCommentPreviewViewController: UIViewController {
             1
         )
         let bodyHeight = estimatedTextHeight(comment.contentHTML, width: textWidth, font: AppTypography.commentBodyFont())
-        let rawHeight = Layout.headerHeight + Layout.footerHeight + Layout.verticalChrome + bodyHeight
+        let rawHeight = Layout.headerHeight + (showsFooter ? Layout.footerHeight : 0) + Layout.verticalChrome + bodyHeight
         let maximumHeight = max(Layout.minimumHeight, floor(containerHeight * Layout.maximumHeightRatio))
         return CGSize(
             width: width,
@@ -188,7 +190,9 @@ final class LoadedCommentPreviewViewController: UIViewController {
         if showsFullPostButton {
             footerStack.addArrangedSubview(fullPostButton)
         }
-        footerStack.addArrangedSubview(revealButton)
+        if onReveal != nil {
+            footerStack.addArrangedSubview(revealButton)
+        }
 
         preview.alwaysBounceVertical = false
         preview.contentInset = UIEdgeInsets(top: 12, left: 0, bottom: 14, right: 0)
@@ -196,7 +200,18 @@ final class LoadedCommentPreviewViewController: UIViewController {
         preview.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(preview)
         view.addSubview(headerView)
-        view.addSubview(footerStack)
+        if showsFooter {
+            view.addSubview(footerStack)
+            NSLayoutConstraint.activate([
+                preview.bottomAnchor.constraint(equalTo: footerStack.topAnchor, constant: -12),
+                footerStack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+                footerStack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+                footerStack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
+                footerStack.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+            ])
+        } else {
+            preview.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor).isActive = true
+        }
 
         NSLayoutConstraint.activate([
             headerView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -212,12 +227,6 @@ final class LoadedCommentPreviewViewController: UIViewController {
             preview.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             preview.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             preview.topAnchor.constraint(equalTo: headerView.bottomAnchor),
-            preview.bottomAnchor.constraint(equalTo: footerStack.topAnchor, constant: -12),
-
-            footerStack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            footerStack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            footerStack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -20),
-            revealButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
 
             closeButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
             closeButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -8),
@@ -238,6 +247,6 @@ final class LoadedCommentPreviewViewController: UIViewController {
 
     @objc
     private func revealTapped() {
-        onReveal()
+        onReveal?()
     }
 }

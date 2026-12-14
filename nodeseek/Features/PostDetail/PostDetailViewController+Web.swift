@@ -8,6 +8,10 @@
 import SafariServices
 import UIKit
 
+private extension Comment {
+    var isOriginalFloor: Bool { !isPinnedCopy && !isHot }
+}
+
 extension PostDetailViewController {
     @objc
     func openInBrowserTapped() {
@@ -146,15 +150,9 @@ extension PostDetailViewController {
             return false
         }
 
-        if comment.isPinnedCopy,
-           let route = NodeSeekPostRouteResolver.route(for: url, baseURL: baseURL),
-           let floor = Int(anchorID), route.page == CommentComposerContentBuilder.commentPage(forFloor: floor),
-           loadedCommentPageRanges[route.page] == nil {
-            return false
-        }
-
-        if isLoadedCommentVisible(anchorID: anchorID, indexPath: indexPath) {
-            scrollToCurrentPageAnchor(anchorID)
+        // 只有热评或置顶副本时允许阅读，但不能把副本当作原楼层定位。
+        if comment.isOriginalFloor && isLoadedCommentVisible(anchorID: anchorID, indexPath: indexPath) {
+            scrollToCurrentPageAnchor(anchorID, at: indexPath)
             return true
         }
 
@@ -186,7 +184,7 @@ extension PostDetailViewController {
         let anchor = String(floor)
         let page = CommentComposerContentBuilder.commentPage(forFloor: floor)
         if loadedCommentPageRanges[page] != nil,
-           let (comment, _) = loadedCommentLocation(matching: anchor), !comment.isPinnedCopy, !comment.isHot {
+           let (comment, _) = loadedCommentLocation(matching: anchor), comment.isOriginalFloor {
             collectionList.coverUntilSettled(timeout: initialContentRevealTimeout)
             scrollToCurrentPageAnchor(anchor)
         } else {
@@ -204,7 +202,7 @@ extension PostDetailViewController {
             guard normalizedAnchorText(comment.anchorID) == target || normalizedAnchorText(comment.floorText) == target else { continue }
             let location = (comment, IndexPath(row: row, section: 0))
             // 首页置顶副本也可能没有热评标记。续页后的同楼普通回复才处在连续的阅读位置。
-            if !comment.isHot && !comment.isPinnedCopy {
+            if comment.isOriginalFloor {
                 match = location
             } else if match == nil {
                 match = location
@@ -238,15 +236,19 @@ extension PostDetailViewController {
             onOpenFullPost: { [weak self] in
                 self?.openFullPostFromFloorPreview()
             },
-            onReveal: { [weak self] in
+            onReveal: comment.isOriginalFloor ? { [weak self, commentID = comment.id] in
                 self?.dismiss(animated: true) {
-                    self?.scrollToCurrentPageAnchor(anchorID)
+                    // 收起预览期间可能刷新或筛选过列表，楼号相同也可能只剩副本。
+                    guard let self, let (current, path) = self.loadedCommentLocation(matching: anchorID),
+                          current.isOriginalFloor, current.id == commentID else { return }
+                    self.scrollToCurrentPageAnchor(anchorID, at: path)
                 }
-            }
+            } : nil
         )
         let preferredSize = LoadedCommentPreviewViewController.preferredSize(
             comment: comment,
-            containerSize: view.bounds.size
+            containerSize: view.bounds.size,
+            showsFooter: previewController.showsFooter
         )
         previewController.overrideUserInterfaceStyle = traitCollection.userInterfaceStyle
         previewController.modalPresentationStyle = .pageSheet
@@ -370,8 +372,12 @@ extension PostDetailViewController {
     }
 
     func scrollToCurrentPageAnchor(_ anchorID: String) {
-        guard displayMode == .content else { return }
         guard let indexPath = indexPathForCurrentPageAnchor(anchorID) else { return }
+        scrollToCurrentPageAnchor(anchorID, at: indexPath)
+    }
+
+    private func scrollToCurrentPageAnchor(_ anchorID: String, at indexPath: IndexPath) {
+        guard displayMode == .content else { return }
 
         #if DEBUG
         testHighlightedAnchorID = normalizedAnchorText(anchorID)
