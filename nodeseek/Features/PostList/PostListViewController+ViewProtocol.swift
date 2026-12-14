@@ -23,17 +23,6 @@ extension PostListViewController: PostListViewProtocol {
         applyNotificationUnreadBadge(isVisible: isVisible)
     }
 
-    func renderCategories(_ categories: [PostListCategoryItem], selected: PostListCategoryItem) {
-        let categoriesChanged = categories != self.categories
-        if categoriesChanged {
-            self.categories = categories
-            rebuildCategoryButtons()
-            pageContainerViewController.configure(categories: categories)
-        }
-        selectedCategory = selected
-        applySelectedCategory(selected, syncPage: categoriesChanged, pageAnimated: false)
-    }
-
     func renderSortMode(_ sortMode: PostListSortMode) {
         currentSortMode = sortMode
         sortToggleButton.apply(sortMode: sortMode, expanded: isSortToggleExpanded)

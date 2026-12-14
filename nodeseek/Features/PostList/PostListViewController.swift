@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import TabStripKit
 
 enum PostListTopBarStyle {
     enum Menu {
@@ -73,7 +74,7 @@ class PostListViewController: UIViewController {
     private var composeDragAnchorY: CGFloat?
     let sideMenuViewController: PostListSideMenuViewController
     let menuButtonFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
-    private let categoryReselectFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
+    let categoryReselectFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
     
     var hasCompactTopButton: Bool {
         compactTopButton.superview != nil
@@ -119,34 +120,7 @@ class PostListViewController: UIViewController {
         return view
     }()
 
-    private let categoryEditButton: UIButton = {
-        let button = UIButton(type: .system)
-        let symbolConfig = UIImage.SymbolConfiguration(
-            pointSize: PostListTopBarStyle.Menu.symbolPointSize,
-            weight: PostListTopBarStyle.Menu.symbolWeight
-        )
-        let image = UIImage(systemName: "gearshape", withConfiguration: symbolConfig)
-            ?? UIImage(systemName: "square.and.pencil", withConfiguration: symbolConfig)
-        var configuration = UIButton.Configuration.plain()
-        configuration.baseForegroundColor = .label
-        configuration.image = image?.withRenderingMode(.alwaysTemplate)
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
-        configuration.background.backgroundColor = .clear
-        configuration.background.cornerRadius = 0
-        configuration.cornerStyle = .fixed
-        button.configuration = configuration
-        button.tintColor = .label
-        button.backgroundColor = .clear
-        button.layer.cornerRadius = 0
-        button.layer.borderWidth = 0
-        button.accessibilityIdentifier = "post-list-category-edit-button"
-        button.accessibilityLabel = "编辑首页分类"
-        button.configurationUpdateHandler = { updateButton in
-            updateButton.alpha = updateButton.isHighlighted ? 0.72 : 1.0
-        }
-        button.translatesAutoresizingMaskIntoConstraints = false
-        return button
-    }()
+    let categoryEditButton = PostListViewController.makeCategoryEditButton()
 
     private let topSearchGradientView: PostListTopSearchGradientView = {
         let view = PostListTopSearchGradientView()
@@ -197,25 +171,8 @@ class PostListViewController: UIViewController {
     /// 多 Tab 模式首页右下角的悬浮发帖按钮。
     private let composeButton = PostListComposeButton()
     
-    private let tabScrollView: UIScrollView = {
-        let scrollView = UIScrollView()
-        scrollView.showsHorizontalScrollIndicator = false
-        scrollView.accessibilityIdentifier = "post-list-tab-scroll-view"
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        return scrollView
-    }()
+    let tabStrip = PostListViewController.makeCategoryTabStrip()
 
-    private let tabStackView: UIStackView = {
-        let stack = UIStackView()
-        stack.axis = .horizontal
-        stack.alignment = .fill
-        stack.spacing = 18
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        return stack
-    }()
-
-    private var tabButtons: [PostListCategoryItem: CategoryTabButton] = [:]
-    
     // MARK: - Initialization
     init(
         presenter: PostListPresenterProtocol,
@@ -343,7 +300,7 @@ class PostListViewController: UIViewController {
             compactTopButton.addTarget(self, action: #selector(prepareMenuButtonFeedback), for: .touchDown)
             compactTopButton.addSubview(compactTopButtonUnreadBadgeView)
         }
-        categoryEditButton.addTarget(self, action: #selector(categoryEditButtonTapped), for: .touchUpInside)
+        bindCategoryTabs()
         topSearchButton.addTarget(self, action: #selector(topSearchButtonTapped), for: .touchUpInside)
         sortToggleButton.addTarget(self, action: #selector(sortToggleButtonTapped), for: .touchUpInside)
         floatingSortToggleContainer.onAdsorbedEdgeChanged = { [weak self] edge in
@@ -356,10 +313,9 @@ class PostListViewController: UIViewController {
         }
         view.addSubview(sortToggleAnchorView)
         view.addSubview(floatingSortToggleContainer)
-        view.addSubview(tabScrollView)
+        view.addSubview(tabStrip)
         view.addSubview(topSearchGradientView)
         view.addSubview(topSearchButton)
-        tabScrollView.addSubview(tabStackView)
 
         let sortToggleTrailingConstraint = sortToggleAnchorView.trailingAnchor.constraint(
             equalTo: view.safeAreaLayoutGuide.trailingAnchor
@@ -367,11 +323,11 @@ class PostListViewController: UIViewController {
         let sortToggleWidthConstraint = sortToggleAnchorView.widthAnchor.constraint(
             equalToConstant: PostListSortToggleButton.collapsedWidth
         )
-        let tabScrollTrailingToSafeAreaConstraint = tabScrollView.trailingAnchor.constraint(
+        let tabScrollTrailingToSafeAreaConstraint = tabStrip.trailingAnchor.constraint(
             equalTo: view.safeAreaLayoutGuide.trailingAnchor,
             constant: -8
         )
-        let tabScrollTrailingToSearchButtonConstraint = tabScrollView.trailingAnchor.constraint(
+        let tabScrollTrailingToSearchButtonConstraint = tabStrip.trailingAnchor.constraint(
             equalTo: topSearchButton.leadingAnchor
         )
         let sortToggleHeightConstraint = sortToggleAnchorView.heightAnchor.constraint(equalToConstant: 44)
@@ -384,7 +340,7 @@ class PostListViewController: UIViewController {
         NSLayoutConstraint.activate([
             pageContainerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             pageContainerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            pageContainerView.topAnchor.constraint(equalTo: tabScrollView.bottomAnchor, constant: TopBarLayout.contentSpacing),
+            pageContainerView.topAnchor.constraint(equalTo: tabStrip.bottomAnchor, constant: TopBarLayout.contentSpacing),
             pageContainerView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             categoryEditButton.widthAnchor.constraint(equalToConstant: TopBarLayout.controlSize),
@@ -409,14 +365,8 @@ class PostListViewController: UIViewController {
             sortToggleHeightConstraint,
 
             tabScrollTrailingToSafeAreaConstraint,
-            tabScrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: TopBarLayout.topOffset),
-            tabScrollView.heightAnchor.constraint(equalToConstant: TopBarLayout.controlSize),
-
-            tabStackView.leadingAnchor.constraint(equalTo: tabScrollView.contentLayoutGuide.leadingAnchor),
-            tabStackView.trailingAnchor.constraint(equalTo: tabScrollView.contentLayoutGuide.trailingAnchor),
-            tabStackView.topAnchor.constraint(equalTo: tabScrollView.contentLayoutGuide.topAnchor),
-            tabStackView.bottomAnchor.constraint(equalTo: tabScrollView.contentLayoutGuide.bottomAnchor),
-            tabStackView.heightAnchor.constraint(equalTo: tabScrollView.frameLayoutGuide.heightAnchor)
+            tabStrip.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: TopBarLayout.topOffset),
+            tabStrip.heightAnchor.constraint(equalToConstant: TopBarLayout.controlSize)
         ])
         pageContainerViewController.didMove(toParent: self)
 
@@ -433,11 +383,11 @@ class PostListViewController: UIViewController {
                 compactTopButtonUnreadBadgeView.topAnchor.constraint(equalTo: compactTopButton.topAnchor, constant: 8),
                 compactTopButtonUnreadBadgeView.trailingAnchor.constraint(equalTo: compactTopButton.trailingAnchor, constant: -8),
 
-                tabScrollView.leadingAnchor.constraint(equalTo: compactTopButton.trailingAnchor, constant: 8)
+                tabStrip.leadingAnchor.constraint(equalTo: compactTopButton.trailingAnchor, constant: 8)
             ])
             installSideMenuController()
         case .tabs:
-            tabScrollView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12).isActive = true
+            tabStrip.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12).isActive = true
             installComposeButton()
             if #available(iOS 27.1, *) {
                 registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
@@ -503,61 +453,8 @@ class PostListViewController: UIViewController {
         scheduleSortToggleCollapse()
     }
 
-    @objc private func categoryEditButtonTapped() {
-        presenter.didTapCategoryPreferences()
-    }
-
     @objc private func topSearchButtonTapped() {
         presenter.didTapSearch()
-    }
-
-    @objc private func categoryButtonTapped(_ sender: CategoryTabButton) {
-        guard let category = sender.category else { return }
-        guard category != selectedCategory || pageContainerViewController.isTransitioning else {
-            categoryReselectFeedbackGenerator.impactOccurred()
-            pageContainerViewController.scrollToTop(for: selectedCategory, animated: false)
-            presenter.didReselectCategory(category)
-            return
-        }
-        selectedCategory = category
-        applySelectedCategory(category, syncPage: true, pageAnimated: true)
-        renderSortMode(pageContainerViewController.sortMode(for: category))
-        presenter.didSelectCategory(category)
-        setComposeButtonHidden(false, animated: true)
-    }
-
-    func rebuildCategoryButtons() {
-        tabButtons = [:]
-        tabStackView.arrangedSubviews.forEach { subview in
-            tabStackView.removeArrangedSubview(subview)
-            subview.removeFromSuperview()
-        }
-
-        for category in categories {
-            let button = CategoryTabButton()
-            button.category = category
-            button.setTitle(category.title, for: .normal)
-            button.addTarget(self, action: #selector(categoryButtonTapped(_:)), for: .touchUpInside)
-            tabStackView.addArrangedSubview(button)
-            tabButtons[category] = button
-        }
-        tabStackView.addArrangedSubview(categoryEditButton)
-    }
-
-    func applySelectedCategory(_ selected: PostListCategoryItem, syncPage: Bool, pageAnimated: Bool) {
-        for (category, button) in tabButtons {
-            button.applySelectedStyle(isSelected: category == selected)
-        }
-
-        if let selectedButton = tabButtons[selected] {
-            let rect = selectedButton.convert(selectedButton.bounds, to: tabScrollView)
-            tabScrollView.scrollRectToVisible(rect.insetBy(dx: -16, dy: 0), animated: true)
-        }
-
-        if syncPage {
-            pageContainerViewController.setCurrentCategory(selected, animated: pageAnimated)
-        }
-        renderSortMode(pageContainerViewController.sortMode(for: selected))
     }
 
     private func scheduleSortToggleCollapse() {
@@ -625,7 +522,7 @@ class PostListViewController: UIViewController {
         categoryEditButton.tintColor = .label
         topSearchButton.tintColor = .label
         topSearchGradientView.updateColors()
-        applySelectedCategory(selectedCategory, syncPage: false, pageAnimated: false)
+        applySelectedCategory(selectedCategory)
         sortToggleButton.apply(sortMode: currentSortMode, expanded: isSortToggleExpanded)
         pageContainerViewController.refreshVisibleAppearanceForCurrentTraits()
     }
@@ -694,8 +591,7 @@ class PostListViewController: UIViewController {
         topSearchGradientView.isHidden = !showsEntry
         tabScrollTrailingToSafeAreaConstraint?.isActive = !showsEntry
         tabScrollTrailingToSearchButtonConstraint?.isActive = showsEntry
-        tabScrollView.contentInset.right = showsEntry ? TopBarLayout.searchFadeWidth : 0
-        tabScrollView.scrollIndicatorInsets.right = tabScrollView.contentInset.right
+        tabStrip.trailingContentInset = showsEntry ? TopBarLayout.searchFadeWidth : 0
 
         let animations = { [weak self] in
             self?.topSearchButton.alpha = showsEntry ? 1 : 0
@@ -792,7 +688,7 @@ class PostListViewController: UIViewController {
         }
     }
 
-    private func setComposeButtonHidden(_ hidden: Bool, animated: Bool) {
+    func setComposeButtonHidden(_ hidden: Bool, animated: Bool) {
         guard isComposeButtonHidden != hidden else { return }
         isComposeButtonHidden = hidden
         composeButton.isUserInteractionEnabled = !hidden

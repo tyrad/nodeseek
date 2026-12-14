@@ -121,21 +121,148 @@ struct HotListViewControllerTests {
         withExtendedLifetime(window) {}
     }
 
-    @Test func rapidTabTapsImmediatelyDisplayTheSelectedPage() async throws {
+    private func tap(_ kind: HotListKind, in controller: HotListViewController) throws {
+        let tabs = try #require(controller.navigationItem.titleView)
+        let button = try #require(tabs.hotListFirstView(accessibilityIdentifier: "hot-list-tab-\(kind.rawValue)") as? UIButton)
+        button.sendActions(for: .touchUpInside)
+        #expect(controller.selectedKind == kind)
+        #expect(button.accessibilityTraits.contains(.selected))
+    }
+
+    private func checkSettledPage(_ kind: HotListKind, in controller: HotListViewController) async throws {
+        let pager = try #require(controller.children.first?.children.first as? UIPageViewController)
+        try await waitUntil { !controller.isTransitioning }
+        #expect(controller.selectedKind == kind)
+        #expect(pager.viewControllers?.first === controller.page(for: kind))
+        let scroll = try #require(pager.view.subviews.compactMap { $0 as? UIScrollView }.first)
+        #expect(scroll.panGestureRecognizer.isEnabled)
+        if #available(iOS 17.4, *) {
+            #expect(!scroll.isScrollAnimating)
+        }
+    }
+
+    @Test func rapidTabTapsImmediatelyHighlightAndFinishOnLastPage() async throws {
         let (controller, window) = try makeViewController(HotListFakeLoader())
         defer { window.isHidden = true }
-        let tabs = try #require(controller.navigationItem.titleView)
-        let pager = try #require(controller.children.first as? UIPageViewController)
-        let sequence: [HotListKind] = [.daily, .realtime, .daily, .weekly, .realtime, .weekly, .daily, .realtime]
-        for interval: UInt64 in [100, 60, 30] {
+        let sequence: [HotListKind] = [.daily, .realtime, .daily, .weekly, .realtime, .weekly, .daily, .realtime, .weekly]
+        // 连续跑两轮，第二轮从上一轮停留的周榜反向切回日榜。
+        for interval: UInt64 in [100, 60, 30, 100, 60, 30] {
             for kind in sequence {
-                let button = try #require(tabs.hotListFirstView(accessibilityIdentifier: "hot-list-tab-\(kind.rawValue)") as? UIButton)
-                button.sendActions(for: .touchUpInside)
-                #expect(controller.selectedKind == kind)
-                #expect(pager.viewControllers?.first === controller.page(for: kind))
+                try tap(kind, in: controller)
                 try await Task.sleep(nanoseconds: interval * 1_000_000)
             }
+            try await checkSettledPage(.weekly, in: controller)
         }
+    }
+
+    @Test func reversingBetweenFirstAndLastTabWaitsForScrollingToStop() async throws {
+        let (controller, window) = try makeViewController(HotListFakeLoader())
+        defer { window.isHidden = true }
+        let pager = try #require(controller.children.first?.children.first as? UIPageViewController)
+        let scroll = try #require(pager.view.subviews.compactMap { $0 as? UIScrollView }.first)
+        for interval: UInt64 in [100, 60, 30, 100] {
+            for index in 0..<9 {
+                try tap(index.isMultiple(of: 2) ? .weekly : .realtime, in: controller)
+                try await Task.sleep(nanoseconds: interval * 1_000_000)
+                if #available(iOS 17.4, *), scroll.isScrollAnimating {
+                    #expect(controller.isTransitioning)
+                    #expect(!scroll.panGestureRecognizer.isEnabled)
+                }
+            }
+            try await checkSettledPage(.weekly, in: controller)
+        }
+    }
+
+    @Test func leavingDuringPageAnimationRestoresLastSelectionAndPagingOnReturn() async throws {
+        let (controller, window) = try makeViewController(HotListFakeLoader())
+        defer { window.isHidden = true }
+        let nav = try #require(controller.navigationController)
+        try tap(.weekly, in: controller)
+        try tap(.daily, in: controller)
+        nav.pushViewController(UIViewController(), animated: false)
+        try await waitUntil { controller.view.window == nil }
+        try await checkSettledPage(.daily, in: controller)
+        nav.popViewController(animated: false)
+        try await waitUntil { controller.view.window != nil }
+        try tap(.realtime, in: controller)
+        try await checkSettledPage(.realtime, in: controller)
+    }
+
+    @Test func reversingTapsOnlyResumeTheLastRequest() async throws {
+        let loader = HotListFakeLoader()
+        let (controller, window) = try makeViewController(loader)
+        defer { window.isHidden = true }
+        try await waitUntil { table(controller, .realtime)?.numberOfRows(inSection: 0) == 2 }
+        try tap(.weekly, in: controller)
+        if #available(iOS 17.4, *), !UIAccessibility.isReduceMotionEnabled {
+            #expect(controller.isTransitioning)
+        }
+        try tap(.daily, in: controller)
+        try tap(.weekly, in: controller)
+        try tap(.realtime, in: controller)
+        try await checkSettledPage(.realtime, in: controller)
+        if #available(iOS 17.4, *), !UIAccessibility.isReduceMotionEnabled {
+            #expect(!loader.requests.contains(HotListKind.daily.defaultURL))
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func tapDuringSwipeWaitsForCompletionOrCancellation(completed: Bool) async throws {
+        let (controller, window) = try makeViewController(HotListFakeLoader())
+        defer { window.isHidden = true }
+        let pager = try #require(controller.children.first?.children.first as? UIPageViewController)
+        let previous = try #require(pager.viewControllers)
+        let daily = try #require(controller.page(for: .daily))
+        pager.delegate?.pageViewController?(pager, willTransitionTo: [daily])
+        try tap(.weekly, in: controller)
+        try tap(.daily, in: controller)
+        #expect(pager.viewControllers?.first === previous.first)
+        if completed {
+            pager.setViewControllers([daily], direction: .forward, animated: false)
+        }
+        pager.delegate?.pageViewController?(pager, didFinishAnimating: true, previousViewControllers: previous, transitionCompleted: completed)
+        try await checkSettledPage(.daily, in: controller)
+    }
+
+    @Test func deepLinkAfterCancelledSwipeSupersedesTapAndPreservesReordering() async throws {
+        let settings = makeSettings()
+        let (controller, window) = try makeViewController(HotListFakeLoader(), settings: settings)
+        defer { window.isHidden = true }
+        let pager = try #require(controller.children.first?.children.first as? UIPageViewController)
+        let previous = try #require(pager.viewControllers)
+        let daily = try #require(controller.page(for: .daily))
+        pager.delegate?.pageViewController?(pager, willTransitionTo: [daily])
+        try tap(.weekly, in: controller)
+        settings.setKindOrder([.daily, .realtime, .weekly])
+        #expect(pager.viewControllers?.first === previous.first)
+        pager.delegate?.pageViewController?(pager, didFinishAnimating: true, previousViewControllers: previous, transitionCompleted: false)
+        controller.select(.daily, animated: false)
+        #expect(pager.viewControllers?.first === previous.first)
+        try await checkSettledPage(.daily, in: controller)
+        let dataSource = try #require(pager.dataSource)
+        #expect(dataSource.pageViewController(pager, viewControllerBefore: daily) == nil)
+    }
+
+    @Test func onlyPushedFirstRankingReservesTheBackGestureEdge() async throws {
+        let loader = HotListFakeLoader()
+        let (root, window) = try makeViewController(loader)
+        defer { window.isHidden = true }
+        let nav = try #require(root.navigationController)
+        try await waitUntil { table(root, .realtime)?.numberOfRows(inSection: 0) == 2 }
+        #expect(root.view.subviews.allSatisfy { !($0 is PagingBackGestureEdge) })
+        let settings = makeSettings()
+        let repository = HotListRepository(settings: settings, loader: { try loader.load($0) })
+        let controller = HotListViewController(repository: repository, settings: settings)
+        nav.pushViewController(controller, animated: false)
+        // 等导航容器完成入栈，viewDidAppear 才会安装边缘返回区域。
+        try await waitUntil { controller.view.subviews.contains { $0 is PagingBackGestureEdge } }
+        window.layoutIfNeeded()
+        let edge = try #require(controller.view.subviews.compactMap { $0 as? PagingBackGestureEdge }.first)
+        #expect(!edge.isHidden && edge.bounds.width == 16)
+        controller.select(.weekly, animated: false)
+        #expect(edge.isHidden)
+        controller.select(.realtime, animated: false)
+        #expect(!edge.isHidden)
     }
 
     @Test func savedOrderPutsWeeklyFirstAndOpensIt() async throws {
@@ -145,14 +272,31 @@ struct HotListViewControllerTests {
         let (viewController, window) = try makeViewController(loader, settings: settings)
 
         #expect(viewController.selectedKind == .weekly)
-        let stack = try #require(viewController.navigationItem.titleView as? UIStackView)
-        #expect(stack.arrangedSubviews.map(\.accessibilityIdentifier) == ["hot-list-tab-weekly", "hot-list-tab-realtime", "hot-list-tab-daily"])
+        let tabs = try #require(viewController.navigationItem.titleView)
+        func checkOrder(_ expected: [HotListKind]) throws {
+            window.layoutIfNeeded()
+            tabs.layoutIfNeeded()
+            #expect(tabs.bounds.height == 40)
+            var previous: CGRect?
+            for kind in expected {
+                let button = try #require(tabs.hotListFirstView(accessibilityIdentifier: "hot-list-tab-\(kind.rawValue)") as? UIButton)
+                let frame = button.convert(button.bounds, to: tabs)
+                #expect(frame.width > 0)
+                #expect(tabs.bounds.contains(frame))
+                if let previous {
+                    #expect(abs(frame.minX - previous.maxX - 22) < 1)
+                }
+                #expect(button.accessibilityTraits.contains(.selected) == (kind == .weekly))
+                previous = frame
+            }
+        }
+        try checkOrder([.weekly, .realtime, .daily])
         try await waitUntil { table(viewController, .weekly)?.numberOfRows(inSection: 0) == 2 }
         #expect(loader.requests == [HotListKind.weekly.defaultURL])
 
         // 设置页改顺序后标签立即重排，当前榜单不变
         settings.setKindOrder([.daily, .weekly, .realtime])
-        #expect(stack.arrangedSubviews.map(\.accessibilityIdentifier) == ["hot-list-tab-daily", "hot-list-tab-weekly", "hot-list-tab-realtime"])
+        try checkOrder([.daily, .weekly, .realtime])
         #expect(viewController.selectedKind == .weekly)
         withExtendedLifetime(window) {}
     }

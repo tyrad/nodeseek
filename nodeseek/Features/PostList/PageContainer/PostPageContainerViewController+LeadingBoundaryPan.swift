@@ -4,13 +4,11 @@
 //
 
 import UIKit
+import TabStripKit
 
 extension PostPageContainerViewController {
-    func installLeadingBoundaryPanListener(on scrollView: UIScrollView) {
-        guard pagingScrollView !== scrollView else { return }
-        pagingScrollView?.panGestureRecognizer.removeTarget(self, action: #selector(handleLeadingBoundaryPan(_:)))
-        scrollView.panGestureRecognizer.addTarget(self, action: #selector(handleLeadingBoundaryPan(_:)))
-        pagingScrollView = scrollView
+    func installLeadingBoundaryPanListener() {
+        pager.pagingPanGestureRecognizer?.addTarget(self, action: #selector(handleLeadingBoundaryPan(_:)))
     }
 
     @objc private func handleLeadingBoundaryPan(_ gesture: UIPanGestureRecognizer) {

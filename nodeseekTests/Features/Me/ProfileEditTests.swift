@@ -337,24 +337,49 @@ struct ProfileEditPageTests {
             account: AccountResponse(displayName: "测试", isLoggedIn: true),
             client: ProfileEditClientStub()
         )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 667))
+        let navigation = UINavigationController()
+        navigation.setViewControllers([UIViewController(), page], animated: false)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
         let views = Self.descendants(of: page.view)
-        let tabs = try #require(page.navigationItem.titleView as? UIStackView)
-        let edit = try #require(tabs.arrangedSubviews.first as? UIButton)
-        let blacklist = try #require(tabs.arrangedSubviews.last as? UIButton)
+        let tabs = try #require(page.navigationItem.titleView)
+        let buttons = Self.descendants(of: tabs).compactMap { $0 as? UIButton }
+        let edit = try #require(buttons.first)
+        let blacklist = try #require(buttons.last)
+        func checkTabLayout() {
+            window.layoutIfNeeded()
+            tabs.layoutIfNeeded()
+            let first = edit.convert(edit.bounds, to: tabs)
+            let second = blacklist.convert(blacklist.bounds, to: tabs)
+            #expect(tabs.bounds.contains(first) && tabs.bounds.contains(second))
+            #expect(abs(second.minX - first.maxX - 22) < 1)
+        }
         let table = try #require(views.compactMap { $0 as? UITableView }.first)
         let logout = try #require(views.first { $0.accessibilityIdentifier == "profile-edit-logout" })
         #expect(page.title == "测试")
-        #expect(tabs.arrangedSubviews.count == 2)
+        #expect(buttons.count == 2)
+        checkTabLayout()
         #expect(edit.accessibilityTraits.contains(.selected))
         #expect(page.children.isEmpty)
 
         blacklist.sendActions(for: .touchUpInside)
         #expect(blacklist.accessibilityTraits.contains(.selected))
+        #expect(!edit.accessibilityTraits.contains(.selected))
         #expect(page.children.first is BlockedMembersViewController)
+        let blockedPage = try #require(page.children.first)
+        blacklist.sendActions(for: .touchUpInside)
+        #expect(page.children.count == 1 && page.children.first === blockedPage)
         #expect(table.isHidden && logout.isHidden)
         #expect(page.navigationItem.rightBarButtonItem == nil)
+        checkTabLayout()
 
         edit.sendActions(for: .touchUpInside)
+        checkTabLayout()
+        #expect(edit.accessibilityTraits.contains(.selected))
+        #expect(!blacklist.accessibilityTraits.contains(.selected))
         #expect(page.children.isEmpty)
         #expect(!table.isHidden && !logout.isHidden)
         #expect(page.navigationItem.rightBarButtonItem != nil)

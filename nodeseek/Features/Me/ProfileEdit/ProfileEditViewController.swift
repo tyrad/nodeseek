@@ -5,6 +5,7 @@
 
 import PhotosUI
 import UIKit
+import TabStripKit
 
 /// 原生的个人信息编辑页：头像、Bio、签名、Readme。每一项单独保存，签名和 Readme 复用发帖编辑器。
 final class ProfileEditViewController: UIViewController {
@@ -26,8 +27,6 @@ final class ProfileEditViewController: UIViewController {
     private let account: AccountResponse
     private let client: ProfileEditClienting
     private let avatarUploader: ProfileAvatarUploading
-    private let editTab = CategoryTabButton()
-    private let blacklistTab = CategoryTabButton()
     private var blockedMembersPage: BlockedMembersViewController?
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let logoutButton = UIButton(type: .system)
@@ -106,29 +105,20 @@ final class ProfileEditViewController: UIViewController {
     // MARK: - 布局
 
     private func setupTabs() {
-        let tabs = UIStackView(arrangedSubviews: [editTab, blacklistTab])
-        tabs.spacing = 22
+        let edit = TabStrip.Item(id: "edit", title: Self.text("编辑资料"))
+        let blocked = TabStrip.Item(id: "blocked", title: Self.text("黑名单管理"))
+        let tabs = TabStrip.navigationTitle(items: [edit, blocked])
         tabs.accessibilityIdentifier = "profile-edit-tabs"
-        tabs.translatesAutoresizingMaskIntoConstraints = false
-        tabs.heightAnchor.constraint(equalToConstant: 40).isActive = true
-        editTab.setTitle(Self.text("编辑资料"), for: .normal)
-        blacklistTab.setTitle(Self.text("黑名单管理"), for: .normal)
-        for button in [editTab, blacklistTab] {
-            button.addTarget(self, action: #selector(selectTab(_:)), for: .touchUpInside)
+        tabs.onTap = { [weak self, weak tabs] id in
+            tabs?.select(id: id)
+            self?.setBlockedMembersVisible(id == blocked.id)
         }
-        editTab.applySelectedStyle(isSelected: true)
-        editTab.accessibilityTraits.insert(.selected)
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.titleView = tabs
     }
 
-    @objc private func selectTab(_ sender: CategoryTabButton) {
-        let showsBlockedMembers = sender === blacklistTab
+    private func setBlockedMembersVisible(_ showsBlockedMembers: Bool) {
         guard showsBlockedMembers != (blockedMembersPage != nil) else { return }
-        for tab in [editTab, blacklistTab] {
-            tab.applySelectedStyle(isSelected: tab === sender)
-            tab.accessibilityTraits = tab === sender ? [.button, .selected] : .button
-        }
         tableView.isHidden = showsBlockedMembers
         logoutButton.isHidden = showsBlockedMembers
         if showsBlockedMembers {

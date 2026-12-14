@@ -6,6 +6,7 @@
 //
 
 import SafariServices
+import TabStripKit
 import UIKit
 
 @MainActor
@@ -20,7 +21,8 @@ final class NotificationViewController: UIViewController {
     private let client: NodeSeekNotificationClientProtocol
     private let currentAccountStore: CurrentAccountStore
     private let pages = NodeSeekNotificationTab.allCases.map { NotificationListPage(tab: $0) }
-    private lazy var pager = HorizontalPageViewController(pages: pages, initialIndex: selectedTab.rawValue)
+    private lazy var pager = TabPager<NodeSeekNotificationTab> { [pages] tab in pages[tab.rawValue] }
+    private let backGestureEdge = PagingBackGestureEdge()
     private var currentPage: NotificationListPage { pages[selectedTab.rawValue] }
     private let segmentedControl = UISegmentedControl()
     private let errorView = UserContentErrorView(accessibilityIdentifier: "notification-error-view")
@@ -132,7 +134,7 @@ final class NotificationViewController: UIViewController {
         super.viewDidAppear(animated)
         guard let navigationController, navigationController.topViewController === self,
               navigationController.viewControllers.count > 1 else { return }
-        pager.reserveBackGestureEdge()
+        backGestureEdge.install(over: pager.view)
     }
 
     private func setupUI() {
@@ -144,10 +146,7 @@ final class NotificationViewController: UIViewController {
             page.tableView.delegate = self
             page.refreshControl.addTarget(self, action: #selector(refreshTriggered(_:)), for: .valueChanged)
         }
-        pager.onSelectionChanged = { [weak self] index in
-            guard let self, let tab = NodeSeekNotificationTab(rawValue: index) else { return }
-            self.selectTab(tab)
-        }
+        pager.onSelectionChanged = { [weak self] tab in self?.selectTab(tab) }
 
         errorView.onRetry = { [weak self] in
             self?.loadUnreadCount()
@@ -168,6 +167,7 @@ final class NotificationViewController: UIViewController {
         pager.view.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(pager.view)
         pager.didMove(toParent: self)
+        pager.setPages(NodeSeekNotificationTab.allCases, selected: selectedTab)
         view.addSubview(errorView)
         view.addSubview(loginPromptView)
 
@@ -458,8 +458,12 @@ final class NotificationViewController: UIViewController {
     }
 
     @objc private func tabChanged() {
-        pager.selectPage(at: segmentedControl.selectedSegmentIndex)
-        segmentedControl.selectedSegmentIndex = selectedTab.rawValue
+        // 横滑预览期间忽略点击，避免手势取消后跳到其他分类并加载消息。
+        guard !pager.isTransitioning, let tab = NodeSeekNotificationTab(rawValue: segmentedControl.selectedSegmentIndex) else {
+            segmentedControl.selectedSegmentIndex = selectedTab.rawValue
+            return
+        }
+        pager.select(tab, animated: false)
     }
 
     private func selectTab(_ tab: NodeSeekNotificationTab) {

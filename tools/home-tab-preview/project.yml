@@ -1,0 +1,31 @@
+name: HomeTabPreview
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  TabStripKit:
+    path: ../../Packages/TabStripKit
+targets:
+  HomeTabPreview:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: TabStripKit
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Home Tabs
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Preview
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).PreviewScene
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.nodeseek.HomeTabPreview
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: 1

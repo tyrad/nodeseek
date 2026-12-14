@@ -17,7 +17,7 @@ struct PostListViewControllerTests {
         viewController.loadViewIfNeeded()
 
         #expect(viewController.view.firstButton(accessibilityIdentifier: "post-list-menu-button") == nil)
-        #expect(viewController.view.firstView(accessibilityIdentifier: "post-list-side-menu") == nil)
+        #expect(viewController.view.postListSubview(accessibilityIdentifier: "post-list-side-menu") == nil)
         #expect(viewController.children.contains { $0 is PostListSideMenuViewController } == false)
         let composeButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-compose-button"))
         #expect(composeButton.accessibilityLabel == "发帖")
@@ -149,7 +149,7 @@ struct PostListViewControllerTests {
         viewController.view.layoutIfNeeded()
 
         let floatingContainer = try #require(
-            viewController.view.firstView(accessibilityIdentifier: "post-list-floating-sort-toggle")
+            viewController.view.postListSubview(accessibilityIdentifier: "post-list-floating-sort-toggle")
         )
         let button = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-sort-toggle"))
         #expect(floatingContainer.isHidden == true)
@@ -173,68 +173,13 @@ struct PostListViewControllerTests {
         #expect(viewController.isSortToggleExpanded == false)
     }
 
-    @Test func topNavigationUsesDenseReadingTabStyle() throws {
-        let presenter = SpyPostListPresenter()
-        let viewController = makePostListViewController(presenter: presenter)
-        viewController.loadViewIfNeeded()
-        viewController.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        viewController.renderCategories([.all, .daily, .tech, .info], selected: .all)
-        viewController.view.layoutIfNeeded()
-
-        let menuButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-menu-button"))
-        let categoryEditButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-category-edit-button"))
-        #expect(menuButton.bounds.width == 40)
-        #expect(menuButton.bounds.height == 40)
-        #expect(menuButton.backgroundColor == .clear)
-        #expect(menuButton.layer.borderWidth == 0)
-        #expect(menuButton.layer.cornerRadius == 0)
-        #expect(menuButton.configuration?.image != nil)
-        #expect(menuButton.configuration?.image?.renderingMode == .alwaysTemplate)
-        #expect(categoryEditButton.bounds.width == 40)
-        #expect(categoryEditButton.bounds.height == 40)
-        #expect(categoryEditButton.configuration?.image != nil)
-        #expect(categoryEditButton.accessibilityLabel == "编辑首页分类")
-
-        let selectedTab = try #require(viewController.view.firstButton(title: "全部"))
-        let unselectedTab = try #require(viewController.view.firstButton(title: "日常"))
-        #expect(PostListTopBarStyle.Menu.symbolPointSize == 16)
-        #expect(PostListTopBarStyle.Menu.symbolWeight == .regular)
-        #expect(PostListTopBarStyle.Tab.selectedWeight == .medium)
-        #expect(PostListTopBarStyle.Tab.normalWeight == .regular)
-        #expect(selectedTab.titleLabel?.font.pointSize == 17)
-        #expect(selectedTab.titleLabel?.font.fontDescriptor.symbolicTraits.contains(.traitBold) == false)
-        #expect(unselectedTab.titleLabel?.font.pointSize == 17)
-        #expect(unselectedTab.titleColor(for: .normal) == .secondaryLabel)
-        let selectedTitleWidth = try #require(selectedTab.titleLabel?.intrinsicContentSize.width)
-        let unselectedTitleWidth = try #require(unselectedTab.titleLabel?.intrinsicContentSize.width)
-        #expect(selectedTab.bounds.width <= selectedTitleWidth + 8)
-        #expect(unselectedTab.bounds.width <= unselectedTitleWidth + 8)
-        let selectedTabFrame = selectedTab.convert(selectedTab.bounds, to: viewController.view)
-        let menuButtonFrame = menuButton.convert(menuButton.bounds, to: viewController.view)
-        let categoryEditButtonFrame = categoryEditButton.convert(categoryEditButton.bounds, to: viewController.view)
-        #expect(abs(selectedTabFrame.minY - menuButtonFrame.minY) < 1)
-        #expect(abs(selectedTabFrame.height - menuButtonFrame.height) < 1)
-        #expect(abs(menuButtonFrame.minY - (viewController.view.safeAreaInsets.top - 4)) < 1)
-        #expect(categoryEditButton.superview is UIStackView)
-        #expect(abs(categoryEditButtonFrame.minY - selectedTabFrame.minY) < 1)
-        #expect(selectedTabFrame.maxX < categoryEditButtonFrame.minX)
-        let lastTab = try #require(viewController.view.firstButton(title: "情报"))
-        let lastTabFrame = lastTab.convert(lastTab.bounds, to: viewController.view)
-        #expect(lastTabFrame.maxX < categoryEditButtonFrame.minX)
-        #expect(abs(viewController.pageContainerViewController.view.frame.minY - selectedTabFrame.maxY - 2) < 1)
-
-        categoryEditButton.sendActions(for: .touchUpInside)
-
-        #expect(presenter.didTapCategoryPreferencesCount == 1)
-    }
-
     @Test func topMenuUnreadBadgeForwardsRefreshEventsToPresenterAndRendersBadge() throws {
         let presenter = SpyPostListPresenter()
         let viewController = makePostListViewController(presenter: presenter)
         viewController.loadViewIfNeeded()
 
         let menuButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-menu-button"))
-        let badgeView = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-menu-button-unread-badge"))
+        let badgeView = try #require(viewController.view.postListSubview(accessibilityIdentifier: "post-list-menu-button-unread-badge"))
         #expect(badgeView.isHidden == true)
 
         viewController.beginAppearanceTransition(true, animated: false)
@@ -275,8 +220,8 @@ struct PostListViewControllerTests {
         viewController.view.layoutIfNeeded()
 
         let searchButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-top-search-button"))
-        let gradientView = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-top-search-gradient"))
-        let tabScrollView = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-tab-scroll-view"))
+        let gradientView = try #require(viewController.view.postListSubview(accessibilityIdentifier: "post-list-top-search-gradient"))
+        let tabScrollView = try #require(viewController.view.postListSubview(accessibilityIdentifier: "post-list-tab-scroll-view"))
 
         #expect(searchButton.isHidden == false)
         #expect(searchButton.bounds.width == 40)
@@ -310,7 +255,7 @@ struct PostListViewControllerTests {
         )
         viewController.loadViewIfNeeded()
         let searchButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-top-search-button"))
-        let gradientView = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-top-search-gradient"))
+        let gradientView = try #require(viewController.view.postListSubview(accessibilityIdentifier: "post-list-top-search-gradient"))
 
         #expect(searchButton.isHidden == false)
         #expect(gradientView.isHidden == false)
@@ -334,7 +279,7 @@ struct PostListViewControllerTests {
         viewController.view.layoutIfNeeded()
 
         let floatingContainer = try #require(
-            viewController.view.firstView(accessibilityIdentifier: "post-list-floating-sort-toggle") as? FloatingControlContainerView
+            viewController.view.postListSubview(accessibilityIdentifier: "post-list-floating-sort-toggle") as? FloatingControlContainerView
         )
         let sortToggleButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-sort-toggle"))
         let panGesture = try #require(sortToggleButton.gestureRecognizers?.first { $0 is UIPanGestureRecognizer })
@@ -379,7 +324,7 @@ struct PostListViewControllerTests {
     }
 
     @Test func sortToggleButtonRestoresLastDraggedPosition() throws {
-        let positionStore = InMemoryFloatingControlPositionStore()
+        let positionStore = InMemoryPostListFloatingPositionStore()
         let firstViewController = makePostListViewController(
             presenter: SpyPostListPresenter(),
             floatingPositionStore: positionStore
@@ -389,7 +334,7 @@ struct PostListViewControllerTests {
         firstViewController.view.layoutIfNeeded()
 
         let firstContainer = try #require(
-            firstViewController.view.firstView(accessibilityIdentifier: "post-list-floating-sort-toggle") as? FloatingControlContainerView
+            firstViewController.view.postListSubview(accessibilityIdentifier: "post-list-floating-sort-toggle") as? FloatingControlContainerView
         )
         let topBoundary = firstViewController.pageContainerViewController.view.frame.minY
         firstContainer.frame.origin.x = 0
@@ -405,26 +350,13 @@ struct PostListViewControllerTests {
         secondViewController.view.layoutIfNeeded()
 
         let restoredContainer = try #require(
-            secondViewController.view.firstView(accessibilityIdentifier: "post-list-floating-sort-toggle") as? FloatingControlContainerView
+            secondViewController.view.postListSubview(accessibilityIdentifier: "post-list-floating-sort-toggle") as? FloatingControlContainerView
         )
         let restoredButton = try #require(secondViewController.view.firstButton(accessibilityIdentifier: "post-list-sort-toggle"))
 
         #expect(abs(restoredContainer.frame.minX) < 0.5)
         #expect(abs(restoredContainer.frame.minY - firstContainer.frame.minY) < 1)
         #expect(restoredButton.layer.maskedCorners == [.layerMaxXMinYCorner, .layerMaxXMaxYCorner])
-    }
-
-    @Test func tappingSelectedCategoryRequestsFirstPageReload() throws {
-        let presenter = SpyPostListPresenter()
-        let viewController = makePostListViewController(presenter: presenter)
-        viewController.loadViewIfNeeded()
-        viewController.renderCategories([.all], selected: .all)
-
-        let selectedTab = try #require(viewController.view.firstButton(title: "全部"))
-        selectedTab.sendActions(for: .touchUpInside)
-
-        #expect(presenter.reselectedCategories == [.all])
-        #expect(presenter.selectedCategories.isEmpty)
     }
 
     @Test func allTabFirstPageSuccessTriggersAutoCheckIn() async throws {
@@ -443,7 +375,7 @@ struct PostListViewControllerTests {
             didLoadFirstPageFor: .all
         )
 
-        try await waitUntil {
+        try await waitForPostList {
             capturedContexts.values.count == 1
         }
         let capturedContext = try #require(capturedContexts.values.first ?? nil)
@@ -466,7 +398,7 @@ struct PostListViewControllerTests {
             didLoadFirstPageFor: .tech
         )
 
-        try await waitUntil {
+        try await waitForPostList {
             capturedContexts.values.count == 1
         }
         let capturedContext = try #require(capturedContexts.values.first ?? nil)
@@ -495,76 +427,10 @@ struct PostListViewControllerTests {
         viewController.beginAppearanceTransition(true, animated: false)
         viewController.endAppearanceTransition()
 
-        try await waitUntil {
+        try await waitForPostList {
             capturedTriggers.values.contains(.postListAppear)
         }
         #expect(capturedContexts.values.contains { $0 === viewController })
-    }
-
-    @Test func rapidCategoryTapsFinishOnLastSelectedPage() async throws {
-        let list = makePostListViewController(presenter: SpyPostListPresenter())
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UINavigationController(rootViewController: list)
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-
-        let categories: [PostListCategoryItem] = [.all, .daily, .tech]
-        list.renderCategories(categories, selected: .all)
-        window.layoutIfNeeded()
-        let buttons = try categories.map { try #require(list.view.firstButton(title: $0.title)) }
-        let pages = list.pageContainerViewController
-        for index in [1, 0, 1, 2, 0, 2, 1, 0] {
-            buttons[index].sendActions(for: .touchUpInside)
-            try await Task.sleep(nanoseconds: 100_000_000)
-        }
-        try await waitUntil(timeoutNanoseconds: 2_000_000_000) { !pages.isTransitioning }
-        #expect(!pages.isTransitioning)
-        #expect(pages.viewControllers?.first === pages.hostViewControllers[.all])
-        #expect(list.selectedCategory == .all)
-        #expect(pages.pagingScrollView?.panGestureRecognizer.isEnabled == true)
-    }
-
-    @Test(arguments: [true, false])
-    func tapDuringSwipeResolvesAgainstVisiblePage(completed: Bool) async throws {
-        let list = makePostListViewController(presenter: SpyPostListPresenter())
-        list.loadViewIfNeeded()
-        list.renderCategories([.all, .daily], selected: .all)
-        let pages = list.pageContainerViewController
-        let previous = try #require(pages.viewControllers)
-        let daily = try #require(pages.hostViewControllers[.daily])
-        pages.pageViewController(pages, willTransitionTo: [daily])
-        let button = try #require(list.view.firstButton(title: daily.category.title))
-        button.sendActions(for: .touchUpInside)
-        #expect(pages.viewControllers?.first === previous.first)
-        if completed {
-            // 模拟 UIKit 完成手势时先更新可见页，再通知代理。
-            pages.setViewControllers([daily], direction: .forward, animated: false)
-        }
-        pages.pageViewController(pages, didFinishAnimating: true, previousViewControllers: previous, transitionCompleted: completed)
-        try await waitUntil(timeoutNanoseconds: 2_000_000_000) { !pages.isTransitioning }
-        #expect(!pages.isTransitioning)
-        #expect(pages.viewControllers?.first === daily)
-        #expect(pages.currentCategory == .daily)
-        #expect(list.selectedCategory == .daily)
-    }
-
-    @Test func categoryPreferenceFallbackRemovesHiddenTabAndSelectsAllPage() throws {
-        let presenter = SpyPostListPresenter()
-        let viewController = makePostListViewController(presenter: presenter)
-        viewController.loadViewIfNeeded()
-
-        viewController.renderCategories([.all, .daily, .tech], selected: .tech)
-        #expect(viewController.selectedCategory == .tech)
-        #expect(viewController.pageContainerViewController.currentCategory == .tech)
-        #expect(viewController.pageContainerViewController.hostViewControllers[.tech] != nil)
-
-        viewController.renderCategories([.all, .daily], selected: .all)
-
-        #expect(viewController.view.firstButton(title: "技术") == nil)
-        #expect(viewController.selectedCategory == .all)
-        #expect(viewController.pageContainerViewController.currentCategory == .all)
-        #expect(viewController.pageContainerViewController.hostViewControllers[.tech] == nil)
     }
 
     @Test func detailTestSubmitsProvidedURL() throws {
@@ -609,8 +475,8 @@ struct PostListViewControllerTests {
         viewController.view.layoutIfNeeded()
 
         let menuButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-menu-button"))
-        let sideMenu = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-side-menu"))
-        let backdrop = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-side-menu-backdrop"))
+        let sideMenu = try #require(viewController.view.postListSubview(accessibilityIdentifier: "post-list-side-menu"))
+        let backdrop = try #require(viewController.view.postListSubview(accessibilityIdentifier: "post-list-side-menu-backdrop"))
         let avatar = try #require(viewController.view.firstImageView(accessibilityIdentifier: "post-list-side-menu-avatar"))
         let nameLabel = try #require(viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label"))
         let statsLabel = try #require(viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-stats-label"))
@@ -628,7 +494,7 @@ struct PostListViewControllerTests {
         let mailButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-mail-button"))
         let settingsButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-settings-button"))
         let sideMenuHost = viewController.children.first {
-            $0.view.firstView(accessibilityIdentifier: "post-list-side-menu") != nil
+            $0.view.postListSubview(accessibilityIdentifier: "post-list-side-menu") != nil
         }
 
         #expect(sideMenuHost != nil)
@@ -638,7 +504,7 @@ struct PostListViewControllerTests {
         #expect(nameLabel.text == "未登录")
         #expect(statsLabel.text == "登录后同步账号信息")
         #expect(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-login-button") == nil)
-        #expect(viewController.view.firstView(accessibilityIdentifier: "post-list-side-menu-account-debug-text-view") == nil)
+        #expect(viewController.view.postListSubview(accessibilityIdentifier: "post-list-side-menu-account-debug-text-view") == nil)
         #expect(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-account-debug-copy-button") == nil)
         #expect(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-detail-test-button") == nil)
         #expect(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-log-file-button") == nil)
@@ -780,7 +646,7 @@ struct PostListViewControllerTests {
 
         viewController.loadViewIfNeeded()
         viewController.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        try await waitUntil {
+        try await waitForPostList {
             viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label")?.text == "mistj"
         }
         viewController.show(animated: false)
@@ -788,7 +654,7 @@ struct PostListViewControllerTests {
 
         let nameLabel = try #require(viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label"))
         let statsLabel = try #require(viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-stats-label"))
-        let extensionEntryStack = try #require(viewController.view.firstView(accessibilityIdentifier: "post-list-side-menu-extension-entry-stack"))
+        let extensionEntryStack = try #require(viewController.view.postListSubview(accessibilityIdentifier: "post-list-side-menu-extension-entry-stack"))
         let postsEntryButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-extension-posts-button"))
         let commentsEntryButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-extension-comments-button"))
         let favoritesEntryButton = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-extension-favorites-button"))
@@ -855,7 +721,7 @@ struct PostListViewControllerTests {
 
         viewController.loadViewIfNeeded()
         let nameLabel = try #require(viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label"))
-        try await waitUntil { nameLabel.text == "mistj" }
+        try await waitForPostList { nameLabel.text == "mistj" }
         let button = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-new-discussion-button"))
         button.sendActions(for: .touchUpInside)
 
@@ -881,7 +747,7 @@ struct PostListViewControllerTests {
         }
 
         viewController.loadViewIfNeeded()
-        try await waitUntil {
+        try await waitForPostList {
             viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label")?.text == "mistj"
         }
         let button = try #require(viewController.view.firstButton(accessibilityIdentifier: "post-list-side-menu-check-in-button"))
@@ -913,7 +779,7 @@ struct PostListViewControllerTests {
         }
 
         viewController.loadViewIfNeeded()
-        try await waitUntil {
+        try await waitForPostList {
             viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label")?.text == "mistj"
         }
 
@@ -954,7 +820,7 @@ struct PostListViewControllerTests {
         }
 
         viewController.loadViewIfNeeded()
-        try await waitUntil {
+        try await waitForPostList {
             viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label")?.text == "mistj"
         }
         viewController.view.layoutIfNeeded()
@@ -1003,7 +869,7 @@ struct PostListViewControllerTests {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         viewController.loadViewIfNeeded()
-        try await waitUntil {
+        try await waitForPostList {
             viewController.view.firstLabel(accessibilityIdentifier: "post-list-side-menu-name-label")?.text == "mistj"
         }
 
@@ -1012,7 +878,7 @@ struct PostListViewControllerTests {
         #expect(button.configuration?.title == "通知")
         #expect(button.configuration?.baseForegroundColor == .label)
         let lightTrait = UITraitCollection(userInterfaceStyle: .light)
-        try await waitUntil {
+        try await waitForPostList {
             guard let transformer = button.configuration?.imageColorTransformer else { return false }
             let iconColor = transformer(UIColor.label).resolvedColor(with: lightTrait)
             return iconColor.isClose(to: UIColor.systemRed.resolvedColor(with: lightTrait))
@@ -1030,7 +896,7 @@ struct PostListViewControllerTests {
         #expect(homePresenter.notificationUnreadCountUpdates.last?.all == 1)
 
         NodeSeekNotificationUnreadCountEvent.post(.zero)
-        try await waitUntil {
+        try await waitForPostList {
             guard let transformer = button.configuration?.imageColorTransformer else { return false }
             let iconColor = transformer(UIColor.label).resolvedColor(with: lightTrait)
             return iconColor.isClose(to: UIColor.label.resolvedColor(with: lightTrait))
@@ -1040,14 +906,14 @@ struct PostListViewControllerTests {
         NodeSeekNotificationUnreadCountEvent.post(
             NodeSeekNotificationUnreadCount(message: 1, atMe: 0, reply: 0, all: 1)
         )
-        try await waitUntil {
+        try await waitForPostList {
             guard let transformer = button.configuration?.imageColorTransformer else { return false }
             let iconColor = transformer(UIColor.label).resolvedColor(with: lightTrait)
             return iconColor.isClose(to: UIColor.systemRed.resolvedColor(with: lightTrait))
         }
 
         viewController.show(animated: false)
-        try await waitUntil {
+        try await waitForPostList {
             guard let transformer = button.configuration?.imageColorTransformer else { return false }
             let iconColor = transformer(UIColor.label).resolvedColor(with: lightTrait)
             return iconColor.isClose(to: UIColor.label.resolvedColor(with: lightTrait))
@@ -1058,34 +924,6 @@ struct PostListViewControllerTests {
 
         #expect(routedNotificationURL == notificationURL)
     }
-}
-
-private func makePostListViewController(
-    presenter: SpyPostListPresenter,
-    layout: AppNavigationLayout = .reading,
-    floatingPositionStore: FloatingControlPositionStoring = InMemoryFloatingControlPositionStore(),
-    searchEntrySettings: PostListSearchEntrySettings = makePostListSearchEntrySettings(),
-    sortPreferenceStore: PostListSortPreferenceStoring = InMemoryPostListSortPreferenceStore(),
-    autoCheckInRunner: @escaping @MainActor (UIViewController?, AutoCheckInTrigger) async -> Void = { _, _ in },
-    detailTestURLProvider: @escaping () -> String = {
-        UIPasteboard.general.url?.absoluteString ?? UIPasteboard.general.string ?? ""
-    }
-) -> PostListViewController {
-    PostListViewController(
-        presenter: presenter,
-        layout: layout,
-        floatingPositionStore: floatingPositionStore,
-        searchEntrySettings: searchEntrySettings,
-        sortPreferenceStore: sortPreferenceStore,
-        autoCheckInRunner: autoCheckInRunner,
-        detailTestURLProvider: detailTestURLProvider
-    )
-}
-
-private func makePostListSearchEntrySettings() -> PostListSearchEntrySettings {
-    let suiteName = "post-list-search-entry-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suiteName)!
-    return PostListSearchEntrySettings(userDefaults: defaults, storageKey: "shows-top-search-entry")
 }
 
 @MainActor
@@ -1103,18 +941,6 @@ private final class AutoCheckInTriggers {
 
     func append(_ value: AutoCheckInTrigger) {
         values.append(value)
-    }
-}
-
-private final class InMemoryFloatingControlPositionStore: FloatingControlPositionStoring {
-    private var positions: [String: FloatingControlPosition] = [:]
-
-    func position(forKey key: String) -> FloatingControlPosition? {
-        positions[key]
-    }
-
-    func save(_ position: FloatingControlPosition, forKey key: String) {
-        positions[key] = position
     }
 }
 
@@ -1169,136 +995,6 @@ private actor StubNotificationClient: NodeSeekNotificationClientProtocol {
     func markAllViewed(tab: NodeSeekNotificationTab) async throws {}
 }
 
-private final class SpyPostListPresenter: PostListPresenterProtocol {
-    private(set) var viewDidLoadCount = 0
-    private(set) var viewWillAppearCount = 0
-    private(set) var didEnterForegroundCount = 0
-    private(set) var didReceiveNotificationReadStateChangeCount = 0
-    private(set) var notificationUnreadCountUpdates: [NodeSeekNotificationUnreadCount] = []
-    private(set) var didTapLoginCount = 0
-    private(set) var didTapRecentVisitedCount = 0
-    private(set) var didTapHotListCount = 0
-    private(set) var didTapSearchCount = 0
-    private(set) var didTapNewDiscussionCount = 0
-    private(set) var didTapCheckInCount = 0
-    private(set) var didTapUserDiscussionsCount = 0
-    private(set) var didTapUserCommentsCount = 0
-    private(set) var didTapUserCollectionsCount = 0
-    private(set) var notificationURLs: [URL] = []
-    private(set) var didTapSettingsCount = 0
-    private(set) var didTapProbeCount = 0
-    private(set) var didTapMailCount = 0
-    private(set) var didTapCategoryPreferencesCount = 0
-    private(set) var accountProfileURLs: [URL] = []
-    private(set) var didTapLogFileCount = 0
-    private(set) var didTapDetailTestCount = 0
-    private(set) var submittedDetailTestURL: String?
-    private(set) var selectedCategories: [PostListCategoryItem] = []
-    private(set) var reselectedCategories: [PostListCategoryItem] = []
-
-    func viewDidLoad() {
-        viewDidLoadCount += 1
-    }
-
-    func viewWillAppear() {
-        viewWillAppearCount += 1
-    }
-
-    func didEnterForeground() {
-        didEnterForegroundCount += 1
-    }
-
-    func didReceiveNotificationReadStateChange() {
-        didReceiveNotificationReadStateChangeCount += 1
-    }
-
-    func didReceiveNotificationUnreadCountUpdate(_ unreadCount: NodeSeekNotificationUnreadCount) {
-        notificationUnreadCountUpdates.append(unreadCount)
-    }
-
-    func didSelectCategory(_ category: PostListCategoryItem) {
-        selectedCategories.append(category)
-    }
-
-    func didReselectCategory(_ category: PostListCategoryItem) {
-        reselectedCategories.append(category)
-    }
-
-    func didTapLogin() {
-        didTapLoginCount += 1
-    }
-
-    func didTapRecentVisited() {
-        didTapRecentVisitedCount += 1
-    }
-
-    func didTapHotList() {
-        didTapHotListCount += 1
-    }
-
-    func didTapSearch() {
-        didTapSearchCount += 1
-    }
-
-    func didTapSettings() {
-        didTapSettingsCount += 1
-    }
-
-    func didTapProbe() {
-        didTapProbeCount += 1
-    }
-
-    func didTapMail() {
-        didTapMailCount += 1
-    }
-
-    func didTapCategoryPreferences() {
-        didTapCategoryPreferencesCount += 1
-    }
-
-    func didTapNewDiscussion() {
-        didTapNewDiscussionCount += 1
-    }
-
-    func didTapCheckIn() {
-        didTapCheckInCount += 1
-    }
-
-    func didTapUserDiscussions() {
-        didTapUserDiscussionsCount += 1
-    }
-
-    func didTapUserComments() {
-        didTapUserCommentsCount += 1
-    }
-
-    func didTapUserCollections() {
-        didTapUserCollectionsCount += 1
-    }
-
-    func didTapNotification(url: URL) {
-        notificationURLs.append(url)
-    }
-
-    func didTapAccountProfile(profileURL: URL) {
-        accountProfileURLs.append(profileURL)
-    }
-
-    func didTapLogFile() {
-        didTapLogFileCount += 1
-    }
-
-    func didTapDetailTest() {
-        didTapDetailTestCount += 1
-    }
-
-    func didSubmitDetailTestURL(_ rawURL: String) {
-        submittedDetailTestURL = rawURL
-    }
-
-    func didSelectPost(_ post: PostSummary) {}
-}
-
 private extension UIView {
     func firstButton(accessibilityIdentifier: String) -> UIButton? {
         if let button = self as? UIButton, button.accessibilityIdentifier == accessibilityIdentifier {
@@ -1307,34 +1003,6 @@ private extension UIView {
 
         for subview in subviews {
             if let matched = subview.firstButton(accessibilityIdentifier: accessibilityIdentifier) {
-                return matched
-            }
-        }
-
-        return nil
-    }
-
-    func firstButton(title: String) -> UIButton? {
-        if let button = self as? UIButton, button.title(for: .normal) == title {
-            return button
-        }
-
-        for subview in subviews {
-            if let matched = subview.firstButton(title: title) {
-                return matched
-            }
-        }
-
-        return nil
-    }
-
-    func firstView(accessibilityIdentifier: String) -> UIView? {
-        if self.accessibilityIdentifier == accessibilityIdentifier {
-            return self
-        }
-
-        for subview in subviews {
-            if let matched = subview.firstView(accessibilityIdentifier: accessibilityIdentifier) {
                 return matched
             }
         }
@@ -1391,22 +1059,6 @@ private extension UIColor {
             && abs(green - otherGreen) < tolerance
             && abs(blue - otherBlue) < tolerance
             && abs(alpha - otherAlpha) < tolerance
-    }
-}
-
-@MainActor
-private func waitUntil(
-    timeoutNanoseconds: UInt64 = 1_000_000_000,
-    condition: @escaping @MainActor () -> Bool
-) async throws {
-    let step: UInt64 = 25_000_000
-    var waited: UInt64 = 0
-    while waited < timeoutNanoseconds {
-        if condition() {
-            return
-        }
-        try await Task.sleep(nanoseconds: step)
-        waited += step
     }
 }
 

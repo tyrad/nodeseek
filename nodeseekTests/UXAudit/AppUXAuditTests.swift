@@ -127,7 +127,7 @@ final class AppUXAuditTests: XCTestCase {
         XCTAssertEqual(composeButton.alpha, 0, accuracy: 0.01, "前置条件：上推后发帖按钮应已收起")
 
         let other = try XCTUnwrap(
-            uxDescendants(of: viewController.view).compactMap { $0 as? CategoryTabButton }.first { $0.category == .daily }
+            uxDescendants(of: viewController.view).compactMap { $0 as? UIButton }.first { $0.accessibilityIdentifier == "home-tab-daily" }
         )
         other.sendActions(for: .touchUpInside)
 

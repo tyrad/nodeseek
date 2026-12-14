@@ -28,8 +28,14 @@ extension PostListViewController: PostPageContainerViewControllerDelegate {
         _ containerView: PostPageContainerViewController,
         didScrollTo category: PostListCategoryItem
     ) {
-        syncSelectedCategoryFromPageContainerIfNeeded(category)
-        renderSortMode(containerView.sortMode(for: category))
+        guard category == selectedCategory else {
+            syncSelectedCategoryFromPageContainerIfNeeded(category)
+            return
+        }
+        let mode = containerView.sortMode(for: category)
+        if mode != currentSortMode {
+            renderSortMode(mode)
+        }
     }
 
     func postPageContainerViewController(
@@ -54,12 +60,5 @@ extension PostListViewController: PostPageContainerViewControllerDelegate {
         guard layout == .reading else { return }
         menuButtonFeedbackGenerator.impactOccurred()
         sideMenuViewController.show(animated: true)
-    }
-
-    private func syncSelectedCategoryFromPageContainerIfNeeded(_ category: PostListCategoryItem) {
-        guard category != selectedCategory else { return }
-        selectedCategory = category
-        applySelectedCategory(category, syncPage: false, pageAnimated: false)
-        presenter.didSelectCategory(category)
     }
 }
