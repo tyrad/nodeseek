@@ -33,6 +33,7 @@ final class DetailBlockStack: UIStackView {
         var selectedTabs: [Int: Int] = [:]
         // 按楼层保留报告原始尺寸，复用或宽度变化时直接按当前栏宽占位。
         var terminalSizes: [String: CGSize] = [:]
+        var votes: [Int: DetailVoteView.State] = [:]
     }
     var disclosureState = DisclosureState()
     weak var viewport: UIView?
@@ -567,9 +568,16 @@ final class DetailBlockStack: UIStackView {
             case .stardust(let receipt):
                 stack.addArrangedSubview(DetailStardustView(receipt: receipt, open: open))
             case .vote(let id):
+                let state = disclosureState.votes[id] ?? DetailVoteView.State(id: id, service: voteService)
+                disclosureState.votes[id] = state
                 weak var height: NSLayoutConstraint?
-                let view = DetailVoteView(id: id, service: voteService) { [weak self] value in height?.constant = value; self?.onSizeChange?() }
-                height = attach(view, to: stack, height: 65)
+                let view = DetailVoteView(state: state) { [weak self] value in
+                    guard let height, height.constant != value else { return }
+                    height.constant = value
+                    self?.onSizeChange?()
+                }
+                // 复用时第一次量楼层就要包含完整选项，避免先缩回占位高度。
+                height = attach(view, to: stack, height: view.measuredHeight(width: width))
             case .terminal(let terminal):
                 weak var height: NSLayoutConstraint?
                 let view = DetailTerminalView(terminal: terminal, onImageTapped: photos) { [weak self, disclosureState] original in

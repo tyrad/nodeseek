@@ -4,6 +4,63 @@ import XCTest
 
 @MainActor
 final class VoteLayoutRegressionTests: XCTestCase {
+    func testRebuildingFloorKeepsContentBelowVoteInPlaceDuringRefresh() async throws {
+        let settings = AppTextSizeSettings.shared
+        let original = settings.pointOffset
+        defer { settings.setPointOffset(original) }
+        for offset in [AppTextSizeSettings.defaultPointOffset, AppTextSizeSettings.maximumPointOffset] {
+            settings.setPointOffset(offset)
+            try await checkVotePositionAfterReuse()
+        }
+    }
+
+    private func checkVotePositionAfterReuse() async throws {
+        let service = VoteTestService()
+        service.vote = NodeSeekVote(id: 3260, title: "投票", multiple: false, isPublic: true, locked: false,
+                                    items: (1...6).map { .init(vote_item_id: $0, text: "选项\($0)", voted: false, count: nil) })
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+
+        let state = DetailBlockStack.DisclosureState()
+        func attachBody() -> DetailBlockStack {
+            let body = DetailBlockStack()
+            body.axis = .vertical
+            body.voteService = service
+            body.disclosureState = state
+            body.appendLegacy([.vote(3260)], to: body, width: 340)
+            let following = UILabel()
+            following.text = "投票后的正文"
+            body.addArrangedSubview(following)
+            body.translatesAutoresizingMaskIntoConstraints = false
+            controller.view.addSubview(body)
+            NSLayoutConstraint.activate([
+                body.widthAnchor.constraint(equalToConstant: 340),
+                body.topAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.topAnchor),
+                body.leadingAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.leadingAnchor)
+            ])
+            return body
+        }
+        let first = attachBody()
+        let card = try XCTUnwrap(first.arrangedSubviews.first as? DetailVoteView)
+        await settle { card.model.vote != nil && card.bounds.height > 400 }
+        let position = try XCTUnwrap(first.arrangedSubviews.last).frame.minY
+        first.removeFromSuperview()
+
+        service.loadDelayNanoseconds = 350_000_000
+        let rebuilt = attachBody()
+        let refreshed = try XCTUnwrap(rebuilt.arrangedSubviews.first as? DetailVoteView)
+        let following = try XCTUnwrap(rebuilt.arrangedSubviews.last)
+        await settle { service.loadCount == 2 && refreshed.bounds.height > 0 }
+        XCTAssertTrue(refreshed.model.busy)
+        XCTAssertEqual(following.frame.minY, position, accuracy: 0.5)
+        await settle { !refreshed.model.busy && refreshed.bounds.height > 400 }
+        XCTAssertEqual(following.frame.minY, position, accuracy: 0.5)
+    }
+
     func testDelayedVoteExpandsRealPostBodyCellWithoutOverlappingFollowingContent() async throws {
         let service = VoteTestService()
         service.loadDelayNanoseconds = 350_000_000
