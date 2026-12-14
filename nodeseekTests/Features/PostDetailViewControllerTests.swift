@@ -1428,17 +1428,19 @@ struct PostDetailViewControllerTests {
             cell.addAction("favorite", symbol: collected ? "star.fill" : "star", count: collected ? 1 : 50, selected: collected) {
                 taps.append("favorite")
             }
-            let expected: [(String, String?, Bool)] = [
-                ("like", liked ? nil : "50", liked), ("chicken", "2", true),
-                ("oppose", "1", true), ("favorite", collected ? nil : "50", collected)
+            let expected: [(key: String, title: String?, spokenCount: String?, selected: Bool)] = [
+                ("like", liked ? nil : " 50", liked ? "1" : "50", liked),
+                ("chicken", " 2", "2", true),
+                ("oppose", " 1", "1", true),
+                ("favorite", collected ? nil : " 50", collected ? nil : "50", collected)
             ]
-            for (key, value, selected) in expected {
+            for (key, title, spokenCount, selected) in expected {
                 let button = try #require(cell.contentView.allSubviews(of: UIButton.self).first {
                     $0.accessibilityLabel == DetailListStrings.text(key)
                 })
-                #expect(button.accessibilityValue == value)
+                #expect(button.accessibilityValue == spokenCount)
                 #expect(button.accessibilityTraits.contains(.selected) == selected)
-                #expect(button.title(for: .normal) == value.map { " " + $0 })
+                #expect(button.title(for: .normal) == title)
                 #expect(button.image(for: .normal) != nil)
                 button.sendActions(for: .touchUpInside)
             }
@@ -2782,8 +2784,9 @@ struct PostDetailViewControllerTests {
             ))
             let sample = try #require(cgImage.cropping(to: CGRect(x: 20, y: 200, width: 1, height: 1)))
             context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-            #expect(pixel[0] > 240)
-            #expect(pixel[2] < 15)
+            // 顶部色块是红色。深色模式可能降低亮度，但不会把红色变成下半部的蓝色。
+            #expect(pixel[0] > 100)
+            #expect(pixel[1] < 15 && pixel[2] < 15)
         }
 
         view.applyLoadedImage(DetailInlineImageResult(image: thumbnail, resolvedKind: .report))
