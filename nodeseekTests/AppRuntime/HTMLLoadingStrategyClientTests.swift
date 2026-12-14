@@ -107,6 +107,133 @@ struct HTMLLoadingStrategyClientTests {
         ])
     }
 
+    @Test func persistentCloudflareSharesFourMinuteCooldownAcrossPages() async throws {
+        let listURL = NodeSeekSite.defaultPostListURL
+        let detailURL = NodeSeekSite.postURL(id: "703863", page: 1)
+        let list = HTMLResponse(
+            statusCode: 200, headers: [:], finalURL: listURL,
+            html: try FixtureLoader.html(named: "page-1")
+        )
+        let detail = HTMLResponse(
+            statusCode: 200, headers: [:], finalURL: detailURL,
+            html: try FixtureLoader.html(named: "post-703863-1")
+        )
+        var now = Date(timeIntervalSince1970: 1_000)
+        let cooldown = CloudflareCooldown(now: { now })
+        let listClient = try makeChallengedClient(webPage: list, cooldown: cooldown)
+        _ = try await listClient.get(listURL)
+
+        let events = StrategyEventRecorder()
+        let detailClient = WebViewFallbackHTMLClient(
+            primaryClient: QueueHTMLClient(responses: [detail], label: "primary", events: events),
+            fallbackClient: QueueHTMLClient(responses: [detail, detail], label: "fallback", events: events),
+            cookieSession: StrategySpyCookieSession(events: events),
+            cooldown: cooldown
+        )
+        _ = try await detailClient.get(detailURL)
+        now.addTimeInterval(239)
+        _ = try await detailClient.get(detailURL)
+        #expect(await events.recordedEvents() == ["fallback.get", "fallback.get"])
+
+        now.addTimeInterval(1)
+        _ = try await detailClient.get(detailURL)
+        #expect(await events.recordedEvents() == ["fallback.get", "fallback.get", "prepare-http", "primary.get"])
+    }
+
+    @Test func successfulRetryAndPlainServiceErrorsKeepHTTPFirst() async throws {
+        let url = NodeSeekSite.defaultPostListURL
+        let challenge = HTMLResponse(statusCode: 403, headers: ["CF-Mitigated": "challenge"], finalURL: url, html: "")
+        let unavailable = HTMLResponse(statusCode: 503, headers: [:], finalURL: url, html: "Service Unavailable")
+        let page = HTMLResponse(statusCode: 200, headers: [:], finalURL: url, html: try FixtureLoader.html(named: "page-1"))
+        for responses in [[challenge, page], [unavailable, unavailable]] {
+            let events = StrategyEventRecorder()
+            let client = WebViewFallbackHTMLClient(
+                primaryClient: QueueHTMLClient(responses: responses + [page], label: "primary", events: events),
+                fallbackClient: QueueHTMLClient(responses: [page], label: "fallback", events: events),
+                cookieSession: nil
+            )
+            _ = try await client.get(url)
+            _ = try await client.get(url)
+            #expect(await events.recordedEvents() == ["primary.get", "fallback.get", "primary.get", "primary.get"])
+        }
+    }
+
+    @Test(arguments: ["post-list-basic", "page-1"])
+    func loadsPostsFromWebViewWhenHTTPRetryHitsCloudflare(_ fixture: String) async throws {
+        let url = NodeSeekSite.defaultPostListURL
+        let webPage = HTMLResponse(
+            statusCode: 200, headers: [:], finalURL: url,
+            html: try FixtureLoader.html(named: fixture)
+        )
+        let client = try makeChallengedClient(webPage: webPage)
+        let service = NodeSeekService(htmlClient: client, currentAccountStore: nil)
+
+        guard case .value(let posts) = try await service.loadPostList() else {
+            Issue.record("HTTP 重试仍需验证时应解析网页中的帖子")
+            return
+        }
+        #expect(!posts.isEmpty)
+        if fixture == "post-list-basic" {
+            #expect(posts.first?.id == "123")
+        }
+    }
+
+    @Test func preservesChallengeWhenWebViewHasNoUsablePage() async throws {
+        let url = NodeSeekSite.defaultPostListURL
+        let list = try FixtureLoader.html(named: "page-1")
+        let challenge = try FixtureLoader.html(named: "cloudflare-challenge")
+        for webPage in [
+            HTMLResponse(statusCode: 200, headers: [:], finalURL: url, html: "<html></html>"),
+            HTMLResponse(statusCode: 200, headers: [:], finalURL: url, html: challenge),
+            HTMLResponse(statusCode: 500, headers: [:], finalURL: url, html: list),
+            HTMLResponse(statusCode: 200, headers: [:], finalURL: NodeSeekSite.loginURL, html: list)
+        ] {
+            let client = try makeChallengedClient(webPage: webPage)
+            let result = try await client.get(url)
+            #expect(ChallengeDetector().detect(response: result) == .cloudflare(url))
+            #expect(result.statusCode == 403)
+        }
+    }
+
+    @Test func usesDetailPageOnlyWhenRetryIsStillBlocked() async throws {
+        let url = NodeSeekSite.postURL(id: "703863", page: 1)
+        let webPage = HTMLResponse(
+            statusCode: 200, headers: [:], finalURL: url,
+            html: try FixtureLoader.html(named: "post-703863-1")
+        )
+        let blocked = HTMLResponse(statusCode: 403, headers: [:], finalURL: url, html: "Forbidden")
+        let blockedClient = try makeChallengedClient(webPage: webPage, retry: blocked)
+        let detail = try await blockedClient.get(url)
+        #expect(detail.html == webPage.html)
+
+        let login = HTMLResponse(
+            statusCode: 404, headers: [:], finalURL: url,
+            html: try FixtureLoader.html(named: "post-login-required")
+        )
+        let client = try makeChallengedClient(webPage: webPage, retry: login)
+        let result = try await client.get(url)
+        #expect(ChallengeDetector().detect(response: result) == .loginRequired(url))
+    }
+
+    private func makeChallengedClient(
+        webPage: HTMLResponse,
+        retry: HTMLResponse? = nil,
+        cooldown: CloudflareCooldown? = nil
+    ) throws -> WebViewFallbackHTMLClient {
+        let events = StrategyEventRecorder()
+        let challenge = HTMLResponse(
+            statusCode: 403, headers: ["cf-mitigated": "challenge"],
+            finalURL: retry?.finalURL ?? NodeSeekSite.defaultPostListURL,
+            html: try FixtureLoader.html(named: "cloudflare-challenge")
+        )
+        return WebViewFallbackHTMLClient(
+            primaryClient: QueueHTMLClient(responses: [challenge, retry ?? challenge], label: "primary", events: events),
+            fallbackClient: QueueHTMLClient(responses: [webPage], label: "fallback", events: events),
+            cookieSession: StrategySpyCookieSession(events: events),
+            cooldown: cooldown
+        )
+    }
+
     @Test func httpWithFallbackDoesNotUseWebViewForLoginRequired() async throws {
         let url = URL(string: "https://www.nodeseek.com/post-704286-1")!
         let events = StrategyEventRecorder()
