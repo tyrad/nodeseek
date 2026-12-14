@@ -206,6 +206,35 @@ struct SearchViewControllerTests {
         #expect(abs(try inputRowTop(in: viewController.view) - initialTop) < 0.5)
     }
 
+    @Test(arguments: [false, true])
+    func postSearchOffersLoginForGuestOrExpiredSession(cachedLogin: Bool) async throws {
+        let redirect = try #require(URL(string: "https://www.google.com/search?q=site%3Awww.nodeseek.com&q=surge"))
+        let client = StaticSearchHTMLClient(html: "<html></html>", finalURL: redirect, expectsRequest: cachedLogin)
+        let controller = SearchViewController(
+            service: NodeSeekService(htmlClient: client, parser: EmptyPostListParser()),
+            searchHistoryStore: makeSearchHistoryStore(),
+            searchPreferenceStore: makeSearchPreferenceStore(),
+            isLoggedIn: { cachedLogin }
+        )
+        let navigation = UINavigationController(rootViewController: controller)
+        controller.loadViewIfNeeded()
+        let field = try #require(controller.view.firstTextField(accessibilityIdentifier: "search-keyword-text-field"))
+        field.text = "surge"
+        let submit = try #require(controller.view.firstButton(accessibilityIdentifier: "search-submit-button"))
+        submit.sendActions(for: .touchUpInside)
+
+        let message = try #require(controller.view.firstView(accessibilityIdentifier: "post-list-first-page-error"))
+        try await waitUntil { !message.isHidden }
+        #expect(controller.view.firstLabel(text: NSLocalizedString("登录后才能搜索帖子", tableName: "Search", comment: "")) != nil)
+        #expect(controller.view.firstButton(accessibilityIdentifier: "post-list-first-page-retry-button")?.isHidden == true)
+        let login = try #require(controller.view.firstButton(accessibilityIdentifier: "post-list-first-page-web-button"))
+        #expect(!login.isHidden)
+        #expect(login.configuration?.title == NSLocalizedString("去登录", tableName: "Search", comment: ""))
+        login.sendActions(for: .touchUpInside)
+        #expect(navigation.topViewController is LoginWebViewController)
+        #expect(field.text == "surge")
+    }
+
     @Test func emptySearchShowsSiteNoticeWithoutRetry() async throws {
         let html = """
         <html><body><div id="nsk-body-left"><div style="min-height:300px;"><div> 搜索词太短😭 </div></div><div id="nsk-body-left-block"></div></div></body></html>
@@ -217,7 +246,8 @@ struct SearchViewControllerTests {
         let viewController = SearchViewController(
             service: service,
             searchHistoryStore: makeSearchHistoryStore(),
-            searchPreferenceStore: makeSearchPreferenceStore()
+            searchPreferenceStore: makeSearchPreferenceStore(),
+            isLoggedIn: { true }
         )
         viewController.loadViewIfNeeded()
         let keywordTextField = try #require(viewController.view.firstTextField(accessibilityIdentifier: "search-keyword-text-field"))
@@ -228,6 +258,7 @@ struct SearchViewControllerTests {
 
         try await waitUntil { !messageView.isHidden }
         #expect(viewController.view.firstLabel(text: "搜索词太短😭") != nil)
+        #expect(viewController.view.firstButton(accessibilityIdentifier: "post-list-first-page-web-button")?.isHidden == true)
         #expect(viewController.view.firstButton(accessibilityIdentifier: "post-list-first-page-retry-button")?.isHidden == true)
         #expect(viewController.view.firstLabel(text: NSLocalizedString("加载失败", tableName: "Search", comment: ""))?.isHidden == true)
         #expect(viewController.presentedViewController == nil)
@@ -542,12 +573,15 @@ private func waitUntil(timeout: TimeInterval = 2, _ condition: () -> Bool) async
 
 private struct StaticSearchHTMLClient: HTMLClient {
     let html: String
+    var finalURL: URL? = nil
+    var expectsRequest = true
 
     func get(_ url: URL) async throws -> HTMLResponse {
-        HTMLResponse(
+        #expect(expectsRequest, "游客提交搜索时不应请求帖子")
+        return HTMLResponse(
             statusCode: 200,
             headers: [:],
-            finalURL: url,
+            finalURL: finalURL ?? url,
             html: html
         )
     }

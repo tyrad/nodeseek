@@ -13,6 +13,8 @@
 "输入用户名" = "Username";
 "用谷歌搜索本站" = "Search this site with Google";
 "选择分类" = "Category";
+"登录后才能搜索帖子" = "Sign in to search for posts.";
+"去登录" = "Sign In";
 "登录后才能搜索用户" = "Sign in to search for users.";
 "未找到相关帖子，换个关键词试试" = "No posts found. Try another keyword.";
 "未找到用户，换个关键词试试" = "No users found. Try another keyword.";

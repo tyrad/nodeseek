@@ -8,6 +8,8 @@ import WebKit
 
 final class LoginWebViewController: BaseWebViewController {
     private let onClose: @MainActor () -> Void
+    private let onlyAfterLogin: Bool
+    private var didLogin = false
     private var isClosing = false
     private var loginDetectionTask: Task<Void, Never>?
     private let readsAccountOnClose: Bool
@@ -48,9 +50,11 @@ final class LoginWebViewController: BaseWebViewController {
         cookieSession: NodeSeekCookieSessionManaging? = nil,
         automaticallyLoadsPage: Bool = true,
         readsAccountOnClose: Bool = true,
+        onlyAfterLogin: Bool = false,
         onClose: @escaping @MainActor () -> Void = {}
     ) {
         self.onClose = onClose
+        self.onlyAfterLogin = onlyAfterLogin
         self.readsAccountOnClose = readsAccountOnClose
         super.init(
             initialURL: NodeSeekSite.loginURL,
@@ -64,14 +68,18 @@ final class LoginWebViewController: BaseWebViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    static func open(from source: UIViewController?, onClose: @escaping @MainActor () -> Void = {}) {
+    static func open(
+        from source: UIViewController?,
+        onlyAfterLogin: Bool = false,
+        onClose: @escaping @MainActor () -> Void = {}
+    ) {
         guard let source, source.presentedViewController == nil else { return }
+        let login = LoginWebViewController(onlyAfterLogin: onlyAfterLogin, onClose: onClose)
         if let navigation = source.navigationController {
             guard !navigation.viewControllers.contains(where: { $0 is LoginWebViewController }),
                   navigation.presentedViewController == nil else { return }
-            navigation.pushViewController(LoginWebViewController(onClose: onClose), animated: true)
+            navigation.pushViewController(login, animated: true)
         } else {
-            let login = LoginWebViewController(onClose: onClose)
             source.present(UINavigationController(rootViewController: login), animated: true)
         }
     }
@@ -195,6 +203,7 @@ final class LoginWebViewController: BaseWebViewController {
     private func saveLoggedInAccount(_ account: AccountResponse) async {
         await CurrentAccountStore.shared.save(account)
         await AccountsModule.adoptAfterDirectLogin(account: account)
+        didLogin = true
         NotificationCenter.default.post(name: .nodeSeekAccountSessionDidChange, object: nil)
     }
 
@@ -231,21 +240,23 @@ final class LoginWebViewController: BaseWebViewController {
     }
 
     private func closeSelf() {
+        // 本地账号快照可能已过期，续搜等操作只认本次登录页确认的结果。
+        let completion = onlyAfterLogin && !didLogin ? nil : onClose
         if let navigationController, navigationController.viewControllers.first !== self {
             navigationController.popViewController(animated: true)
             if let coordinator = navigationController.transitionCoordinator {
-                coordinator.animate(alongsideTransition: nil) { [onClose] _ in onClose() }
+                coordinator.animate(alongsideTransition: nil) { _ in completion?() }
             } else {
-                onClose()
+                completion?()
             }
             return
         }
 
         let container = navigationController ?? self
         if container.presentingViewController != nil {
-            container.dismiss(animated: true, completion: onClose)
+            container.dismiss(animated: true, completion: completion)
         } else {
-            onClose()
+            completion?()
         }
     }
 }

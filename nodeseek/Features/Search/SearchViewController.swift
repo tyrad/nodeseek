@@ -22,6 +22,7 @@ final class SearchViewController: UIViewController {
     private let searchPreferenceStore: SearchPreferenceStore
     private let userSearcher: any UserSearchLoading
     private let isLoggedIn: @MainActor () async -> Bool
+    private let isLoggedInForPostSearch: @MainActor () async -> Bool
     private let categories = PostListCategory.allCases.filter { category in
         category != .df && category != .award
     }
@@ -316,6 +317,8 @@ final class SearchViewController: UIViewController {
         self.searchPreferenceStore = searchPreferenceStore
         self.userSearcher = userSearcher ?? NodeSeekUserContentClient()
         self.isLoggedIn = isLoggedIn ?? { await TabLayoutAccountGate.isLoggedIn() }
+        // 提交帖子搜索时直接读取本机账号，避免游客先等待一次首页请求。
+        self.isLoggedInForPostSearch = isLoggedIn ?? { await CurrentAccountStore.shared.snapshot()?.account.isLoggedIn == true }
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -762,7 +765,6 @@ final class SearchViewController: UIViewController {
         listView.searchHighlightTerms = SearchKeywordHighlighter.terms(from: request.query)
         listView.hideFirstPageError()
         listView.hideLoadingMore()
-        listView.showLoadingSkeleton()
         load(page: 1, request: request, isLoadMore: false, isRefresh: false)
     }
 
@@ -782,7 +784,6 @@ final class SearchViewController: UIViewController {
             isLoadingFirstPage = true
             listView.setItems([])
             listView.hideFirstPageError()
-            listView.showLoadingSkeleton()
         }
         load(page: 1, request: request, isLoadMore: false, isRefresh: isRefresh)
     }
@@ -805,37 +806,59 @@ final class SearchViewController: UIViewController {
         let generation = requestGeneration
         loadTask = Task { [weak self] in
             guard let self else { return }
+            if page == 1 {
+                let loggedIn = await self.isLoggedInForPostSearch()
+                guard generation == self.requestGeneration else { return }
+                guard loggedIn else {
+                    self.showLoginRequired()
+                    return
+                }
+                if !isRefresh { self.listView.showLoadingSkeleton() }
+            }
             do {
-                let searchPage = try await self.loadPosts(page: page, request: request)
-                await MainActor.run {
+                let result = try await self.service.loadSearchResults(query: request.query, page: page, category: request.category)
+                guard generation == self.requestGeneration else { return }
+                switch result {
+                case .value(let searchPage):
+                    await self.sessionStore.recordSuccess()
                     guard generation == self.requestGeneration else { return }
                     self.handleLoadedPosts(searchPage, page: page, request: request, isLoadMore: isLoadMore, isRefresh: isRefresh)
+                case .challenge(let challenge):
+                    let message = await self.sessionStore.recordChallenge(challenge)
+                    guard generation == self.requestGeneration else { return }
+                    if case .loginRequired = challenge {
+                        self.showLoginRequired()
+                    } else {
+                        self.handleLoadFailure(message, request: request, isLoadMore: isLoadMore, isRefresh: isRefresh)
+                    }
                 }
             } catch is CancellationError {
                 // 被新请求取消，状态由新请求负责更新。
                 return
             } catch {
-                await MainActor.run {
-                    guard generation == self.requestGeneration else { return }
-                    self.handleLoadFailure(error.localizedDescription, request: request, isLoadMore: isLoadMore, isRefresh: isRefresh)
-                }
+                guard generation == self.requestGeneration else { return }
+                self.handleLoadFailure(error.localizedDescription, request: request, isLoadMore: isLoadMore, isRefresh: isRefresh)
             }
         }
     }
 
-    private func loadPosts(page: Int, request: SearchRequest) async throws -> NodeSeekSearchPage {
-        let result = try await service.loadSearchResults(
-            query: request.query,
-            page: page,
-            category: request.category
-        )
-        switch result {
-        case .value(let searchPage):
-            await sessionStore.recordSuccess()
-            return searchPage
-        case .challenge(let challenge):
-            let message = await sessionStore.recordChallenge(challenge)
-            throw SearchLoadError.challengeRequired(message)
+    private func showLoginRequired() {
+        isLoadingFirstPage = false
+        isLoadingMore = false
+        isRefreshing = false
+        hasMorePages = false
+        items = []
+        loadedIDs = []
+        let message = NSLocalizedString("登录后才能搜索帖子", tableName: "Search", comment: "")
+        let title = NSLocalizedString("去登录", tableName: "Search", comment: "")
+        listView.showEmptyMessage(message, action: (title, { [weak self] in self?.openLoginForSearch() }))
+    }
+
+    private func openLoginForSearch() {
+        let generation = requestGeneration
+        LoginWebViewController.open(from: self, onlyAfterLogin: true) { [weak self] in
+            guard let self, generation == self.requestGeneration, self.selectedScope == .post else { return }
+            self.reloadFirstPageForActiveRequest(isRefresh: false)
         }
     }
 
@@ -974,17 +997,6 @@ extension SearchViewController: PostListViewDelegate {
 
     func postListView(_ listView: PostListView, didApproachBottomAt index: Int, totalCount: Int) {
         loadMoreIfNeeded(currentIndex: index, totalCount: totalCount)
-    }
-}
-
-private enum SearchLoadError: LocalizedError {
-    case challengeRequired(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .challengeRequired(let message):
-            return message
-        }
     }
 }
 

@@ -42,6 +42,7 @@ struct LoginWebViewControllerTests {
         window.rootViewController = navigation
         window.isHidden = false
         defer { window.isHidden = true }
+        window.layoutIfNeeded()
 
         var sourceWasReady: Bool?
         let login = LoginWebViewController(
@@ -58,7 +59,13 @@ struct LoginWebViewControllerTests {
                 }
             }
         }
-        login.loadViewIfNeeded()
+        // 等非动画入栈真正显示后再点关闭，避免在首次布局前发起反向转场。
+        window.layoutIfNeeded()
+        for _ in 0..<100 where login.viewIfLoaded?.window == nil || navigation.transitionCoordinator != nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        try #require(login.viewIfLoaded?.window === window)
+        try #require(navigation.transitionCoordinator == nil)
         let close = try #require(login.navigationItem.rightBarButtonItem)
         _ = (close.target as AnyObject).perform(try #require(close.action))
         for _ in 0..<150 where sourceWasReady == nil {
@@ -67,11 +74,13 @@ struct LoginWebViewControllerTests {
         #expect(sourceWasReady == true)
     }
 
-    @Test func successfulLoginClosesOnlyOnce() async throws {
+    @Test(arguments: [false, true])
+    func successfulLoginClosesOnlyOnce(onlyAfterLogin: Bool) async throws {
         let cookieSession = SpyLoginCookieSession()
         var closeCount = 0
         let controller = LoginWebViewController(
-            cookieSession: cookieSession, automaticallyLoadsPage: false, readsAccountOnClose: false
+            cookieSession: cookieSession, automaticallyLoadsPage: false, readsAccountOnClose: false,
+            onlyAfterLogin: onlyAfterLogin
         ) { closeCount += 1 }
         controller.loadViewIfNeeded()
         let html = """
@@ -104,10 +113,14 @@ struct LoginWebViewControllerTests {
         #expect(controller.navigationItem.rightBarButtonItem?.isEnabled == true)
     }
 
-    @Test func closeSyncsCookiesAndCallsCompletion() async throws {
+    @Test(arguments: [false, true])
+    func cancelSyncsCookiesAndRespectsLoginRequirement(onlyAfterLogin: Bool) async throws {
         let cookieSession = SpyLoginCookieSession()
         var closeCount = 0
-        let viewController = LoginWebViewController(cookieSession: cookieSession, readsAccountOnClose: false) {
+        let viewController = LoginWebViewController(
+            cookieSession: cookieSession, automaticallyLoadsPage: false, readsAccountOnClose: false,
+            onlyAfterLogin: onlyAfterLogin
+        ) {
             closeCount += 1
         }
         viewController.loadViewIfNeeded()
@@ -118,7 +131,7 @@ struct LoginWebViewControllerTests {
         try await Task.sleep(nanoseconds: 120_000_000)
 
         #expect(cookieSession.captureWebViewSessionCount == 1)
-        #expect(closeCount == 1)
+        #expect(closeCount == (onlyAfterLogin ? 0 : 1))
     }
 
     @Test func closeStillCompletesWhenPageAccountCannotBeRead() async throws {

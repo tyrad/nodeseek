@@ -90,7 +90,6 @@ final class PostListView: UIView {
 
     private lazy var webButton: UIButton = {
         var config = UIButton.Configuration.filled()
-        config.title = NSLocalizedString("challenge.action", tableName: "PostList", comment: "")
         config.cornerStyle = .capsule
         config.buttonSize = .large
         config.setTitleFont(AppTypography.font(.body))
@@ -208,24 +207,26 @@ final class PostListView: UIView {
     }
 
     func showFirstPageError(message: String, webAction: (() -> Void)? = nil) {
-        showFirstPageMessage(message, isError: true, webAction: webAction)
+        let action = webAction.map { (NSLocalizedString("challenge.action", tableName: "PostList", comment: ""), $0) }
+        showFirstPageMessage(message, isError: true, action: action)
     }
 
     /// 没有内容时的说明文字（如搜索词太短），不是加载失败，不显示标题和重试按钮。
-    func showEmptyMessage(_ message: String) {
-        showFirstPageMessage(message, isError: false)
+    func showEmptyMessage(_ message: String, action: (title: String, handler: () -> Void)? = nil) {
+        showFirstPageMessage(message, isError: false, action: action)
     }
 
-    private func showFirstPageMessage(_ message: String, isError: Bool, webAction: (() -> Void)? = nil) {
+    private func showFirstPageMessage(_ message: String, isError: Bool, action: (title: String, handler: () -> Void)?) {
         displayMode = .firstPageError
         items = []
         lastBatchFetchRequestedItemCount = nil
         hideLoadingMore()
         hideRefreshing()
         errorTitleLabel.isHidden = !isError
-        self.webAction = webAction
-        webButton.isHidden = webAction == nil
-        var retryConfiguration: UIButton.Configuration = webAction == nil ? .filled() : .plain()
+        webAction = action?.handler
+        webButton.configuration?.title = action?.title
+        webButton.isHidden = action == nil
+        var retryConfiguration: UIButton.Configuration = action == nil ? .filled() : .plain()
         retryConfiguration.title = NSLocalizedString("重试", tableName: "Search", comment: "")
         retryConfiguration.cornerStyle = .capsule
         retryConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)

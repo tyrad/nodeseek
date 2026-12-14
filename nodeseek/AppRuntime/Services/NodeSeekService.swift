@@ -64,6 +64,12 @@ struct NodeSeekService: Sendable {
         let response = try await htmlClient.get(targetURL)
         AppLog.info(.service, "搜索抓取返回 category=\(category.rawValue), page=\(page), status=\(response.statusCode), htmlLength=\(response.html.utf8.count), finalURL=\(response.finalURL.absoluteString)")
 
+        // 登录失效时站点会跳到 Google 搜索，即使返回 200 也不是站内空结果。
+        if let host = response.finalURL.host?.lowercased(),
+           (host == "www.google.com" || host == "google.com"), response.finalURL.path == "/search" {
+            return .challenge(.loginRequired(targetURL))
+        }
+
         let parsePage: @Sendable (HTMLResponse) throws -> NodeSeekSearchPage = { [parser] response in
             let posts = try parser.parsePostList(html: response.html)
             // 只有没帖子时才需要站点提示（搜索词太短、未找到等）
