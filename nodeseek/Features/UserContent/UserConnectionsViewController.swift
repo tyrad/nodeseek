@@ -66,6 +66,8 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
             previous = table
         }
         previous?.trailingAnchor.constraint(equalTo: pager.contentLayoutGuide.trailingAnchor).isActive = true
+        NotificationCenter.default.addObserver(self, selector: #selector(appTextSizeDidChange),
+                                               name: AppTextSizeSettings.didChangeNotification, object: nil)
         model.onChange = { [weak self] kind in self?.render(kind) }
         UserConnectionKind.allCases.forEach(render)
         load(selectedKind)
@@ -137,6 +139,10 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
         if refresh { tasks[kind]?.cancel() }
         let model = model
         tasks[kind] = Task { await model.load(kind, refresh: refresh) }
+    }
+
+    @objc private func appTextSizeDidChange() {
+        UserConnectionKind.allCases.forEach(render)
     }
 
     private func render(_ kind: UserConnectionKind) {

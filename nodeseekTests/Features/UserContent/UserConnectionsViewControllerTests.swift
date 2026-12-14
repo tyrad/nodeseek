@@ -5,6 +5,10 @@ import XCTest
 @MainActor
 final class UserConnectionsViewControllerTests: XCTestCase {
     func testTabsRetainListsAndPositionAndOpenNativeProfile() async throws {
+        let settings = AppTextSizeSettings.shared
+        let originalOffset = settings.pointOffset
+        defer { settings.setPointOffset(originalOffset) }
+        settings.reset()
         let client = ConnectionsScreenClient()
         let controller = UserConnectionsViewController(client: client)
         let root = UIViewController()
@@ -18,6 +22,15 @@ final class UserConnectionsViewControllerTests: XCTestCase {
         window.rootViewController = navigation
         window.makeKeyAndVisible()
         defer { window.isHidden = true; previous?.makeKey() }
+        func waitForLayout(_ ready: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+            let deadline = Date().addingTimeInterval(5)
+            repeat {
+                window.layoutIfNeeded()
+                if ready() { return }
+                try await Task.sleep(nanoseconds: 20_000_000)
+            } while Date() < deadline
+            XCTFail("等待页面布局或转场完成超时", file: file, line: line)
+        }
         navigation.pushViewController(controller, animated: false)
         let table = try XCTUnwrap(tableView(in: controller, id: "connections-list-following"))
         let followers = try XCTUnwrap(tableView(in: controller, id: "connections-list-followers"))
@@ -25,7 +38,7 @@ final class UserConnectionsViewControllerTests: XCTestCase {
         let tabs = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UISegmentedControl }.first)
         for _ in 0..<100 where client.pending[.following] == nil { await Task.yield() }
         XCTAssertEqual(tabs.selectedSegmentIndex, 0)
-        try await Task.sleep(nanoseconds: 200_000_000)
+        try await waitForLayout { self.descendants(table).contains { $0 is UserListSkeletonView } }
         let skeleton = descendants(table).first { $0 is UserListSkeletonView }
         XCTAssertEqual(skeleton?.bounds.height, 544)
         capture(window, name: "connections-skeleton")
@@ -78,18 +91,27 @@ final class UserConnectionsViewControllerTests: XCTestCase {
         XCTAssertEqual(pager.contentOffset.x, pager.bounds.width, accuracy: 1)
         XCTAssertEqual(followers.numberOfRows(inSection: 0), 2)
         capture(window, name: "connections-followers-dark")
-        navigation.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge), forChild: controller)
-        followers.reloadData()
+        func followerNameLabel() throws -> UILabel {
+            let cell = try XCTUnwrap(followers.cellForRow(at: IndexPath(row: 0, section: 0)))
+            return try XCTUnwrap(descendants(cell).compactMap { $0 as? UILabel }.first { $0.text == "yaoguangting" })
+        }
+        let standardSize = try followerNameLabel().font.pointSize
+        settings.setPointOffset(AppTextSizeSettings.maximumPointOffset)
         window.layoutIfNeeded()
+        let name = try followerNameLabel()
+        XCTAssertEqual(name.font.pointSize, standardSize + AppTextSizeSettings.maximumPointOffset)
+        let needed = name.sizeThatFits(CGSize(width: name.bounds.width, height: .greatestFiniteMagnitude))
+        XCTAssertGreaterThanOrEqual(name.bounds.height + 1, needed.height)
         capture(window, name: "connections-large-text")
-        navigation.setOverrideTraitCollection(nil, forChild: controller)
-        followers.reloadData()
+        settings.reset()
         controller.tableView(followers, didSelectRowAt: IndexPath(row: 0, section: 0))
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertTrue(navigation.topViewController is UserProfileViewController)
+        try await waitForLayout {
+            navigation.visibleViewController is UserProfileViewController && navigation.transitionCoordinator == nil
+        }
         navigation.popViewController(animated: true)
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertTrue(navigation.topViewController === controller)
+        try await waitForLayout {
+            navigation.visibleViewController === controller && navigation.transitionCoordinator == nil
+        }
         XCTAssertEqual(tabs.selectedSegmentIndex, 1)
         XCTAssertEqual(followers.numberOfRows(inSection: 0), 2)
         XCTAssertEqual(pager.contentOffset.x, pager.bounds.width, accuracy: 1)

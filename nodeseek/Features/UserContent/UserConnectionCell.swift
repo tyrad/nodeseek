@@ -26,11 +26,8 @@ final class UserConnectionCell: UITableViewCell {
             avatar.widthAnchor.constraint(equalToConstant: 44),
             avatar.heightAnchor.constraint(equalToConstant: 44)
         ])
-        nameLabel.font = AppTypography.font(.headline)
         nameLabel.textColor = ReadingColors.text
-        bioLabel.font = AppTypography.font(.footnote)
         bioLabel.textColor = .secondaryLabel
-        statsLabel.font = AppTypography.font(.caption1)
         statsLabel.textColor = .secondaryLabel
         [nameLabel, bioLabel, statsLabel].forEach {
             $0.numberOfLines = 0
@@ -69,6 +66,9 @@ final class UserConnectionCell: UITableViewCell {
 
     func configure(_ record: UserConnectionRecord, isUpdatingFollow: Bool = false, showsFollowButton: Bool = true) {
         member = record
+        nameLabel.font = AppTypography.font(.headline)
+        bioLabel.font = AppTypography.font(.footnote)
+        statsLabel.font = AppTypography.font(.caption1)
         followButton.isHidden = !showsFollowButton
         configureFollowButton(followed: record.followed ?? false, busy: isUpdatingFollow)
         AvatarImageLoader.shared.cancel(on: avatar)
