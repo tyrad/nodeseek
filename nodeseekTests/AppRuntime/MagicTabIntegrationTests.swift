@@ -90,6 +90,21 @@ final class MagicTabIntegrationTests: XCTestCase {
         }
     }
 
+    func testTerminalPreviewFitsColumnWithinPixelBudget() {
+        func previewSide(width: Double, height: Double) -> Int {
+            let page = TerminalSnapshot.Page(url: baseURL, width: width, height: height)
+            return DetailTerminalView.previewPixelSide(for: page, pixelWidth: 358 * 3)
+        }
+
+        // 帖子 1131636 的回程报告，最长边限制为 2048 时只剩 432 像素宽。
+        XCTAssertEqual(previewSide(width: 1750, height: 8296), 5092)
+        XCTAssertEqual(previewSide(width: 1750, height: 106), 1074)
+        XCTAssertEqual(previewSide(width: 800, height: 1200), 1200)
+
+        let longSide = previewSide(width: 1000, height: 16000)
+        XCTAssertEqual(longSide, Int(sqrt(6_000_000.0 * 16)))
+    }
+
     func testReportViewsReusePreviewOnlyForSameContentAndSize() async throws {
         let window = makeWindow(controller: UIViewController())
         defer { window.isHidden = true; window.rootViewController = nil }
