@@ -397,7 +397,11 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         cell.body.onStickerSizeChange = { [weak self, weak cell] in
             guard let self, cell?.request == request else { return }
             self.cache.removeObject(forKey: key as NSString)
-            self.refresh(key)
+            // GIF 命中内存缓存时，UIKit 可能还在预取这个单元格；返回单元格后才能重配楼层。
+            DispatchQueue.main.async { [weak self, weak cell] in
+                guard cell?.request == request else { return }
+                self?.refresh(key)
+            }
         }
         if let comment {
             cell.configureAuthor(name: comment.authorName, avatarURL: comment.avatarURL, profileURL: comment.authorProfileURL) { [weak page] in page?.openUserInfo(profileURL: $0) }
