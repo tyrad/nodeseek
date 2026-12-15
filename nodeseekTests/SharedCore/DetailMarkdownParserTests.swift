@@ -512,6 +512,211 @@ struct DetailMarkdownParserTests {
         ])
     }
 
+    @Test func truncatedReportKeepsTabsAndANSIAtEndOfPost() {
+        // 1131591 主楼在最后一栏的 ANSI 报告中途结束，网页仍输出完整的分栏结构。
+        let markdown = ":::: tabs\n::: tab-item A\n开头\n:::\n::: tab-item 网络质量\n```ansi\n\u{1b}[32mAmeric"
+        let html = """
+        <div class="nsk-magic-tabs enabled">
+          <div class="nsk-magic-tab-title is-active">A</div><div class="nsk-magic-tab-body"><p>开头</p></div>
+          <div class="nsk-magic-tab-title">网络质量</div>
+          <div class="nsk-magic-tab-body"><pre><code class="language-ansi"><span data-ansicode="27"></span>[32mAmeric</code></pre></div>
+        </div>
+        """
+        let tabs: DetailDocument.Block = .tabs(line: 0, sections: [
+            .init(title: "A", blocks: [.paragraph([.text("开头", [], nil)])]),
+            .init(title: "网络质量", blocks: [.terminal("\u{1b}[32mAmeric\n")])
+        ])
+        for suffix in ["", "\n```", "\n```\n:::", "\n```\n::::"] {
+            #expect(parser.render(.init(html: html, visibleMarkdown: markdown + suffix)) == .native(.init(blocks: [tabs])))
+        }
+        let tail = DetailDocument.Block.paragraph([.text("后文", [], nil)])
+        let source = DetailFloorSource(html: html + "<p>后文</p>", visibleMarkdown: markdown + "\n:::\n::::\n后文")
+        #expect(parser.render(source) == .native(.init(blocks: [tabs, tail])))
+    }
+
+    @Test func webTabsAllowFlexibleMarkersAndKeepFollowingText() {
+        let html = #"<div class="nsk-magic-tabs"><div class="nsk-magic-tab-title">A</div><div class="nsk-magic-tab-body"><p>内容</p></div></div><p>后文</p>"#
+        let expected: [DetailDocument.Block] = [
+            .tabs(line: 0, sections: [.init(title: "A", blocks: [.paragraph([.text("内容", [], nil)])])]),
+            .paragraph([.text("后文", [], nil)])
+        ]
+        for markdown in ["::::tabs\n:::tab-item A\n内容\n:::\n::::\n后文",
+                         "::::: tabs\n:::: tab-item A\n内容\n::::\n::::::\n后文"] {
+            #expect(parser.render(.init(html: html, visibleMarkdown: markdown)) == .native(.init(blocks: expected)))
+            let mismatch = html.replacingOccurrences(of: ">A<", with: ">B<")
+            #expect(parser.render(.init(html: mismatch, visibleMarkdown: markdown)) == .webpage(html: mismatch))
+        }
+    }
+
+    @Test func literalTabMarkerRequiresEvidenceInItsOwnBody() {
+        let markdown = ":::: tabs\n::: tab-item A\n:::note 提示\n内容\n:::\n::: tab-item B\n其他\n:::\n::::"
+        let html = """
+        <div class="nsk-magic-tabs">
+        <div class="nsk-magic-tab-title">A</div><div class="nsk-magic-tab-body"><p>:::note 提示<br>内容</p></div>
+        <div class="nsk-magic-tab-title">B</div><div class="nsk-magic-tab-body"><p>其他</p></div></div>
+        """
+        #expect(parser.render(.init(html: html, visibleMarkdown: markdown)) == .native(.init(blocks: [
+            .tabs(line: 0, sections: [
+                .init(title: "A", blocks: [.paragraph([.text(":::note 提示", [], nil), .text("\n", [], nil), .text("内容", [], nil)])]),
+                .init(title: "B", blocks: [.paragraph([.text("其他", [], nil)])])
+            ])
+        ])))
+        let consumed = html.replacingOccurrences(of: ":::note 提示", with: "")
+        for mismatch in [consumed, consumed.replacingOccurrences(of: "内容", with: "<code>:::note</code>"),
+                         consumed.replacingOccurrences(of: "其他", with: ":::note 提示")] {
+            #expect(parser.render(.init(html: mismatch, visibleMarkdown: markdown)) == .webpage(html: mismatch))
+        }
+    }
+
+    @Test func missingMiddleTabEndKeepsNestedTitleAndContentInsideFirstTab() {
+        let markdown = ":::: tabs\n::: tab-item A\n一\n::: tab-item B\n二\n:::\n::: tab-item C\n三\n:::\n::::"
+        let html = """
+        <div class="nsk-magic-tabs">
+        <div class="nsk-magic-tab-title">A</div><div class="nsk-magic-tab-body"><p>一</p>
+        <div class="nsk-magic-tab-title">B</div><div class="nsk-magic-tab-body"><p>二</p></div></div>
+        <div class="nsk-magic-tab-title">C</div><div class="nsk-magic-tab-body"><p>三</p></div></div>
+        """
+        #expect(parser.render(.init(html: html, visibleMarkdown: markdown)) == .native(.init(blocks: [
+            .tabs(line: 0, sections: [
+                .init(title: "A", blocks: [.paragraph([.text("一", [], nil)]), .paragraph([.text("B", [], nil)]), .paragraph([.text("二", [], nil)])]),
+                .init(title: "C", blocks: [.paragraph([.text("三", [], nil)])])
+            ])
+        ])))
+        for mismatch in [html.replacingOccurrences(of: ">B<", with: ">D<"),
+                         html.replacingOccurrences(of: "<p>一</p>", with: "<p>一</p></div>").replacingOccurrences(of: "<p>二</p></div></div>", with: "<p>二</p></div>"),
+                         html.replacingOccurrences(of: #"<div class="nsk-magic-tab-body"><p>二</p>"#, with: "<div><p>二</p>")] {
+            #expect(parser.render(.init(html: mismatch, visibleMarkdown: markdown)) == .webpage(html: mismatch))
+        }
+    }
+
+    @Test func quotedTabsStayInQuoteAndKeepSourceLines() {
+        let markdown = "前文\n\n> 引文\n> :::: tabs\n> ::: tab-item A\n> 内容\n\n后文"
+        let group = #"<div class="nsk-magic-tabs"><div class="nsk-magic-tab-title">A</div><div class="nsk-magic-tab-body"><p>内容</p></div></div>"#
+        let html = "<p>前文</p><blockquote><p>引文</p>\(group)</blockquote><p>后文</p>"
+        #expect(parser.render(.init(html: html, visibleMarkdown: markdown)) == .native(.init(blocks: [
+            .paragraph([.text("前文", [], nil)]),
+            .quote([.paragraph([.text("引文", [], nil)]),
+                    .tabs(line: 3, sections: [.init(title: "A", blocks: [.paragraph([.text("内容", [], nil)])])])]),
+            .paragraph([.text("后文", [], nil)])
+        ])))
+        let outside = "<p>前文</p><blockquote><p>引文</p></blockquote>\(group)<p>后文</p>"
+        #expect(parser.render(.init(html: outside, visibleMarkdown: markdown)) == .webpage(html: outside))
+        let example = "> ```\n> :::: tabs\n> ```"
+        let codeHTML = "<blockquote><pre><code>:::: tabs\n</code></pre></blockquote>"
+        #expect(parser.render(.init(html: codeHTML, visibleMarkdown: example)) == .native(.init(blocks: [
+            .quote([.code(language: nil, text: ":::: tabs\n")])
+        ])))
+    }
+
+    // scripts/generate-markdown-tab-fixtures.mjs 用站点 JS 生成的 HTML，等价输入共用一份输出。
+    @Test func tabContainersMatchSiteJavaScript() throws {
+        struct Group: Decodable {
+            let family: String
+            let html: String
+            let inputs: [String]
+        }
+        let groups = try JSONDecoder().decode([Group].self, from: data("markdown-tab-parity"))
+        #expect(Set(groups.flatMap(\.inputs)).count == 1743)
+        var fallbackCount = 0
+        var partialIndentCount = 0
+        for group in groups {
+            let page = try webTabEvents(group.html)
+            for markdown in group.inputs {
+                let result = parser.render(.init(html: group.html, visibleMarkdown: markdown))
+                if page.hasUnassignedText {
+                    fallbackCount += 1
+                    #expect(result == .webpage(html: group.html), "应保留原网页 \(markdown.debugDescription)")
+                    continue
+                }
+                guard case .native(let document) = result else {
+                    Issue.record("\(group.family) 意外回退 \(markdown.debugDescription)")
+                    continue
+                }
+                let actual = nativeTabEvents(document.blocks)
+                var expected = page.events
+                // 报告刚好截在下一行缩进中时，JS 丢弃该行，原生终端保留原始空格。其余行仍逐字比较。
+                if group.family == "report", let last = markdown.split(separator: "\n", omittingEmptySubsequences: false).last,
+                   !last.isEmpty, last.allSatisfy({ $0 == " " }) {
+                    let index = try #require(expected.lastIndex { $0.hasPrefix("terminal:") })
+                    expected[index] += last + "\n"
+                    partialIndentCount += 1
+                }
+                #expect(actual == expected, "\(group.family) \(markdown.debugDescription)")
+            }
+        }
+        #expect(fallbackCount == 33)
+        #expect(partialIndentCount == 6)
+    }
+
+    // 保留块边界，避免文字相同但出现在错误分栏时也通过。
+    private func webTabEvents(_ html: String) throws -> (events: [String], hasUnassignedText: Bool) {
+        let escaped = html.replacingOccurrences(of: #"<span data-ansicode="27"></span>"#, with: "ESCAPE_FOR_TEST")
+            .replacingOccurrences(of: "\u{1b}", with: "ESCAPE_FOR_TEST")
+        let body = try #require(Kanna.HTML(html: "<body>\(escaped)</body>", encoding: .utf8).body)
+        func read(_ node: Kanna.XMLElement) throws -> [String] {
+            let text = (node.text ?? "").replacingOccurrences(of: "ESCAPE_FOR_TEST", with: "\u{1b}")
+            func children() throws -> [String] { try node.xpath("./*").flatMap(read) }
+            switch node["class"] ?? node.tagName {
+            case "body": return try children()
+            case "blockquote": return try ["quote"] + children() + ["/quote"]
+            case "details": return try ["details"] + children() + ["/details"]
+            case "summary": return ["summary:" + text]
+            case "nsk-magic-tabs": return try ["tabs"] + children() + ["/tabs"]
+            case "nsk-magic-tab-title":
+                // 网页切换事件只绑定在分栏容器的直属标题上。
+                let direct = node.xpath("parent::*[@class='nsk-magic-tabs']").count == 1
+                return [(direct ? "tab:" : "p:") + text]
+            case "nsk-magic-tab-body":
+                let direct = node.xpath("parent::*[@class='nsk-magic-tabs']").count == 1
+                return try children() + (direct ? ["/tab"] : [])
+            case "p": return ["p:" + text]
+            case "pre":
+                let language = node.at_xpath("./code")?["class"] ?? "language-"
+                // 未闭合的围栏在文件末尾可能缺少 Swift Markdown 自动补的最后一个换行。
+                let kind = language == "language-ansi" ? "terminal" : language
+                return [kind + ":" + text + (text.isEmpty || text.hasSuffix("\n") ? "" : "\n")]
+            default: throw TestError.fallback
+            }
+        }
+        // 网页把段落放在分栏组下、所有栏之外时，原生分栏无法无损承载。
+        return (try read(body), body.at_css(".nsk-magic-tabs > p") != nil)
+    }
+
+    private func nativeTabEvents(_ blocks: [DetailDocument.Block]) -> [String] {
+        blocks.flatMap { block -> [String] in
+            switch block {
+            case .quote(let children): return ["quote"] + nativeTabEvents(children) + ["/quote"]
+            case .details(_, let title, let children):
+                return ["details", "summary:" + title] + nativeTabEvents(children) + ["/details"]
+            case .tabs(_, let tabs):
+                let items = tabs.flatMap { ["tab:" + $0.title] + nativeTabEvents($0.blocks) + ["/tab"] }
+                return ["tabs"] + items + ["/tabs"]
+            case .paragraph(let runs):
+                var content = VisibleContent()
+                content.read(runs)
+                return ["p:" + content.paragraphs.joined()]
+            case .terminal(let text): return ["terminal:" + text]
+            case .code(let language, let text): return ["language-" + (language ?? "") + ":" + text]
+            default: return ["unexpected: \(block)"]
+            }
+        }
+    }
+
+    @Test func implicitTabEndRequiresMatchingWebGroup() {
+        let markdown = ":::: tabs\n::: tab-item A\n正文"
+        let html = #"<div class="nsk-magic-tabs"><div class="nsk-magic-tab-title">A</div><div class="nsk-magic-tab-body"><p>正文</p></div></div>"#
+        let tail = "\n::::\n后文"
+        let complete = markdown + "\n:::" + tail
+        #expect(parser.render(.init(html: html + "<p>后文</p>", visibleMarkdown: markdown + tail)) ==
+            parser.render(.init(html: html, visibleMarkdown: complete)))
+        for mismatch in ["", "<p>正文</p>", html.replacingOccurrences(of: ">A<", with: ">B<"),
+                         html.replacingOccurrences(of: "nsk-magic-tab-body", with: "other"), html + html] {
+            #expect(parser.render(.init(html: mismatch, visibleMarkdown: markdown)) == .webpage(html: mismatch))
+        }
+        // 前面同名的完整分栏不能替后面残缺的分栏作证。
+        #expect(parser.render(.init(html: html, visibleMarkdown: complete + "\n" + markdown)) == .webpage(html: html))
+    }
+
     @Test func votesAndLiteralDelimiters() throws {
         let pages = try JSONDecoder().decode([Page].self, from: data("detail-replay-pages"))
         let vote = try #require(pages.first { $0.path == "/post-917518-1" }?.items.first)
@@ -665,7 +870,7 @@ struct DetailMarkdownParserTests {
         """
         #expect(parser.render(.init(html: html, visibleMarkdown: markdown)) == .webpage(html: html))
 
-        // tabs 容器内部出现未识别的 ::: 仍回退网页，避免闭合行语义冲突；网页正文保留了字面标记也不例外。
+        // 网页缺少对应分栏时，即使其他段落出现相同字面标记也不能作为依据。
         let nested = ":::: tabs\n::: tab-item A\n:::note[标题]\n内容\n:::\n::::"
         let nestedHTML = "<p>:::note[标题]<br>内容</p>"
         #expect(parser.render(.init(html: nestedHTML, visibleMarkdown: nested)) == .webpage(html: nestedHTML))
