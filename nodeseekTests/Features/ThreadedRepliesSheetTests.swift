@@ -114,9 +114,9 @@ struct ThreadedRepliesSheetTests {
         )
         sheet.apply(emptySnapshot)
         sheet.collectionView.layoutIfNeeded()
-        #expect(sheet.view.firstLabel(accessibilityIdentifier: "threaded-replies-empty-label") != nil)
+        #expect(sheet.collectionView.numberOfItems(inSection: 0) == 1)
         let statusLabel = try #require(sheet.view.firstLabel(accessibilityIdentifier: "threaded-replies-status-label"))
-        #expect(statusLabel.text == DetailListStrings.text("thread-completed-empty"))
+        #expect(statusLabel.text == String(format: DetailListStrings.text("thread-empty"), 3))
 
         // 2. 四级深度展示「回复 #上级」提示 & 单轮上限暂停按钮
         let deepNodes: [ThreadedReplyNode] = [
@@ -275,6 +275,18 @@ struct ThreadedRepliesSheetTests {
         // App 内字号变化后，打开中的面板也要按新字号重排。
         settings.setPointOffset(4)
         #expect(!bodySizes().isEmpty && bodySizes().allSatisfy { $0 == 21 })
+
+        sheet.apply(ThreadedReplyPanelSnapshot(
+            postID: Self.postID, rootFloor: 3, rootComment: root, nodes: [],
+            state: .completed, totalPages: 1, completedPages: [1]
+        ))
+        settings.setPointOffset(AppTextSizeSettings.maximumPointOffset)
+        window.layoutIfNeeded()
+        let status = try #require(sheet.view.firstLabel(accessibilityIdentifier: "threaded-replies-status-label"))
+        let frame = status.convert(status.bounds, to: sheet.view)
+        #expect(status.font.pointSize == AppTypography.font(basePointSize: 13).pointSize)
+        #expect(frame.minY >= sheet.collectionView.frame.maxY)
+        #expect(sheet.view.safeAreaLayoutGuide.layoutFrame.contains(frame))
     }
 
     @Test func expandedReplyKeepsItsMeasuredHeightWhileRestoringContent() async throws {

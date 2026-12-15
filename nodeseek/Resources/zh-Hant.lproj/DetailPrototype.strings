@@ -46,7 +46,6 @@
 "thread-paused-with-total" = "已找到 %ld 則 · 已查至第 %ld/%ld 頁";
 "thread-paused-without-total" = "已找到 %ld 則 · 已查至第 %ld 頁";
 "thread-completed-count" = "共找到 %ld 則回覆";
-"thread-completed-empty" = "已查完 · 暫無回覆";
 "thread-failed-partial" = "已找到 %ld 則 · %@";
 "thread-continue" = "繼續查找";
 "thread-retry" = "重試";

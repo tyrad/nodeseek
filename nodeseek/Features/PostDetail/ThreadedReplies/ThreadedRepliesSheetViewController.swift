@@ -7,7 +7,6 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         case ancestor(ThreadedAncestorNode)
         case root(Comment, floor: Int, parentFloor: Int?, connectsFromTop: Bool, hasAncestors: Bool, hasChildren: Bool)
         case reply(ThreadedReplyNode)
-        case empty(rootFloor: Int)
 
         var key: String {
             switch self {
@@ -17,8 +16,6 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
                 return "root-\(floor)-\(comment.id)"
             case .reply(let node):
                 return node.stableID
-            case .empty(let floor):
-                return "empty-\(floor)"
             }
         }
     }
@@ -62,7 +59,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         view.accessibilityIdentifier = "threaded-replies-collection"
         view.delegate = self
         view.register(ThreadedReplyCell.self, forCellWithReuseIdentifier: "reply")
-        view.register(ThreadedReplyEmptyCell.self, forCellWithReuseIdentifier: "empty")
+        view.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "empty")
         return view
     }()
 
@@ -173,12 +170,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         }
         let tree = coordinator.index.tree(forRootFloor: rootFloor, fallbackRootComment: rootComment)
         let commentRowCount = tree.ancestors.count + 1 + tree.nodes.count
-        let showsEmptyRow = tree.nodes.isEmpty && coordinator.index.isComplete(
-            forRootFloor: rootFloor,
-            fallbackRootComment: rootComment
-        )
         let minimumContentHeight = CGFloat(commentRowCount) * ThreadedReplyCell.Metrics.minimumHeight
-            + (showsEmptyRow ? estimatedHeight(for: "empty-\(rootFloor)") : 0)
 
         let maxDetentHeight = max(0, containerSize.height - safeAreaInsets.top - safeAreaInsets.bottom - 10)
         // 保守留出余量，避免未测量前误判为全屏；真正放不下会在布局测高后平滑展开。
@@ -189,11 +181,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     /// 已确认的列表总高度：已测高条目用实测值，未测高条目按最小行高下界计算，避免预估值虚高导致误展开。
     var confirmedContentHeight: CGFloat {
         keys.reduce(into: CGFloat(0)) { total, key in
-            if key.hasPrefix("empty-") {
-                total += estimatedHeight(for: key)
-            } else {
-                total += heights[key] ?? ThreadedReplyCell.Metrics.minimumHeight
-            }
+            total += heights[key] ?? ThreadedReplyCell.Metrics.minimumHeight
         }
     }
 
@@ -299,7 +287,6 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         statusSpinner.hidesWhenStopped = true
         statusSpinner.color = .secondaryLabel
 
-        statusLabel.font = AppTypography.font(basePointSize: 13, weight: .regular)
         statusLabel.textColor = .secondaryLabel
         statusLabel.numberOfLines = 0
         statusLabel.textAlignment = .natural
@@ -333,8 +320,8 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         let hairline = 1 / max(1, traitCollection.displayScale)
         NSLayoutConstraint.activate([
             headerView.topAnchor.constraint(equalTo: view.topAnchor),
-            headerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            headerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            headerView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            headerView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
 
             titleLabel.topAnchor.constraint(equalTo: headerView.topAnchor, constant: 20),
             titleLabel.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
@@ -352,12 +339,12 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
             headerSeparator.heightAnchor.constraint(equalToConstant: hairline),
 
             collectionView.topAnchor.constraint(equalTo: headerView.bottomAnchor),
-            collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
-            statusBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            statusBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             statusBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
             statusSeparator.topAnchor.constraint(equalTo: statusBar.topAnchor),
@@ -464,11 +451,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
                 hasChildren: !snapshot.nodes.isEmpty
             )
         )
-        if snapshot.nodes.isEmpty, snapshot.state == .completed {
-            nextRows.append(.empty(rootFloor: snapshot.rootFloor))
-        } else {
-            nextRows.append(contentsOf: snapshot.nodes.map(Row.reply))
-        }
+        nextRows.append(contentsOf: snapshot.nodes.map(Row.reply))
 
         let nextKeys = nextRows.map(\.key)
         let changedKeys: Set<String>
@@ -547,6 +530,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     }
 
     private func updateStatusBar(for snapshot: ThreadedReplyPanelSnapshot) {
+        statusLabel.font = AppTypography.font(basePointSize: 13)
         let count = snapshot.replyCount
         switch snapshot.state {
         case .idle:
@@ -597,7 +581,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         case .completed:
             statusSpinner.stopAnimating()
             if count == 0 {
-                statusLabel.text = DetailListStrings.text("thread-completed-empty")
+                statusLabel.text = String(format: DetailListStrings.text("thread-empty"), snapshot.rootFloor)
             } else {
                 statusLabel.text = Self.completedCountText(count)
             }
@@ -624,11 +608,6 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         }
         let row = rows[path.item]
         switch row {
-        case .empty(let rootFloor):
-            let cell = list.dequeueReusableCell(withReuseIdentifier: "empty", for: path) as! ThreadedReplyEmptyCell
-            cell.configure(rootFloor: rootFloor)
-            return cell
-
         case .ancestor(let ancestor):
             let cell = list.dequeueReusableCell(withReuseIdentifier: "reply", for: path) as! ThreadedReplyCell
             configureReplyCell(
@@ -770,7 +749,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         // 折叠区先恢复标题、再异步装入正文，期间保留已测得的高度。
         if cell.isLayingOutDisclosures, let previous = heights[key], measured < previous { return }
         let hadMeasuredHeight = heights[key] != nil
-        let old = heights[key] ?? estimatedHeight(for: key)
+        let old = heights[key] ?? ThreadedReplyCell.Metrics.estimatedHeight
         heights[key] = measured
         let heightChanged = abs(old - measured) >= 0.5
         if heightChanged {
@@ -790,10 +769,6 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
         }
     }
 
-    private func estimatedHeight(for key: String) -> CGFloat {
-        key.hasPrefix("empty-") ? 120 : 88
-    }
-
     func collectionView(
         _ collectionView: UICollectionView,
         layout collectionViewLayout: UICollectionViewLayout,
@@ -801,7 +776,7 @@ final class ThreadedRepliesSheetViewController: UIViewController, UICollectionVi
     ) -> CGSize {
         let width = max(1, collectionView.bounds.width)
         let key = keys.indices.contains(indexPath.item) ? keys[indexPath.item] : ""
-        return CGSize(width: width, height: heights[key] ?? estimatedHeight(for: key))
+        return CGSize(width: width, height: heights[key] ?? ThreadedReplyCell.Metrics.estimatedHeight)
     }
 }
 
@@ -817,6 +792,7 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         static let topPadding: CGFloat = 12
         static let bottomPadding: CGFloat = 12
         static let stemOffsetFromAvatarLeading: CGFloat = 10
+        static let estimatedHeight: CGFloat = 88
         static let minimumHeight: CGFloat = topPadding + avatarSize + bottomPadding
     }
 
@@ -1224,39 +1200,5 @@ private final class ThreadBranchGuideView: UIView {
                 context.strokePath()
             }
         }
-    }
-}
-
-// MARK: - 完成空态 Cell
-
-@MainActor
-private final class ThreadedReplyEmptyCell: UICollectionViewCell {
-    private let label = UILabel()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        contentView.backgroundColor = .systemBackground
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.textColor = .secondaryLabel
-        label.textAlignment = .center
-        label.numberOfLines = 0
-        label.accessibilityIdentifier = "threaded-replies-empty-label"
-        contentView.addSubview(label)
-
-        NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 32),
-            label.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
-            label.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
-            label.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -32)
-        ])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func configure(rootFloor: Int) {
-        label.font = AppTypography.commentMetadataFont()
-        label.text = String(format: DetailListStrings.text("thread-empty"), rootFloor)
     }
 }
