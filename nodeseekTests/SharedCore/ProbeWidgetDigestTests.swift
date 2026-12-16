@@ -76,6 +76,28 @@ final class ProbeWidgetDigestTests: XCTestCase {
         XCTAssertEqual(digest.attention.map(\.name), ["old-expiry"])
     }
 
+    func testResourceSummarySkipsMissingMetricsAndStaleServers() {
+        let node = ProbeNode(id: "cpu-only", name: "CPU", weight: 0)
+        let status = ProbeStatus(nodeID: node.id, online: true, metrics: ProbeMetrics(cpuPercent: 50))
+        let partial = ProbeListEntry(instanceID: instanceID, instanceName: "测试", server: ProbeServer(node: node, status: status),
+                                     displayName: node.name, isStale: false, panelIndex: 0)
+        let stale = [entry("old", mem: 99, stale: true), entry("down", online: false, stale: true)]
+        let entries = stale + [partial, entry("live", cpu: 14, mem: 82)]
+        let averages = ProbeResourceAverages(entries: entries)
+        XCTAssertEqual(averages.cpu, 32)
+        XCTAssertEqual(averages.memory, 82)
+        XCTAssertEqual(averages.disk, 10)
+        XCTAssertNil(ProbeResourceAverages(entries: [partial]).memory)
+        XCTAssertNil(ProbeResourceAverages(entries: stale).cpu)
+        XCTAssertNil(ProbeResourceSpotlight.pick(from: stale))
+        guard case let .busiest(server, metric, value) = ProbeResourceSpotlight.pick(from: entries) else {
+            return XCTFail("过期的离线状态不应覆盖最忙服务器")
+        }
+        XCTAssertEqual(server.displayName, "live")
+        XCTAssertEqual(metric, "内存")
+        XCTAssertEqual(value, 82)
+    }
+
     func testLongTermPlansAreNotNearestExpiry() {
         let now = Date()
         let digest = ProbeWidgetDigest(entries: [entry("forever", expires: now.addingTimeInterval(80 * 365 * 86_400))], now: now)

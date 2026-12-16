@@ -7,13 +7,14 @@ import WidgetKit
 enum ProbeSharedStorage {
     enum WidgetKind {
         static let overview = "ProbeOverview"
+        static let resources = "ProbeResources"
         static let attention = "ProbeAttention"
         static let server = "ProbeServer"
     }
 
     static func reloadWidgets() {
         #if canImport(WidgetKit)
-        for kind in [WidgetKind.overview, WidgetKind.attention, WidgetKind.server] {
+        for kind in [WidgetKind.overview, WidgetKind.resources, WidgetKind.attention, WidgetKind.server] {
             WidgetCenter.shared.reloadTimelines(ofKind: kind)
         }
         #endif

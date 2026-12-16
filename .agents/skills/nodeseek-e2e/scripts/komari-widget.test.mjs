@@ -24,6 +24,8 @@ const labels = {
   addWidget: ['添加小组件', '加入小工具', '新增小工具', 'Add Widget'],
   search: ['搜索小组件', '搜尋小工具', 'Search Widgets'],
   single: ['单台服务器', '單台伺服器', 'Single server'],
+  overview: ['服务器总览', '伺服器總覽', 'Server overview'],
+  resources: ['资源总览', '資源總覽', 'Resource overview'],
   widgetEdit: ['编辑小组件', '編輯小工具', 'Edit Widget'],
   keyRequired: ['私有面板需要 API Key。请编辑探针并填写 Key。', '私有面板需要 API Key。請編輯探針並填寫 Key。',
     'This private dashboard requires an API key. Edit the probe to enter one.'],
@@ -153,14 +155,16 @@ function simulator(udid) {
     const openLink = () => simctl('openurl', udid, 'nsconnect://probe');
     await openLink();
     return waitFor(async () => {
-      const editor = await findID('probe-editor-url');
+      // 首页、引导和系统确认框可能同时在树里，每次只读取一次当前界面。
+      const nodes = (await describe()).filter(visible);
+      const editor = nodes.find(node => node.AXUniqueId === 'probe-editor-url');
       if (editor) return editor;
-      const prompt = await findLabel(labels.open, 'Button');
+      const prompt = nodes.find(node => node.type === 'Button' && labels.open.includes(node.AXLabel?.trim()));
       if (prompt) {
         await tap(prompt);
         return false;
       }
-      const welcome = await findLabel(labels.onward, 'Button');
+      const welcome = nodes.find(node => node.type === 'Button' && labels.onward.includes(node.AXLabel?.trim()));
       if (welcome) {
         await tap(welcome);
         await waitFor(async () => !(await findLabel(labels.onward, 'Button')), '新功能介绍没有关闭');
@@ -168,7 +172,7 @@ function simulator(udid) {
         return false;
       }
       return false;
-    }, '探针深链没有打开原生编辑页');
+    }, '探针深链没有打开原生编辑页', 90_000);
   }
 
   async function typeInto(id, value) {
@@ -202,7 +206,7 @@ function simulator(udid) {
     return node.AXLabel === 'NS Connect' && /小组件|小工具|widget/i.test(node.AXValue ?? '');
   }
 
-  async function addServerWidget() {
+  async function addWidget(kind) {
     // 空白列缝可从新设备的任一桌面页进入抖动模式。
     await touch(width / 2, height * 0.65, 1.05);
     await tap(await waitLabel(labels.editHome, 'Button'));
@@ -225,21 +229,30 @@ function simulator(udid) {
     }, '小组件库没有列出 NS Connect');
     await tap(galleryApp);
 
-    const preview = await waitFor(() => find(node => node.type === 'Button' && node.AXLabel?.startsWith('NS Connect,') &&
-      node.frame.width > 140), '没有打开小组件预览');
-    if (!labels.single.some(title => preview.AXLabel.includes(title))) {
-      const { x, y, width: w, height: h } = preview.frame;
-      await axe('swipe', '--start-x', String(Math.round(x + w - 8)), '--start-y', String(Math.round(y + h / 2)),
-        '--end-x', String(Math.round(x - 42)), '--end-y', String(Math.round(y + h / 2)), '--duration', '0.5');
-    }
-    await waitLabel(labels.single, 'StaticText');
+    // 同一个组件可能有多个尺寸，按当前预览标题找目标，不假定页码。
+    let previous;
+    let forward = true;
+    await waitFor(async () => {
+      const preview = await find(node => node.type === 'Button' && node.AXLabel?.startsWith('NS Connect,') &&
+        Math.abs(node.frame.x + node.frame.width / 2 - width / 2) < 8 && node.frame.width > 140);
+      if (!preview) return false;
+      if (labels[kind].some(title => preview.AXLabel.includes(title))) return true;
+      const page = [preview.AXLabel, preview.frame.width, preview.frame.height].join('|');
+      if (page === previous) forward = !forward;
+      previous = page;
+      const y = String(Math.round(preview.frame.y + preview.frame.height / 2));
+      await axe('swipe', '--start-x', forward ? '305' : '85', '--start-y', y,
+        '--end-x', forward ? '85' : '305', '--end-y', y, '--duration', '0.65');
+      return false;
+    }, '小组件库里没有找到' + labels[kind][0]);
+    await waitLabel(labels[kind], 'StaticText');
+    await screenshot(join(reportDir, 'preview-' + kind + '.png'));
     await tap(await waitLabel(labels.addWidget, 'Button'));
-    await waitFor(() => find(isServerWidget), '单台小组件没有添加到桌面');
-    const done = await findLabel(labels.done, 'Button');
-    if (done) await tap(done);
+    await tap(await waitLabel(labels.done, 'Button'));
+    await waitFor(() => find(isServerWidget), '小组件没有添加到桌面');
   }
 
-  async function selectWidgetNode(name) {
+  async function selectWidgetNode(name, nodeNames) {
     const widget = await waitFor(() => find(isServerWidget), '桌面没有单台服务器小组件');
     await touch(widget.frame.x + widget.frame.width / 2, widget.frame.y + widget.frame.width / 2, 1.05);
     await tap(await waitLabel(labels.widgetEdit, 'Button'));
@@ -248,39 +261,23 @@ function simulator(udid) {
       const button = await readAccessibility('--point', '312,402');
       if (button?.type === 'Button' && button.frame?.x > width / 2) return button;
     };
-    await waitFor(choiceButton, '小组件设置卡片没有打开');
-    let lastTap = 0;
-    const first = await waitFor(async () => {
-      const row = await readAccessibility('--point', '70,141');
-      if (row?.type === 'StaticText' && row.AXLabel?.includes('127.0.0.1') &&
-        row.frame?.width > width * 0.9) return row;
-      if (Date.now() - lastTap > 3_000) {
-        const button = await choiceButton();
-        if (button) {
-          await tap(button);
-          lastTap = Date.now();
-        }
-      }
-      return false;
-    }, '小组件没有打开服务器选择器', 60_000);
-    const node = await waitFor(async () => {
-      // 夹具有六台服务器，列表无需滚动。后续各行按首行的实际高度定位。
-      for (let index = 0; index < 6; index++) {
-        const y = Math.round(first.frame.y + first.frame.height * (index + 0.5));
-        const row = index === 0 ? first : await readAccessibility('--point', '70,' + y);
-        if (row?.AXLabel?.startsWith(name + ',')) return row;
-      }
-      return false;
-    }, '小组件选择器没有列出 ' + name);
-    await tap(node);
-    await waitFor(async () => (await choiceButton())?.AXLabel === name, '选择结果没有写入小组件设置卡片');
+    await tap(await waitFor(choiceButton, '小组件设置卡片没有打开'));
+    // 17e 上六行都可见。远程选择器有时不暴露行标签，按夹具顺序点击，在设置卡片核对选择结果。
+    const index = nodeNames.indexOf(name);
+    assert.ok(index >= 0, '夹具没有服务器 ' + name);
+    await delay(1_200);
+    await touch(70, 141 + 53 * index);
+    await waitFor(async () => {
+      const selected = await choiceButton();
+      return selected?.AXLabel === name || selected?.AXValue === name;
+    }, '选择结果没有写入小组件设置卡片');
     await touch(width / 2, height * 0.76);
     await waitFor(() => find(node => isServerWidget(node) && node.frame.width < width * 0.55),
       '没有回到桌面');
   }
 
   return { describe, waitLabel, waitID, tap, typeInto, prepareAutomation, openEditor, addPanel, saveEditor,
-    addServerWidget, selectWidgetNode, screenshot, simctl };
+    addWidget, selectWidgetNode, screenshot, simctl };
 }
 
 const snapshotReader = `
@@ -358,10 +355,11 @@ caseTest('komari-widget-private', { timeout: 900_000 }, async t => {
         item.path === path && item.auth === auth && item.http === http && (node === undefined || item.node === node));
     }
 
+    const nodeNames = [fixture.alpha, fixture.beta, fixture.publicPanel].flatMap(panel => panel.nodes);
     async function liveWidget(panel, name, node, after, { select = true, newerThan } = {}) {
       if (select) {
         console.log('Komari E2E · 选择服务器 ' + name);
-        await ui.selectWidgetNode(name);
+        await ui.selectWidgetNode(name, nodeNames);
       }
       const auth = panel.key ? 'valid' : 'missing';
       await waitFor(() => widgetRequest(after, panel, '/api/rpc2', auth, 200), name + ' 未由小组件取得实时状态');
@@ -374,7 +372,7 @@ caseTest('komari-widget-private', { timeout: 900_000 }, async t => {
     }
 
     async function staleWidget(name, auth, after, baseline) {
-      await ui.selectWidgetNode(name);
+      await ui.selectWidgetNode(name, nodeNames);
       await waitFor(() => widgetRequest(after, fixture.alpha, '/api/nodes', auth, 401), name + ' 未观察到小组件鉴权失败');
       // 等待系统偏好写回，避免在小组件处理完失败结果前读取快照。
       await delay(1_500);
@@ -395,7 +393,7 @@ caseTest('komari-widget-private', { timeout: 900_000 }, async t => {
     await ui.simctl('terminate', udid, bundle);
     const appSnapshot = await snapshot(fixture.alpha);
     const afterTermination = fixture.requests.length;
-    await ui.addServerWidget();
+    await ui.addWidget('single');
     await liveWidget(fixture.alpha, 'Alpha One', 'alpha-1', afterTermination, {
       select: false, newerThan: appSnapshot.fetchedAt,
     });
@@ -436,6 +434,17 @@ caseTest('komari-widget-private', { timeout: 900_000 }, async t => {
       newerThan: appReplacement.fetchedAt,
     });
     await ui.screenshot(join(reportDir, 'widget-replaced.png'));
+
+    step('在桌面并列添加服务器总览和资源总览');
+    for (const kind of ['overview', 'resources']) {
+      const start = fixture.requests.length;
+      await ui.addWidget(kind);
+      for (const panel of [fixture.alpha, fixture.beta, fixture.publicPanel]) {
+        const auth = panel.key ? 'valid' : 'missing';
+        await waitFor(() => widgetRequest(start, panel, '/api/rpc2', auth, 200), labels[kind][0] + ' 未刷新 ' + panel.id);
+      }
+      await ui.screenshot(join(reportDir, 'widget-' + kind + '.png'));
+    }
 
     step('检查凭据没有出现在共享存储和日志中');
     assert.ok(!fixture.requests.some(request => request.keyInURL), '探针请求的 URL 中出现测试 Key');

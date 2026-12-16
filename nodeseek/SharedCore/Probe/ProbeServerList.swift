@@ -28,6 +28,47 @@ nonisolated struct ProbeListEntry: Equatable, Sendable {
     var isAlerting: Bool { (alertPercent ?? 0) >= ProbeUsageLevel.warningThreshold }
 }
 
+/// 探针卡片和桌面小组件共用。每项只统计实际拿到该指标的在线节点。
+nonisolated struct ProbeResourceAverages {
+    let cpu: Double?
+    let memory: Double?
+    let disk: Double?
+
+    init(entries: [ProbeListEntry]) {
+        let live = entries.filter { !$0.isStale && $0.server.availability == .online }
+            .compactMap { $0.server.status?.metrics }
+        func average(_ values: [Double]) -> Double? {
+            values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+        }
+        cpu = average(live.compactMap(\.cpuPercent))
+        memory = average(live.compactMap(\.memPercent))
+        disk = average(live.compactMap(\.diskPercent))
+    }
+}
+
+nonisolated enum ProbeResourceSpotlight {
+    case offline(ProbeListEntry, count: Int)
+    case busiest(ProbeListEntry, metric: String, percent: Double)
+
+    static func pick(from entries: [ProbeListEntry]) -> Self? {
+        let offline = entries.filter { !$0.isStale && $0.server.availability == .offline }
+        // 多台离线时优先显示最近上报过的那台。
+        if let latest = offline.max(by: { ($0.server.status?.sampledAt ?? .distantPast) < ($1.server.status?.sampledAt ?? .distantPast) }) {
+            return .offline(latest, count: offline.count)
+        }
+        var best: (entry: ProbeListEntry, metric: String, percent: Double)?
+        for entry in entries where !entry.isStale && entry.server.availability == .online {
+            guard let metrics = entry.server.status?.metrics else { continue }
+            let values = [("CPU", metrics.cpuPercent), ("内存", metrics.memPercent), ("硬盘", metrics.diskPercent)]
+            for case let (name, value?) in values where value > (best?.percent ?? -1) {
+                best = (entry, name, value)
+            }
+        }
+        guard let best else { return nil }
+        return .busiest(best.entry, metric: best.metric, percent: best.percent)
+    }
+}
+
 nonisolated enum ProbeUsageLevel: Equatable, Sendable {
     case normal, warning, critical
 

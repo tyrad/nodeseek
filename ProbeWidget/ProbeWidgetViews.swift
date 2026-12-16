@@ -36,7 +36,7 @@ enum ProbeWidgetStyle {
 }
 
 /// 右上角的更新时间。小组件不会每分钟重绘，写“5 分钟前”会一直停住，所以写成具体时刻。
-private struct UpdatedTime: View {
+struct UpdatedTime: View {
     let date: Date?
     var cached = false
 
@@ -53,7 +53,7 @@ private struct UpdatedTime: View {
 }
 
 /// 没有数据时的统一提示。
-private struct ProbeWidgetMessage: View {
+struct ProbeWidgetMessage: View {
     let data: ProbeWidgetData
 
     var body: some View {
@@ -90,7 +90,7 @@ private struct ProbeWidgetMessage: View {
 
 // MARK: - 小 · 总览
 
-private extension ProbeWidgetData {
+extension ProbeWidgetData {
     var refreshFailureText: String {
         guard let reason = panelFailures.first?.reason, panelFailures.allSatisfy({ $0.reason == reason }) else {
             return NSLocalizedString("刷新失败，点按重试", tableName: "ProbeWidget", comment: "")

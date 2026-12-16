@@ -14,20 +14,34 @@ enum ProbeWidgetSample {
         return (node, ProbeStatus(nodeID: id, online: online, sampledAt: Date().addingTimeInterval(online ? 0 : -7200), metrics: metrics))
     }
 
-    static let entries: [ProbeListEntry] = {
-        let servers = [
-            server("1", "US-01", region: "US", online: false, cpu: 0, mem: 40, disk: 30),
-            server("2", "JP-02", region: "JP", cpu: 4.1, mem: 93, disk: 56, expiresIn: 347),
-            server("3", "HK-01", region: "HK", cpu: 1.2, mem: 41, disk: 22, expiresIn: 3, price: 99),
-            server("4", "SG-01", region: "SG", cpu: 2.7, mem: 35, disk: 48),
-        ]
+    private static func makeEntries(_ servers: [(ProbeNode, ProbeStatus)]) -> [ProbeListEntry] {
         let snapshot = ProbeSnapshot(nodes: servers.map(\.0),
                                      statuses: Dictionary(uniqueKeysWithValues: servers.map { ($0.0.id, $0.1) }),
                                      fetchedAt: Date())
         return ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: false)
-    }()
+    }
+
+    static let entries = makeEntries([
+        server("1", "US-01", region: "US", online: false, cpu: 0, mem: 40, disk: 30),
+        server("2", "JP-02", region: "JP", cpu: 4.1, mem: 93, disk: 56, expiresIn: 347),
+        server("3", "HK-01", region: "HK", cpu: 1.2, mem: 41, disk: 22, expiresIn: 3, price: 99),
+        server("4", "SG-01", region: "SG", cpu: 2.7, mem: 35, disk: 48),
+    ])
 
     static var digestEntry: ProbeDigestEntry {
+        makeDigestEntry(entries)
+    }
+
+    static var resourcesEntry: ProbeDigestEntry {
+        makeDigestEntry(makeEntries([
+            server("1", "US-01", region: "US", cpu: 24, mem: 60, disk: 40),
+            server("2", "JP-02", region: "JP", cpu: 40, mem: 70, disk: 56),
+            server("3", "HK-01", region: "HK", cpu: 16, mem: 60, disk: 36),
+            server("4", "SG-01", region: "SG", cpu: 48, mem: 82, disk: 48),
+        ]))
+    }
+
+    private static func makeDigestEntry(_ entries: [ProbeListEntry]) -> ProbeDigestEntry {
         let data = ProbeWidgetData(state: .ready, entries: entries, updatedAt: Date())
         return ProbeDigestEntry(date: Date(), data: data, digest: ProbeWidgetDigest(entries: entries))
     }

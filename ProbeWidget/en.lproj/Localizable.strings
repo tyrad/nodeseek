@@ -24,6 +24,8 @@
 "选择服务器" = "Choose server";
 "不选时显示第一台服务器。" = "Leave blank to show the first server.";
 "服务器总览" = "Server overview";
+"资源总览" = "Resource overview";
+"在线服务器的平均 CPU、内存和硬盘使用率，以及离线或最忙的服务器。" = "Average CPU, memory, and disk usage across online servers, plus the most recently offline or busiest server.";
 "在线数量、离线和告警，以及最近到期的服务器。" = "Online counts, outages, alerts, and the next server to expire.";
 "需要关注" = "Needs attention";
 "离线、负载过高、快到期和流量快用完的服务器。" = "Servers that are offline, overloaded, expiring, or near their traffic limit.";

@@ -13,10 +13,36 @@ final class FeatureLocalizationTests: XCTestCase {
                 let entries = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
                 XCTAssertFalse(entries.isEmpty)
                 XCTAssertTrue(entries.values.allSatisfy { !$0.isEmpty })
-                let keys = Set(entries.keys)
+                var keys = Set(entries.keys)
+                // 同一个键在中文里可用普通字符串，在英文里可能需要复数规则。
+                let pluralURL = URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension("stringsdict")
+                if FileManager.default.fileExists(atPath: pluralURL.path) {
+                    let data = try Data(contentsOf: pluralURL)
+                    let plurals = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: [String: Any]])
+                    for (key, rule) in plurals {
+                        let format = try XCTUnwrap(rule["NSStringLocalizedFormatKey"] as? String)
+                        XCTAssertFalse(format.isEmpty, key)
+                        keys.insert(key)
+                    }
+                }
                 if let referenceKeys { XCTAssertEqual(keys, referenceKeys) }
                 referenceKeys = keys
             }
+        }
+    }
+
+    func testBothProbeOverviewsHaveDistinctGalleryTitles() throws {
+        let widgetURL = try XCTUnwrap(Bundle.main.builtInPlugInsURL?.appendingPathComponent("ProbeWidget.appex"))
+        let widget = try XCTUnwrap(Bundle(url: widgetURL))
+        for (language, original, resources) in [
+            ("zh-Hans", "服务器总览", "资源总览"),
+            ("zh-Hant", "伺服器總覽", "資源總覽"),
+            ("en", "Server overview", "Resource overview")
+        ] {
+            let path = try XCTUnwrap(widget.path(forResource: language, ofType: "lproj"))
+            let bundle = try XCTUnwrap(Bundle(path: path))
+            XCTAssertEqual(bundle.localizedString(forKey: "服务器总览", value: "missing", table: nil), original)
+            XCTAssertEqual(bundle.localizedString(forKey: "资源总览", value: "missing", table: nil), resources)
         }
     }
 

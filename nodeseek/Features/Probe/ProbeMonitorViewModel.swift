@@ -58,26 +58,19 @@ struct ProbeCardSpotlight: Equatable {
     var percent: Double?
 
     static func pick(from items: [ProbeListEntry], now: Date) -> ProbeCardSpotlight? {
-        let offline = items.filter { !$0.isStale && $0.server.availability == .offline }
-        // 多台离线时显示最近掉线的那台，通常最值得先看。
-        if let first = offline.max(by: { ($0.server.status?.sampledAt ?? .distantPast) < ($1.server.status?.sampledAt ?? .distantPast) }) {
-            var parts = first.server.status?.sampledAt.map { [ProbeFormat.relative($0, now: now)] } ?? []
-            if offline.count > 1 { parts.append("共 \(offline.count) 台") }
-            let detail = parts.joined(separator: " · ")
-            return ProbeCardSpotlight(kind: .offline, entryID: first.id, title: Self.title(first), detail: detail, percent: nil)
+        switch ProbeResourceSpotlight.pick(from: items) {
+        case let .offline(entry, count):
+            var parts = entry.server.status?.sampledAt.map { [ProbeFormat.relative($0, now: now)] } ?? []
+            if count > 1 { parts.append("共 \(count) 台") }
+            return ProbeCardSpotlight(kind: .offline, entryID: entry.id, title: Self.title(entry),
+                                      detail: parts.joined(separator: " · "), percent: nil)
+        case let .busiest(entry, metric, percent):
+            let value = ProbeFormat.percent(percent, decimals: percent < 10 ? 1 : 0)
+            return ProbeCardSpotlight(kind: .busiest, entryID: entry.id, title: Self.title(entry),
+                                      detail: "\(metric) \(value)%", percent: percent)
+        case nil:
+            return nil
         }
-        // 最忙：取 CPU / 内存 / 硬盘里用量最高的那一项。
-        var best: (ProbeListEntry, String, Double)?
-        for entry in items where !entry.isStale && entry.server.availability == .online {
-            guard let metrics = entry.server.status?.metrics else { continue }
-            let values: [(String, Double?)] = [("CPU", metrics.cpuPercent), ("内存", metrics.memPercent), ("硬盘", metrics.diskPercent)]
-            for case let (name, value?) in values where value > (best?.2 ?? -1) {
-                best = (entry, name, value)
-            }
-        }
-        guard let (entry, name, value) = best else { return nil }
-        return ProbeCardSpotlight(kind: .busiest, entryID: entry.id, title: Self.title(entry),
-                                  detail: "\(name) \(ProbeFormat.percent(value, decimals: value < 10 ? 1 : 0))%", percent: value)
     }
 
     private static func title(_ entry: ProbeListEntry) -> String {
@@ -177,8 +170,7 @@ final class ProbeMonitorViewModel {
                 updated = isRefreshing ? "加载中" : "尚未加载"
             }
             let items = entries.filter { $0.instanceID == instance.id }
-            // 均值只算在线且数据未过期的服务器，离线时保留的旧数值会拉偏结果。
-            let live = items.filter { !$0.isStale && $0.server.availability == .online }.compactMap { $0.server.status?.metrics }
+            let averages = ProbeResourceAverages(entries: items)
             let typeName = ProbeAdapterRegistry.shared.engine(id: instance.adapterID)?.spec.name ?? instance.adapterID
             let host = instance.baseURL.host ?? ""
             let subtitle = host.isEmpty || host == instance.name.lowercased() ? typeName : "\(typeName) · \(host)"
@@ -190,16 +182,12 @@ final class ProbeMonitorViewModel {
                 hasError: hasError,
                 isSelected: instance.id == selected,
                 subtitle: subtitle,
-                averageCPU: Self.average(live.compactMap(\.cpuPercent)),
-                averageMemory: Self.average(live.compactMap(\.memPercent)),
-                averageDisk: Self.average(live.compactMap(\.diskPercent)),
+                averageCPU: averages.cpu,
+                averageMemory: averages.memory,
+                averageDisk: averages.disk,
                 spotlight: ProbeCardSpotlight.pick(from: items, now: date)
             )
         }
-    }
-
-    private static func average(_ values: [Double]) -> Double? {
-        values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
     }
 
     var usesCompactList: Bool {

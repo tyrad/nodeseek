@@ -20,6 +20,10 @@
 "这台服务器已不在面板上" = "Server no longer available";
 "长按小组件重新选择。" = "Touch and hold to choose another server.";
 "内存" = "RAM";
+"CPU" = "CPU";
+"最忙" = "Busiest";
+"%ld 在线" = "%ld online";
+"%@ %@" = "%@ %@";
 "硬盘" = "Disk";
 "连不上面板" = "Can't connect";
 "暂无数据" = "No data";

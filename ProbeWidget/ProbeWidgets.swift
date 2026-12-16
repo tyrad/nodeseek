@@ -5,6 +5,7 @@ import WidgetKit
 struct ProbeWidgetBundle: WidgetBundle {
     var body: some Widget {
         ProbeOverviewWidget()
+        ProbeResourcesWidget()
         HotListWidget()
         ProbeServerWidget()
         ProbeAttentionWidget()
@@ -20,12 +21,14 @@ struct ProbeDigestEntry: TimelineEntry {
 }
 
 struct ProbeDigestProvider: AppIntentTimelineProvider {
+    var sample: () -> ProbeDigestEntry = { ProbeWidgetSample.digestEntry }
+
     func placeholder(in context: Context) -> ProbeDigestEntry {
-        ProbeWidgetSample.digestEntry
+        sample()
     }
 
     func snapshot(for configuration: ProbeScopeIntent, in context: Context) async -> ProbeDigestEntry {
-        if context.isPreview { return ProbeWidgetSample.digestEntry }
+        if context.isPreview { return sample() }
         return await entry(for: configuration, refreshKomari: false)
     }
 
@@ -49,6 +52,19 @@ struct ProbeOverviewWidget: Widget {
         }
         .configurationDisplayName("服务器总览")
         .description("在线数量、离线和告警，以及最近到期的服务器。")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+struct ProbeResourcesWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: ProbeSharedStorage.WidgetKind.resources, intent: ProbeScopeIntent.self,
+                               provider: ProbeDigestProvider(sample: { ProbeWidgetSample.resourcesEntry })) { entry in
+            ProbeResourcesView(entry: entry)
+                .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
+        }
+        .configurationDisplayName("资源总览")
+        .description("在线服务器的平均 CPU、内存和硬盘使用率，以及离线或最忙的服务器。")
         .supportedFamilies([.systemSmall])
     }
 }
