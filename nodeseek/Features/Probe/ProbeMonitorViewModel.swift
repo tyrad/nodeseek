@@ -114,6 +114,8 @@ final class ProbeMonitorViewModel {
     private(set) var trends: [String: [Double]] = [:]
     private var trendTasks: Set<String> = []
     private var refreshTask: Task<Void, Never>?
+    private var needsWidgetReload = true
+    private let reloadWidgets: @MainActor () -> Void
 
     var filter: ProbeListFilter = .all { didSet { rearrange() } }
     var query = "" { didSet { rearrange() } }
@@ -128,9 +130,11 @@ final class ProbeMonitorViewModel {
     static let didUpdateNotification = Notification.Name("ProbeMonitorViewModel.didUpdate")
     var onTrendChange: ((String) -> Void)?
 
-    init(store: ProbeInstanceStore = .shared, service: ProbeFetching = ProbeService.shared, now: @escaping () -> Date = Date.init) {
+    init(store: ProbeInstanceStore = .shared, service: ProbeFetching = ProbeService.shared,
+         reloadWidgets: @escaping @MainActor () -> Void = ProbeSharedStorage.reloadWidgets, now: @escaping () -> Date = Date.init) {
         self.store = store
         self.service = service
+        self.reloadWidgets = reloadWidgets
         self.now = now
         for instance in store.instances {
             states[instance.id] = InstanceState(snapshot: store.snapshot(for: instance.id))
@@ -280,6 +284,7 @@ final class ProbeMonitorViewModel {
     }
 
     func refresh(reloadNodes: Bool = false) async {
+        if reloadNodes { needsWidgetReload = true }
         if let refreshTask {
             await refreshTask.value
             return
@@ -313,10 +318,12 @@ final class ProbeMonitorViewModel {
             for await result in group { collected.append(result) }
             return collected
         }
+        var shouldReloadWidgets = false
         for (id, result) in results {
             guard store.instance(id: id) != nil, let result else { continue }
             switch result {
             case .success(let snapshot):
+                if needsWidgetReload || states[id]?.lastError != nil { shouldReloadWidgets = true }
                 states[id] = InstanceState(snapshot: snapshot, lastError: nil)
                 store.saveSnapshot(snapshot, for: id)
             case .failure(let error):
@@ -324,6 +331,11 @@ final class ProbeMonitorViewModel {
                 guard generation == backgroundGeneration else { continue }
                 states[id, default: InstanceState()].lastError = error
             }
+        }
+        // 等本轮所有面板写完再通知一次，避免每次自动轮询都触发小组件请求。
+        if shouldReloadWidgets {
+            needsWidgetReload = false
+            reloadWidgets()
         }
         isRefreshing = false
         rebuild()
@@ -362,6 +374,7 @@ final class ProbeMonitorViewModel {
 
     private func startLoopIfNeeded() {
         guard autoRefreshClients > 0, !isInBackground, autoRefreshTask == nil else { return }
+        needsWidgetReload = true
         autoRefreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()

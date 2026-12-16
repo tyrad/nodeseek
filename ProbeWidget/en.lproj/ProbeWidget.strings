@@ -9,6 +9,12 @@
 "离线 %ld" = "Offline %ld";
 "告警 %ld" = "Alerts %ld";
 "连不上面板，点按重试" = "Can't connect. Tap to retry.";
+"部分数据不可用" = "Partial data";
+"刷新失败，点按重试" = "Refresh failed. Tap to retry.";
+"面板拒绝访问" = "Panel access denied";
+"无法读取凭据" = "Credentials unavailable";
+"面板需要人机验证" = "Verification required";
+"无法识别面板数据" = "Unreadable panel data";
 "需要关注 · %ld" = "Attention · %ld";
 "%ld/%ld 在线" = "%ld/%ld online";
 "这台服务器已不在面板上" = "Server no longer available";

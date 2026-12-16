@@ -5,6 +5,20 @@ import WidgetKit
 
 /// App 与小组件共用的探针存储，放在 App Group 里。
 enum ProbeSharedStorage {
+    enum WidgetKind {
+        static let overview = "ProbeOverview"
+        static let attention = "ProbeAttention"
+        static let server = "ProbeServer"
+    }
+
+    static func reloadWidgets() {
+        #if canImport(WidgetKit)
+        for kind in [WidgetKind.overview, WidgetKind.attention, WidgetKind.server] {
+            WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        }
+        #endif
+    }
+
     nonisolated static let appGroupID = "group.com.mistj.nodeseek"
     nonisolated private static let migratedKey = "probe.migratedToAppGroup.v1"
 

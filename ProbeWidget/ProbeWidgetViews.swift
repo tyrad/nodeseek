@@ -54,7 +54,7 @@ private struct UpdatedTime: View {
 
 /// 没有数据时的统一提示。
 private struct ProbeWidgetMessage: View {
-    let state: ProbeWidgetData.State
+    let data: ProbeWidgetData
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -63,35 +63,61 @@ private struct ProbeWidgetMessage: View {
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Text(title).font(.system(size: 13, weight: .semibold))
-            Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            if let detail {
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .widgetURL(ProbeWidgetLink().url)
     }
 
     private var title: String {
-        switch state {
+        switch data.state {
         case .needsAppLaunch: return NSLocalizedString("打开 App 一次", tableName: "ProbeWidget", comment: "")
-        case .noProbe, .ready: return NSLocalizedString("还没有探针", tableName: "ProbeWidget", comment: "")
+        case .noProbe: return NSLocalizedString("还没有探针", tableName: "ProbeWidget", comment: "")
+        case .ready: return NSLocalizedString("暂无数据", tableName: "ProbeWidget", comment: "")
         }
     }
 
-    private var detail: String {
-        switch state {
+    private var detail: String? {
+        switch data.state {
         case .needsAppLaunch: return NSLocalizedString("更新后需要先打开 App，小组件才能读到探针。", tableName: "ProbeWidget", comment: "")
-        case .noProbe, .ready: return NSLocalizedString("在 App 的探针页添加后显示。", tableName: "ProbeWidget", comment: "")
+        case .noProbe: return NSLocalizedString("在 App 的探针页添加后显示。", tableName: "ProbeWidget", comment: "")
+        case .ready: return data.panelFailures.isEmpty ? nil : data.refreshFailureText
         }
     }
 }
 
 // MARK: - 小 · 总览
 
+private extension ProbeWidgetData {
+    var refreshFailureText: String {
+        guard let reason = panelFailures.first?.reason, panelFailures.allSatisfy({ $0.reason == reason }) else {
+            return NSLocalizedString("刷新失败，点按重试", tableName: "ProbeWidget", comment: "")
+        }
+        switch reason {
+        case .privateSite, .unauthorized:
+            return NSLocalizedString("面板拒绝访问", tableName: "ProbeWidget", comment: "")
+        case .credentialUnavailable:
+            return NSLocalizedString("无法读取凭据", tableName: "ProbeWidget", comment: "")
+        case .humanVerification:
+            return NSLocalizedString("面板需要人机验证", tableName: "ProbeWidget", comment: "")
+        case .decoding, .unsupported:
+            return NSLocalizedString("无法识别面板数据", tableName: "ProbeWidget", comment: "")
+        case .unreachable:
+            return NSLocalizedString("连不上面板，点按重试", tableName: "ProbeWidget", comment: "")
+        case .nodeNotFound:
+            return NSLocalizedString("刷新失败，点按重试", tableName: "ProbeWidget", comment: "")
+        }
+    }
+}
+
 struct ProbeOverviewView: View {
     let entry: ProbeDigestEntry
 
     var body: some View {
         if entry.data.state != .ready || entry.data.entries.isEmpty {
-            ProbeWidgetMessage(state: entry.data.state)
+            ProbeWidgetMessage(data: entry.data)
         } else {
             content.widgetURL(ProbeWidgetLink().url)
         }
@@ -108,7 +134,7 @@ struct ProbeOverviewView: View {
                 UpdatedTime(date: entry.data.updatedAt, cached: cached)
             }
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text("\(digest.online)").font(.system(size: 42, weight: .heavy).monospacedDigit())
+                Text(cached ? "—" : "\(digest.online)").font(.system(size: 42, weight: .heavy).monospacedDigit())
                 Text("/\(digest.total)").font(.system(size: 20, weight: .bold).monospacedDigit()).foregroundStyle(.secondary)
             }
             .foregroundStyle(cached ? .secondary : .primary)
@@ -126,7 +152,11 @@ struct ProbeOverviewView: View {
         if cached {
             ProbePill(symbol: nil, text: NSLocalizedString("缓存数据", tableName: "ProbeWidget", comment: ""), tint: .secondary)
         } else if digest.offline == 0 && digest.alerts == 0 {
-            ProbePill(symbol: "checkmark", text: NSLocalizedString("全部正常", tableName: "ProbeWidget", comment: ""), tint: .secondary)
+            if entry.data.hasIncompleteStatus {
+                ProbePill(symbol: nil, text: NSLocalizedString("部分数据不可用", tableName: "ProbeWidget", comment: ""), tint: .secondary)
+            } else {
+                ProbePill(symbol: "checkmark", text: NSLocalizedString("全部正常", tableName: "ProbeWidget", comment: ""), tint: .secondary)
+            }
         } else {
             HStack(spacing: 5) {
                 if digest.offline > 0 { ProbePill(symbol: "xmark", text: String(format: NSLocalizedString("离线 %ld", tableName: "ProbeWidget", comment: ""), digest.offline), tint: ProbeWidgetStyle.critical) }
@@ -138,7 +168,8 @@ struct ProbeOverviewView: View {
     @ViewBuilder
     private var footer: some View {
         if cached {
-            Text(NSLocalizedString("连不上面板，点按重试", tableName: "ProbeWidget", comment: "")).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+            Text(entry.data.refreshFailureText).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+                .lineLimit(2).minimumScaleFactor(0.85)
         } else if let expiry = digest.nearestExpiry {
             HStack(spacing: 3) {
                 Image(systemName: "clock")
@@ -179,7 +210,7 @@ struct ProbeAttentionView: View {
 
     var body: some View {
         if entry.data.state != .ready || entry.data.entries.isEmpty {
-            ProbeWidgetMessage(state: entry.data.state)
+            ProbeWidgetMessage(data: entry.data)
         } else {
             content.widgetURL(ProbeWidgetLink().url)
         }
@@ -197,20 +228,22 @@ struct ProbeAttentionView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(digest.attention.isEmpty ? NSLocalizedString("全部正常", tableName: "ProbeWidget", comment: "") : String(format: NSLocalizedString("需要关注 · %ld", tableName: "ProbeWidget", comment: ""), digest.attention.count))
-                    .font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+                Text(headerTitle).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 6)
                 HStack(spacing: 4) {
-                    Text(String(format: NSLocalizedString("%ld/%ld 在线", tableName: "ProbeWidget", comment: ""), digest.online, digest.total)).monospacedDigit()
-                    if entry.data.updatedAt != nil {
-                        Text("·")
-                        UpdatedTime(date: entry.data.updatedAt, cached: entry.data.isCached)
+                    if !entry.data.isCached {
+                        Text(String(format: NSLocalizedString("%ld/%ld 在线", tableName: "ProbeWidget", comment: ""), digest.online, digest.total)).monospacedDigit()
+                        if entry.data.updatedAt != nil { Text("·") }
                     }
+                    UpdatedTime(date: entry.data.updatedAt, cached: entry.data.isCached)
                 }
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.tertiary)
             }
             .padding(.bottom, 4)
+            if entry.data.isCached && rows.isEmpty {
+                Text(entry.data.refreshFailureText).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+            }
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { Divider() }
@@ -227,6 +260,15 @@ struct ProbeAttentionView: View {
             }
             Spacer(minLength: 0)
         }
+    }
+
+    private var headerTitle: String {
+        if entry.data.isCached { return NSLocalizedString("缓存数据", tableName: "ProbeWidget", comment: "") }
+        if digest.attention.isEmpty && entry.data.hasIncompleteStatus {
+            return NSLocalizedString("部分数据不可用", tableName: "ProbeWidget", comment: "")
+        }
+        if digest.attention.isEmpty { return NSLocalizedString("全部正常", tableName: "ProbeWidget", comment: "") }
+        return String(format: NSLocalizedString("需要关注 · %ld", tableName: "ProbeWidget", comment: ""), digest.attention.count)
     }
 }
 
@@ -262,8 +304,8 @@ struct ProbeServerView: View {
 
     var body: some View {
         switch entry.state {
-        case let .noData(state):
-            ProbeWidgetMessage(state: state)
+        case let .noData(data):
+            ProbeWidgetMessage(data: data)
         case .missing:
             VStack(alignment: .leading, spacing: 4) {
                 Image(systemName: "questionmark.circle").font(.system(size: 20, weight: .semibold)).foregroundStyle(.secondary)

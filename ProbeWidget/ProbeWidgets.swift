@@ -43,7 +43,7 @@ struct ProbeDigestProvider: AppIntentTimelineProvider {
 
 struct ProbeOverviewWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "ProbeOverview", intent: ProbeScopeIntent.self, provider: ProbeDigestProvider()) { entry in
+        AppIntentConfiguration(kind: ProbeSharedStorage.WidgetKind.overview, intent: ProbeScopeIntent.self, provider: ProbeDigestProvider()) { entry in
             ProbeOverviewView(entry: entry)
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }
@@ -55,7 +55,7 @@ struct ProbeOverviewWidget: Widget {
 
 struct ProbeAttentionWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "ProbeAttention", intent: ProbeScopeIntent.self, provider: ProbeDigestProvider()) { entry in
+        AppIntentConfiguration(kind: ProbeSharedStorage.WidgetKind.attention, intent: ProbeScopeIntent.self, provider: ProbeDigestProvider()) { entry in
             ProbeAttentionView(entry: entry)
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }
@@ -72,7 +72,7 @@ struct ProbeServerEntry: TimelineEntry {
         case ready(ProbeListEntry)
         /// 选过的服务器已经不在面板上。
         case missing
-        case noData(ProbeWidgetData.State)
+        case noData(ProbeWidgetData)
     }
 
     let date: Date
@@ -101,7 +101,7 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
         let picked = configuration.server
         let data = await ProbeWidgetSource.load(instanceID: picked?.instanceID, now: now, refreshKomari: withTrend)
         guard data.state == .ready, let first = data.entries.first else {
-            return ProbeServerEntry(date: now, state: .noData(data.state == .ready ? .noProbe : data.state), updatedAt: nil, trend: [])
+            return ProbeServerEntry(date: now, state: .noData(data), updatedAt: nil, trend: [])
         }
         let entry: ProbeListEntry
         if let picked {
@@ -121,7 +121,7 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
 
 struct ProbeServerWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "ProbeServer", intent: ProbeServerIntent.self, provider: ProbeServerProvider()) { entry in
+        AppIntentConfiguration(kind: ProbeSharedStorage.WidgetKind.server, intent: ProbeServerIntent.self, provider: ProbeServerProvider()) { entry in
             ProbeServerView(entry: entry)
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }

@@ -87,6 +87,7 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         let partial = await ProbeWidgetLoader.load(store: store, service: service, now: now)
         XCTAssertEqual(partial.entries.map(\.isStale), [true, false], "只有连不上的那个探针标成旧数据")
         XCTAssertFalse(partial.isCached)
+        XCTAssertTrue(partial.hasIncompleteStatus)
         XCTAssertEqual(partial.updatedAt, now.addingTimeInterval(-3600), "取最旧的那次更新时间")
 
         service.results = [:]
@@ -124,6 +125,7 @@ final class ProbeWidgetLoaderTests: XCTestCase {
 
         let data = await ProbeWidgetLoader.load(store: store, service: service, now: now)
         XCTAssertTrue(data.entries.isEmpty)
+        XCTAssertTrue(data.hasIncompleteStatus)
         XCTAssertEqual(ProbeStatusIntent.statusSummary(data, store: store), [
             String(localized: "The \(home.name) probe panel denied access."),
             String(localized: "No saved status is available.")
@@ -144,6 +146,27 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         let data = await ProbeWidgetLoader.load(store: store, service: service, now: now)
         XCTAssertEqual(ProbeStatusIntent.statusSummary(data, store: store),
                        String(localized: "\(node) is offline. Last report: \(lastReport.formatted())."))
+    }
+
+    func testTimelineUsesRecentAppSnapshotOnlyForTransientFailure() async {
+        let store = makeStore(), service = CountingService()
+        let home = instance("home")
+        store.upsert(home)
+        let saved = now.addingTimeInterval(-24 * 60)
+        store.saveSnapshot(snapshot("a", at: saved), for: home.id)
+        service.results[home.id] = .failure(.unreachable)
+
+        let old = await ProbeWidgetLoader.load(store: store, service: service, now: now, refreshKomari: true)
+        XCTAssertTrue(old.isCached)
+        XCTAssertEqual(old.updatedAt, saved)
+        XCTAssertEqual(old.panelFailures.first?.reason, .unreachable)
+
+        store.saveSnapshot(snapshot("a", at: now), for: home.id)
+        let recent = await ProbeWidgetLoader.load(store: store, service: service, now: now.addingTimeInterval(10), refreshKomari: true)
+        XCTAssertFalse(recent.isCached)
+        XCTAssertFalse(recent.hasIncompleteStatus)
+        XCTAssertEqual(recent.updatedAt, now)
+        XCTAssertEqual(ProbeWidgetDigest(entries: recent.entries).online, 1)
     }
 
     func testTimelineRevalidatesRecentKomariSnapshotAndKeepsItsTimestampOnDenial() async {

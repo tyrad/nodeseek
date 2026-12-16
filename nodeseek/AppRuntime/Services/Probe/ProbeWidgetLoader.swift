@@ -23,6 +23,10 @@ struct ProbeWidgetData: Sendable {
     /// 全部探针都没拿到新数据，只能显示缓存。
     var isCached = false
     var panelFailures: [PanelFailure] = []
+
+    var hasIncompleteStatus: Bool {
+        !panelFailures.isEmpty || entries.contains { $0.isStale || $0.server.availability == .unknown }
+    }
 }
 
 /// 小组件自己联网刷新；失败时退回 App 或上次留下的缓存。App 与小组件共用，便于单测。
@@ -79,23 +83,28 @@ enum ProbeWidgetLoader {
         for instance in instances {
             let cachedSnapshot = cached[instance.id] ?? nil
             let snapshot: ProbeSnapshot?
-            let requestFailed: Bool
+            let useStaleCache: Bool
             switch results[instance.id] {
             case .success(let fetched):
                 store.saveSnapshot(fetched, for: instance.id)
                 snapshot = fetched
-                requestFailed = false
+                useStaleCache = false
             case .failure(let error):
-                panelFailures.append(.init(name: instance.name, reason: error as? ProbeFetchError,
-                                           lastUpdatedAt: cachedSnapshot?.fetchedAt))
-                snapshot = cachedSnapshot
-                requestFailed = true
+                // 请求期间 App 可能刚写入新快照。短暂断网时沿用 5 分钟内的数据，鉴权失败仍需明确提示。
+                snapshot = store.snapshot(for: instance.id)
+                let reason = error as? ProbeFetchError
+                let transient = reason == .unreachable || error is CancellationError
+                let age = now.timeIntervalSince(snapshot?.fetchedAt ?? .distantPast)
+                useStaleCache = !transient || age > reuseInterval
+                if useStaleCache {
+                    panelFailures.append(.init(name: instance.name, reason: reason, lastUpdatedAt: snapshot?.fetchedAt))
+                }
             case nil:
                 snapshot = cachedSnapshot
-                requestFailed = false
+                useStaleCache = false
             }
             guard let snapshot else { continue }
-            let isStale = requestFailed || now.timeIntervalSince(snapshot.fetchedAt) > staleInterval
+            let isStale = useStaleCache || now.timeIntervalSince(snapshot.fetchedAt) > staleInterval
             entries += ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: isStale)
             dates.append(snapshot.fetchedAt)
         }

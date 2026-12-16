@@ -45,6 +45,36 @@ final class ProbeMonitorViewModelTests: XCTestCase {
         XCTAssertNotNil(store.snapshot(for: instance.id))
     }
 
+    func testWidgetReloadAfterFirstSuccessManualRefreshAndRecovery() async {
+        let store = makeStore()
+        let home = ProbeInstance(name: "Home", baseURL: URL(string: "https://home.example")!, adapterID: "komari")
+        let office = ProbeInstance(name: "Office", baseURL: URL(string: "https://office.example")!, adapterID: "monitor")
+        store.upsert(home)
+        store.upsert(office)
+        let service = StubService(result: .failure(.unreachable))
+        var reloads = 0
+        let viewModel = ProbeMonitorViewModel(store: store, service: service, reloadWidgets: {
+            XCTAssertNotNil(store.snapshot(for: home.id))
+            XCTAssertNotNil(store.snapshot(for: office.id))
+            reloads += 1
+        })
+
+        await viewModel.refresh()
+        XCTAssertEqual(reloads, 0)
+        service.result = .success(snapshot(at: now))
+        await viewModel.refresh()
+        await viewModel.refresh()
+        XCTAssertEqual(reloads, 1)
+        await viewModel.refresh(reloadNodes: true)
+        XCTAssertEqual(reloads, 2)
+        service.byInstance[home.id] = .failure(.unreachable)
+        await viewModel.refresh()
+        XCTAssertEqual(reloads, 2)
+        service.byInstance = [:]
+        await viewModel.refresh()
+        XCTAssertEqual(reloads, 3)
+    }
+
     func testFailedRefreshKeepsCachedSnapshotAsStale() async {
         let store = makeStore()
         let instance = ProbeInstance(name: "Prod", baseURL: URL(string: "https://p.example")!, adapterID: "komari")
