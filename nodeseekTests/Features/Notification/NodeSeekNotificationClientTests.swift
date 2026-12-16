@@ -330,6 +330,21 @@ struct NodeSeekNotificationClientTests {
         #expect(record.participantID(currentUserID: 31037) == 24060)
         #expect(record.participantName(currentUserID: 31037) == "kiya")
         #expect(record.participantID(currentUserID: 24060) == 31037)
+        #expect(record.isUnread(for: 31037))
+        #expect(!record.isUnread(for: 24060))
+        #expect(!record.isUnread(for: nil))
+
+        var readRecord = record
+        readRecord.markViewed()
+        #expect(!readRecord.isUnread(for: 31037))
+    }
+
+    @Test func messageToSelfDoesNotShowUnreadDot() {
+        let record = NodeSeekMessageConversationRecord(
+            receiverID: 31037, senderID: 31037, maxID: 921, content: "hello",
+            createdAt: .now, viewed: 0, senderName: "我", receiverName: "我"
+        )
+        #expect(!record.isUnread(for: 31037))
     }
 }
 

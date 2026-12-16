@@ -607,7 +607,7 @@ final class NotificationViewController: UIViewController {
         switch tab {
         case .atMe: return atMeRecords.contains { !$0.isViewed }
         case .reply: return replyRecords.contains { !$0.isViewed }
-        case .message: return messageRecords.contains { !$0.isViewed }
+        case .message: return messageRecords.contains { $0.isUnread(for: currentUserID) }
         }
     }
 

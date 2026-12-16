@@ -239,7 +239,7 @@ final class NotificationMessageCell: UITableViewCell {
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         timeLabel.text = timeText
-        unreadDotView.isHidden = record.isViewed
+        unreadDotView.isHidden = !record.isUnread(for: currentUserID)
         accessibilityLabel = [participantName, contentLabel.text, timeText]
             .compactMap { $0 }
             .joined(separator: " ")

@@ -206,6 +206,11 @@ nonisolated struct NodeSeekMessageConversationRecord: Decodable, Equatable, Send
         viewed != 0
     }
 
+    func isUnread(for currentUserID: Int?) -> Bool {
+        // 摘要里的 viewed 表示收件人的阅读状态，自己发出的消息不显示红点。
+        receiverID == currentUserID && senderID != currentUserID && !isViewed
+    }
+
     func participantID(currentUserID: Int?) -> Int {
         guard let currentUserID else { return senderID }
         return senderID == currentUserID ? receiverID : senderID
