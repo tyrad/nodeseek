@@ -43,8 +43,10 @@ with open(sys.argv[1], "wb") as f:
     plistlib.dump(dict(method="release-testing", destination="export",
                        signingStyle="manual", teamID="Z9K94479DQ",
                        signingCertificate="Apple Distribution",
-                       provisioningProfiles={bid: "Shelf Ad Hoc " + bid for bid in
-                           ("com.mistj.nodeseek", "com.mistj.nodeseek.ProbeWidget")},
+                       # 主 App 含 iCloud 能力，需使用带 iCloud 的描述文件
+                       provisioningProfiles={
+                           "com.mistj.nodeseek": "Shelf Ad Hoc com.mistj.nodeseek iCloud",
+                           "com.mistj.nodeseek.ProbeWidget": "Shelf Ad Hoc com.mistj.nodeseek.ProbeWidget"},
                        manageAppVersionAndBuildNumber=False), f)
 PY
 run_xcode "$stage/export.log" -exportArchive -archivePath "$stage/nodeseek.xcarchive" \

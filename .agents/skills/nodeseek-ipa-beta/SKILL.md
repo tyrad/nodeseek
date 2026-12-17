@@ -13,7 +13,7 @@ description: 在 NodeSeek 项目中响应 adhoc 口令，打包当前工作区�
 .agents/skills/nodeseek-ipa-beta/scripts/release.sh
 ```
 
-脚本先验证 Shelf 授权，再归档 Release，使用本机 Apple Distribution 证书和已安装的 Ad Hoc 描述文件导出 IPA，最后上传并回查。自动签名覆盖仅作用于本次归档；导出时使用项目团队 Z9K94479DQ 的两个描述文件，名称分别为 `Shelf Ad Hoc com.mistj.nodeseek` 和 `Shelf Ad Hoc com.mistj.nodeseek.ProbeWidget`。日志、归档和 IPA 均位于命令打印的 `.build/shelf-release.*` 目录。Shelf 归档跳过 Crashlytics 后台上传，dSYM 保存在归档中。上传阶段中断时，复用该目录中的 IPA 和原构建来源重试。
+脚本先验证 Shelf 授权，再归档 Release，使用本机 Apple Distribution 证书和已安装的 Ad Hoc 描述文件导出 IPA，最后上传并回查。自动签名覆盖仅作用于本次归档；导出时使用项目团队 Z9K94479DQ 的两个描述文件，名称分别为 `Shelf Ad Hoc com.mistj.nodeseek iCloud`（主 App 含 iCloud 能力）和 `Shelf Ad Hoc com.mistj.nodeseek.ProbeWidget`。日志、归档和 IPA 均位于命令打印的 `.build/shelf-release.*` 目录。Shelf 归档跳过 Crashlytics 后台上传，dSYM 保存在归档中。上传阶段中断时，复用该目录中的 IPA 和原构建来源重试。
 
 密钥来自环境变量 `IOS_SHELF_API_KEY`，本机脚本也支持从 `~/.config/ios-shelf/nodeseek.env` 加载，CI 可注入同名 secret。避免在日志和命令参数中记录密钥。
 
