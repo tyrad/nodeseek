@@ -78,6 +78,35 @@ struct DetailPreviewRevealRegressionTests {
 }
 
 @MainActor
+struct DetailShrinkingListRegressionTests {
+    @Test func shorterPageReplacesCommentsDuringScroll() async throws {
+        let (window, page) = try hostDetailPage()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let list = page.collectionList.view
+        let original = detailWithFloors(Array(1...32))
+        let shorter = detailWithFloors(Array(12...15))
+
+        // 等列表开始移动再缩短，覆盖旧系统在批量更新时请求已移除楼层的情况（Crashlytics 58da9077）。
+        for _ in 0..<10 {
+            page.render(detail: original)
+            window.layoutIfNeeded()
+            list.scrollToItem(at: IndexPath(item: 0, section: 0), at: .top, animated: false)
+            let start = list.contentOffset.y
+            list.scrollToItem(at: IndexPath(item: 32, section: 0), at: .top, animated: true)
+            try await waitForDetailState { list.contentOffset.y > start }
+            page.render(detail: shorter)
+            window.layoutIfNeeded()
+            #expect(list.numberOfItems(inSection: 0) == 6)
+        }
+
+        page.scrollToCurrentPageAnchor("15")
+        try await waitForDetailState {
+            list.visibleCells.contains { ($0 as? DetailFloorListCell)?.request?.id == "1-reply-c15-0" }
+        }
+    }
+}
+
+@MainActor
 struct DetailCachedStickerRegressionTests {
     @Test func revisitingFloorWithCachedGIFShowsItsMeasuredSize() async throws {
         let (window, page) = try hostDetailPage()

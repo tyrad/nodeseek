@@ -225,13 +225,19 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(keys)
-        if !refresh, keys.contains("reply-pages"), data.snapshot().indexOfItem("reply-pages") != nil {
-            snapshot.reconfigureItems(["reply-pages"])
-        }
         if refresh {
             for key in keys { heights[key]?.isSettled = false }
-            let previous = Set(data.snapshot().itemIdentifiers)
-            snapshot.reconfigureItems(keys.filter(previous.contains))
+        }
+        let previous = data.snapshot()
+        // iOS 16/17 在滚动中缩短列表时，即使关闭动画，批量更新仍可能请求已移除的旧行。
+        if snapshot.numberOfItems < previous.numberOfItems {
+            data.applySnapshotUsingReloadData(snapshot) { [weak self] in self?.scheduleBatchFetchCheck() }
+            return
+        }
+        if refresh {
+            snapshot.reconfigureItems(keys.filter { previous.indexOfItem($0) != nil })
+        } else if keys.contains("reply-pages"), previous.indexOfItem("reply-pages") != nil {
+            snapshot.reconfigureItems(["reply-pages"])
         }
         data.apply(snapshot, animatingDifferences: false) { [weak self] in self?.scheduleBatchFetchCheck() }
     }
