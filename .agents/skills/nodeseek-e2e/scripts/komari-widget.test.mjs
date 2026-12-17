@@ -3,6 +3,7 @@ import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -26,6 +27,7 @@ const labels = {
   single: ['单台服务器', '單台伺服器', 'Single server'],
   overview: ['服务器总览', '伺服器總覽', 'Server overview'],
   resources: ['资源总览', '資源總覽', 'Resource overview'],
+  attention: ['需要关注', '需要關注', 'Needs attention'],
   widgetEdit: ['编辑小组件', '編輯小工具', 'Edit Widget'],
   keyRequired: ['私有面板需要 API Key。请编辑探针并填写 Key。', '私有面板需要 API Key。請編輯探針並填寫 Key。',
     'This private dashboard requires an API key. Edit the probe to enter one.'],
@@ -122,6 +124,13 @@ function simulator(udid) {
     '--down', '--up', '--delay', String(duration));
   const tap = ({ frame }, offset) => touch(frame.x + (offset ?? frame.width / 2), frame.y + frame.height / 2);
   const screenshot = path => simctl('io', udid, 'screenshot', path);
+  // 新设备首页帖子多，整棵 AX 树有时 10 秒内读不完、返回空；先按点读左上角的菜单按钮，再退回整棵树。
+  const appInFront = async () => {
+    const menu = await readAccessibility('--point', '25,63');
+    if (menu?.AXUniqueId === 'post-list-menu-button') return menu;
+    return (await findID('post-list-menu-button')) ||
+      (await find(node => node.type === 'Application' && node.AXLabel === 'NS Connect'));
+  };
 
   async function prepareAutomation() {
     if ((await describe()).length) return;
@@ -150,7 +159,7 @@ function simulator(udid) {
         await tap(welcome);
         return false;
       }
-      return findID('post-list-menu-button');
+      return appInFront();
     }, 'App 启动后没有显示首页');
     const openLink = () => simctl('openurl', udid, 'nsconnect://probe');
     await openLink();
@@ -229,25 +238,34 @@ function simulator(udid) {
     }, '小组件库没有列出 NS Connect');
     await tap(galleryApp);
 
-    // 同一个组件可能有多个尺寸，按当前预览标题找目标，不假定页码。
+    // 同一个组件可能有多个尺寸，按当前页标题和预览大小找目标，不假定页码。
+    // 详情页有时不进入完整 AX 树（读到的还是搜索列表），标题、预览和按钮都按点读取。
+    const atPoint = async (x, y) => readAccessibility('--point', Math.round(x) + ',' + Math.round(y));
+    const isTitle = node => node?.type === 'StaticText' && labels[kind].some(title => node.AXLabel?.trim() === title);
+    // 「需要关注」在第 6 页，每翻一页要读两次并等动画，给足时间。
     let previous;
     let forward = true;
     await waitFor(async () => {
-      const preview = await find(node => node.type === 'Button' && node.AXLabel?.startsWith('NS Connect,') &&
-        Math.abs(node.frame.x + node.frame.width / 2 - width / 2) < 8 && node.frame.width > 140);
-      if (!preview) return false;
-      if (labels[kind].some(title => preview.AXLabel.includes(title))) return true;
-      const page = [preview.AXLabel, preview.frame.width, preview.frame.height].join('|');
+      const title = await atPoint(width / 2, height * 0.27);
+      if (isTitle(title)) return true;
+      const preview = await atPoint(width / 2, height * 0.57);
+      if (!title?.AXLabel && preview?.type !== 'Button') return false;
+      const page = [title?.AXLabel, preview?.frame?.width, preview?.frame?.height].map(String).join('|');
       if (page === previous) forward = !forward;
       previous = page;
-      const y = String(Math.round(preview.frame.y + preview.frame.height / 2));
+      const y = String(Math.round(height * 0.57));
       await axe('swipe', '--start-x', forward ? '305' : '85', '--start-y', y,
         '--end-x', forward ? '85' : '305', '--end-y', y, '--duration', '0.65');
+      await delay(700);
       return false;
-    }, '小组件库里没有找到' + labels[kind][0]);
-    await waitLabel(labels[kind], 'StaticText');
+    }, '小组件库里没有找到' + labels[kind][0], 120_000);
     await screenshot(join(reportDir, 'preview-' + kind + '.png'));
-    await tap(await waitLabel(labels.addWidget, 'Button'));
+    const addButton = await waitFor(async () => {
+      const node = await atPoint(width / 2, height * 0.9);
+      if (['Button', 'StaticText'].includes(node?.type) && labels.addWidget.some(text => node.AXLabel?.includes(text))) return node;
+      return findLabel(labels.addWidget, 'Button');
+    }, '没有看到' + labels.addWidget[0]);
+    await tap(addButton);
     await tap(await waitLabel(labels.done, 'Button'));
     await waitFor(() => find(isServerWidget), '小组件没有添加到桌面');
   }
@@ -276,7 +294,23 @@ function simulator(udid) {
       '没有回到桌面');
   }
 
-  return { describe, waitLabel, waitID, tap, typeInto, prepareAutomation, openEditor, addPanel, saveEditor,
+  // 不进编辑页，只打开探针列表让 App 刷新一次并通知小组件重载。
+  async function openProbeList(until) {
+    await simctl('terminate', udid, bundle).catch(() => {});
+    await command('xcrun', ['simctl', 'launch', udid, bundle, '-appNavigationLayout.layout', 'reading',
+      '-appNavigationLayout.hasConfirmedChoice', 'YES']);
+    await waitFor(appInFront, 'App 启动后没有显示首页');
+    await simctl('openurl', udid, 'nsconnect://probe');
+    await waitFor(async () => {
+      if (await until()) return true;
+      const prompt = await find(node => node.type === 'Button' &&
+        [...labels.open, ...labels.onward].includes(node.AXLabel?.trim()));
+      if (prompt) await tap(prompt);
+      return false;
+    }, '探针列表没有刷新', 90_000);
+  }
+
+  return { describe, find, waitLabel, waitID, tap, typeInto, openProbeList, prepareAutomation, openEditor, addPanel, saveEditor,
     addWidget, selectWidgetNode, screenshot, simctl };
 }
 
@@ -303,6 +337,28 @@ for instance in instances:
 print(json.dumps(result))
 `;
 
+async function signedBuild() {
+  const derived = resolve(process.env.E2E_DERIVED_DATA ?? '.build/SignedSimDerivedData');
+  const app = join(derived, 'Build/Products/Debug-iphonesimulator/nodeseek.app');
+  const buildLog = await open(join(reportDir, 'app.log'), 'w');
+  try {
+    await new Promise((resolveBuild, rejectBuild) => {
+      const child = spawn('xcodebuild', [
+        '-quiet', '-project', 'nodeseek.xcodeproj', '-scheme', 'nodeseek', '-configuration', 'Debug',
+        '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived,
+        '-clonedSourcePackagesDirPath', resolve(process.env.SOURCE_PACKAGES ?? '.build/SourcePackages'), 'build',
+      ], { stdio: ['ignore', buildLog.fd, buildLog.fd] });
+      child.once('error', rejectBuild);
+      child.once('close', code => code === 0 ? resolveBuild() : rejectBuild(new Error('签名构建失败，详见 app.log')));
+    });
+  } finally {
+    await buildLog.close();
+  }
+  await command('codesign', ['--verify', '--strict', app]);
+  await command('codesign', ['--verify', '--strict', join(app, 'PlugIns/ProbeWidget.appex')]);
+  return app;
+}
+
 caseTest('komari-widget-private', { timeout: 900_000 }, async t => {
   assert.ok(reportDir, '缺少 E2E 报告目录');
   const scratch = await mkdtemp(join(tmpdir(), 'nodeseek-komari-e2e-'));
@@ -314,24 +370,7 @@ caseTest('komari-widget-private', { timeout: 900_000 }, async t => {
   };
   try {
     step('签名构建');
-    const derived = resolve(process.env.E2E_DERIVED_DATA ?? '.build/SignedSimDerivedData');
-    const app = join(derived, 'Build/Products/Debug-iphonesimulator/nodeseek.app');
-    const buildLog = await open(join(reportDir, 'app.log'), 'w');
-    try {
-      await new Promise((resolveBuild, rejectBuild) => {
-        const child = spawn('xcodebuild', [
-          '-quiet', '-project', 'nodeseek.xcodeproj', '-scheme', 'nodeseek', '-configuration', 'Debug',
-          '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived,
-          '-clonedSourcePackagesDirPath', resolve(process.env.SOURCE_PACKAGES ?? '.build/SourcePackages'), 'build',
-        ], { stdio: ['ignore', buildLog.fd, buildLog.fd] });
-        child.once('error', rejectBuild);
-        child.once('close', code => code === 0 ? resolveBuild() : rejectBuild(new Error('签名构建失败，详见 app.log')));
-      });
-    } finally {
-      await buildLog.close();
-    }
-    await command('codesign', ['--verify', '--strict', app]);
-    await command('codesign', ['--verify', '--strict', join(app, 'PlugIns/ProbeWidget.appex')]);
+    const app = await signedBuild();
 
     step('启动临时设备和 HTTPS 面板');
     fixture = await startKomariFixture(scratch);
@@ -468,6 +507,164 @@ caseTest('komari-widget-private', { timeout: 900_000 }, async t => {
     fixture?.close();
     if (fixture) await writeFile(join(reportDir, 'komari-requests.json'), JSON.stringify(fixture.requests, null, 2));
     if (udid) {
+      await command('xcrun', ['simctl', 'shutdown', udid]).catch(() => {});
+      await command('xcrun', ['simctl', 'delete', udid]);
+    }
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+// 桌面小组件的文字不进无障碍树，按截图 OCR 后按行比对，颜色用文字像素的色相判断。
+async function compileWidgetReader(directory) {
+  const binary = join(directory, 'widget-ocr');
+  await command('xcrun', ['swiftc', '-O', fileURLToPath(new URL('./widget-ocr.swift', import.meta.url)), '-o', binary],
+    { timeout: 180_000 });
+  return async (png, frame) => {
+    const { stdout } = await run('file', [png]);
+    const pixels = Number(/(\d+) x \d+/.exec(stdout)[1]);
+    const scale = pixels / width;
+    // 按钮框包含下方的 App 名称，只取小组件本体。
+    const area = [frame.x, frame.y, frame.width, frame.height - 26].map(value => String(Math.round(value * scale)));
+    const blocks = JSON.parse(await command(binary, [png, ...area]))
+      // OCR 偶尔把行尾句号、图标读成文字（如「6%。」「x离线」），去掉后再比对。
+      .map(block => ({ ...block, text: block.text.replace(/\s+/g, '').replace(/[。．.,，]+$/u, '') }))
+      .filter(block => block.text)
+      .sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2));
+    const rows = [];
+    for (const block of blocks) {
+      const center = block.y + block.h / 2;
+      const last = rows.at(-1);
+      if (last && Math.abs(last.center - center) < 8 * scale) last.blocks.push(block);
+      else rows.push({ center, blocks: [block] });
+    }
+    return rows.map(row => {
+      row.blocks.sort((a, b) => a.x - b.x);
+      return { text: row.blocks.map(block => block.text).join(' '), blocks: row.blocks };
+    });
+  };
+}
+
+// 小组件用系统红和橙；Vision 读到的平均色相分别约 4° 和 31°。
+function tint(block) {
+  if (block.hue === undefined) return 'plain';
+  if (block.hue < 18 || block.hue > 340) return 'red';
+  if (block.hue >= 18 && block.hue < 50) return 'orange';
+  return 'other';
+}
+
+function assertWidgetRows(rows, expected, forbidden, label) {
+  const dump = rows.map(row => row.text).join(' / ');
+  assert.equal(rows.length, expected.length, label + ' 行数不对：' + dump);
+  expected.forEach(([pattern, tints = {}], index) => {
+    const row = rows[index];
+    assert.match(row.text, pattern, label + ' 第 ' + (index + 1) + ' 行不对：' + dump);
+    for (const [text, color] of Object.entries(tints)) {
+      // $last 指本行最后一块，用于不同语言文字不同的状态说明。
+      const block = text === '$last' ? row.blocks.at(-1) : row.blocks.find(item => item.text === text);
+      assert.ok(block, label + ' 第 ' + (index + 1) + ' 行没有读到 ' + text + '：' + row.text);
+      // plain 只要求没有警示色：识别框有时带上相邻的蓝紫进度条。
+      const actual = color === 'plain' && !['red', 'orange'].includes(tint(block)) ? 'plain' : tint(block);
+      assert.equal(actual, color, label + ' 中 ' + text + ' 应为 ' + color + '：' + row.text);
+    }
+  });
+  for (const name of forbidden) assert.ok(!dump.includes(name), label + ' 不应列出 ' + name + '：' + dump);
+}
+
+// 中号「需要关注」：逐台 CPU 和内存，超过 4 台时第 4 行汇总其余机器。
+caseTest('komari-widget-attention', { timeout: 900_000 }, async t => {
+  assert.ok(reportDir, '缺少 E2E 报告目录');
+  const scratch = await mkdtemp(join(tmpdir(), 'nodeseek-komari-e2e-'));
+  let fixture, udid, ui;
+  let phase;
+  const step = title => {
+    phase = title;
+    console.log('Komari E2E · ' + title);
+  };
+  try {
+    step('签名构建');
+    const app = await signedBuild();
+
+    step('启动临时设备和 HTTPS 面板');
+    fixture = await startKomariFixture(scratch);
+    udid = await command('xcrun', ['simctl', 'create', 'NodeSeek Komari E2E ' + Date.now(), 'com.apple.CoreSimulator.SimDeviceType.iPhone-17e']);
+    ui = simulator(udid);
+    await command('xcrun', ['simctl', 'bootstatus', udid, '-b'], { timeout: 120_000 });
+    await ui.simctl('keychain', udid, 'add-root-cert', fixture.ca);
+    await command('xcrun', ['simctl', 'install', udid, app], { timeout: 120_000 });
+    await ui.prepareAutomation();
+
+    const readWidget = await compileWidgetReader(scratch);
+    const fleetFetch = (after, fromWidget) => fixture.requests.slice(after).find(item => item.panel === 'fleet' &&
+      item.path === '/api/rpc2' && item.http === 200 && item.fromWidget === fromWidget);
+    // 小组件重载后可能先显示上一版，读到期望行数并通过断言才算稳定。
+    async function expectWidget(name, expected, forbidden) {
+      let failure;
+      const ok = await waitFor(async () => {
+        const widget = await ui.find(node => node.AXLabel === 'NS Connect' && /小组件|小工具|widget/i.test(node.AXValue ?? '') &&
+          node.frame.width > width * 0.8);
+        if (!widget) return false;
+        const png = join(reportDir, name + '.png');
+        await ui.screenshot(png);
+        const rows = await readWidget(png, widget.frame);
+        try {
+          assertWidgetRows(rows, expected, forbidden, name);
+          return rows;
+        } catch (error) {
+          failure = error;
+          return false;
+        }
+      }, name + ' 没有显示预期内容', 60_000).catch(error => { throw failure ?? error; });
+      t.diagnostic(name + '：' + ok.map(row => row.text).join(' / '));
+    }
+
+    step('在 App 添加 7 台机器的公开面板');
+    await ui.addPanel(fixture.fleet);
+    await ui.simctl('terminate', udid, bundle);
+
+    step('桌面添加需要关注并由小组件自行刷新');
+    const start = fixture.requests.length;
+    await ui.addWidget('attention');
+    await waitFor(() => fleetFetch(start, true), '需要关注小组件没有请求面板');
+    // 7 台里 4 台有问题：离线、CPU 95%、硬盘 96% 列前三，快到期的那台只在第 4 行计数。
+    await expectWidget('widget-attention-alerts', [
+      [/6[\/1lI|]7在线|6[\/1lI|]7online/i],
+      [/FleetDown \S*(离线2小时|Offline2h)$/, { $last: 'red' }],
+      [/FleetHot 95% 41%$/, { '95%': 'red', '41%': 'plain' }],
+      [/FleetDisk 96%( \S+)? 6% 22%$/, { '96%': 'red', '6%': 'plain', '22%': 'plain' }],
+      [/(另有1台需要关注|Alsoflagged:1)$/, { $last: 'orange' }],
+    ], ['FleetRenew', 'FleetEdge', 'FleetCache', 'FleetBatch']);
+
+    step('负载恢复后到期机器排第一，其余按 CPU 排序并汇总上限');
+    fixture.calmFleet();
+    const calmStart = fixture.requests.length;
+    await ui.openProbeList(() => fleetFetch(calmStart, false));
+    await ui.simctl('terminate', udid, bundle);
+    const calm = [
+      [/7[\/1lI|]7在线|7[\/1lI|]7online/i],
+      [/FleetRenew ?\S*(3天|3d) 12% 31%$/, { '12%': 'plain', '31%': 'plain' }],
+      [/FleetHot 83% 41%$/, { '83%': 'orange', '41%': 'plain' }],
+      [/FleetEdge 72% 58%$/, { '72%': 'plain', '58%': 'plain' }],
+      [/^(其余4台都不超过|Other4atmost) 61% 87%$/],
+    ];
+    const hidden = ['FleetDown', 'FleetDisk', 'FleetCache', 'FleetBatch'];
+    await expectWidget('widget-attention-calm', calm, hidden);
+
+    step('深色模式下同样可读');
+    await ui.simctl('ui', udid, 'appearance', 'dark');
+    await expectWidget('widget-attention-calm-dark', calm, hidden);
+  } catch (error) {
+    if (ui) {
+      await ui.screenshot(join(reportDir, 'komari-widget-attention-failure.png')).catch(() => {});
+      // 这条用例不输入凭据，可以保存现场的无障碍树，方便查看 AXe 实际读到的控件。
+      await ui.describe().then(nodes => writeFile(join(reportDir, 'komari-widget-attention-failure.json'),
+        JSON.stringify(nodes.map(({ type, AXLabel, AXValue, frame }) => ({ type, AXLabel, AXValue, frame })), null, 2)))
+        .catch(() => {});
+    }
+    throw new Error(phase + '失败：' + error.message);
+  } finally {
+    fixture?.close();
+    if (fixture) await writeFile(join(reportDir, 'komari-requests.json'), JSON.stringify(fixture.requests, null, 2));
+    if (udid && !process.env.E2E_KEEP_DEVICE) {
       await command('xcrun', ['simctl', 'shutdown', udid]).catch(() => {});
       await command('xcrun', ['simctl', 'delete', udid]);
     }

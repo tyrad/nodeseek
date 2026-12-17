@@ -23,6 +23,28 @@ export async function startKomariFixture(directory) {
   const alpha = { id: 'alpha', key: originalKey, cpu: 72, nodes: ['Alpha One', 'Alpha Two', 'Alpha Three', 'Alpha Four'] };
   const beta = { id: 'beta', key: secondKey, cpu: 37, nodes: ['Beta Server'] };
   const publicPanel = { id: 'public', key: null, cpu: 19, nodes: ['Public Server'] };
+  // 「需要关注」小组件用的公开面板：每台机器单独给 CPU、内存、硬盘、在线和到期时间。
+  const hours = value => new Date(Date.now() + value * 3_600_000).toISOString();
+  const attentionFleet = [
+    { name: 'Fleet Down', online: false, cpu: 0, ram: 0, disk: 30, seenHoursAgo: 2.5 },
+    { name: 'Fleet Hot', cpu: 95, ram: 41 },
+    { name: 'Fleet Disk', cpu: 6, ram: 22, disk: 96 },
+    { name: 'Fleet Renew', cpu: 12, ram: 31, expiresInHours: 3 * 24 + 6 },
+    { name: 'Fleet Edge', cpu: 72, ram: 58 },
+    { name: 'Fleet Cache', cpu: 61, ram: 84 },
+    { name: 'Fleet Batch', cpu: 40, ram: 70 },
+  ];
+  // 负载恢复，只剩一台快到期：到期机器排第一，再按 CPU 列两台，其余四台汇总上限（CPU 61%、内存 87%）。
+  const calmFleet = [
+    { name: 'Fleet Down', cpu: 18, ram: 79 },
+    { name: 'Fleet Hot', cpu: 83, ram: 41 },
+    { name: 'Fleet Disk', cpu: 6, ram: 22 },
+    { name: 'Fleet Renew', cpu: 12, ram: 31, expiresInHours: 3 * 24 + 6 },
+    { name: 'Fleet Edge', cpu: 72, ram: 58 },
+    { name: 'Fleet Cache', cpu: 61, ram: 87 },
+    { name: 'Fleet Batch', cpu: 37, ram: 70 },
+  ];
+  const fleet = { id: 'fleet', key: null, cpu: 0, specs: attentionFleet, nodes: attentionFleet.map(spec => spec.name) };
   const tls = { key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) };
   const servers = [];
 
@@ -54,13 +76,22 @@ export async function startKomariFixture(directory) {
       }
       http = 200;
       if (pathname === '/api/nodes') {
-        body = { data: panel.nodes.map((name, index) => ({
-          uuid: nodeId(index), name, cpu_cores: 2, mem_total: 100, disk_total: 100, weight: index,
-        })) };
+        body = { data: panel.nodes.map((name, index) => {
+          const spec = panel.specs?.[index];
+          return {
+            uuid: nodeId(index), name, region: spec ? '🇺🇸' : undefined, cpu_cores: 2, mem_total: 100, disk_total: 100, weight: index,
+            expired_at: spec?.expiresInHours === undefined ? undefined : hours(spec.expiresInHours),
+          };
+        }) };
       } else if (pathname === '/api/rpc2') {
-        body = { result: Object.fromEntries(panel.nodes.map((_, index) => [nodeId(index), {
-          client: nodeId(index), online: true, cpu: panel.cpu, time: sampleAt, ram: 23, ram_total: 100, disk: 53, disk_total: 100,
-        }])) };
+        body = { result: Object.fromEntries(panel.nodes.map((_, index) => {
+          const spec = panel.specs?.[index] ?? {};
+          return [nodeId(index), {
+            client: nodeId(index), online: spec.online ?? true, cpu: spec.cpu ?? panel.cpu,
+            time: spec.seenHoursAgo === undefined ? sampleAt : hours(-spec.seenHoursAgo),
+            ram: spec.ram ?? 23, ram_total: 100, disk: spec.disk ?? 53, disk_total: 100,
+          }];
+        })) };
       } else if (pathname === '/api/records/load' && panel.nodes.some((_, index) => searchParams.get('uuid') === nodeId(index))) {
         body = { data: { records: Array.from({ length: 6 }, (_, index) => ({
           time: new Date(Date.now() - (5 - index) * 60_000).toISOString(), cpu: panel.cpu - 5 + index,
@@ -86,7 +117,7 @@ export async function startKomariFixture(directory) {
     }
   }
   try {
-    for (const panel of [alpha, beta, publicPanel]) {
+    for (const panel of [alpha, beta, publicPanel, fleet]) {
       const server = createServer(tls, (request, response) => respond(panel, request, response));
       servers.push(server);
       await new Promise((resolve, reject) => {
@@ -101,9 +132,10 @@ export async function startKomariFixture(directory) {
   }
 
   return {
-    requests, alpha, beta, publicPanel, originalKey, replacementKey, secondKey,
+    requests, alpha, beta, publicPanel, fleet, originalKey, replacementKey, secondKey,
     ca: join(directory, 'ca.crt'),
     rotate() { alpha.key = replacementKey; alpha.cpu = 88; },
+    calmFleet() { fleet.specs = calmFleet; },
     close,
   };
 }

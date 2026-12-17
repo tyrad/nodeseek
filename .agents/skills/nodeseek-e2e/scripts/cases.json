@@ -310,6 +310,13 @@
     ],
     "setup": "签名构建、AXe、临时 iPhone 17e 模拟器和本机 HTTPS 面板；无需真实账号或 Key"
   },
+  "komari-widget-attention": {
+    "title": "中号「需要关注」逐台显示 CPU 和内存，离线、高负载、硬盘告警和快到期排在前面，机器多时汇总其余上限",
+    "profiles": [
+      "probe-widget"
+    ],
+    "setup": "签名构建、AXe、临时 iPhone 17e 模拟器和本机 HTTPS 面板；无需真实账号或 Key"
+  },
   "collection-folders": {
     "title": "创建与重命名收藏分类，批量移动、拖动排序并在冷启动后核对，删除后回到未分类",
     "profiles": [
