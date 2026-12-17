@@ -140,7 +140,8 @@ struct DirectMessageViewControllerTests {
             controller.view.setNeedsLayout()
             controller.view.layoutIfNeeded()
 
-            #expect(input.bounds.width >= 260)
+            // 胶囊里还放着表情按钮，输入框仍要留出足够宽度。
+            #expect(input.bounds.width >= 240)
             #expect(addImage.bounds.width >= 44)
             #expect(button.bounds.width >= 44)
             if delivery == .idle || delivery == .sending {
@@ -163,6 +164,43 @@ struct DirectMessageViewControllerTests {
         remove.sendActions(for: .touchUpInside)
         #expect(strip.isHidden)
         #expect(input.text == "草稿")
+    }
+
+    @Test func stickerPanelReplacesKeyboardAndInsertsTokenIntoDraft() async throws {
+        let drafts = DirectMessageDrafts()
+        let key = DirectMessageDrafts.Key(owner: 31037, peer: 14496)
+        let store = makeCurrentAccountStore()
+        await store.save(.init(displayName: "我", isLoggedIn: true,
+                               profileURL: URL(string: "https://www.nodeseek.com/space/31037")))
+        let messages = StubDirectMessageLoader()
+        messages.canFinish = true
+        let controller = DirectMessageViewController(
+            peerID: key.peer, name: "林舟", accountStore: store, client: messages,
+            notifications: StubNotificationViewClient(unreadCount: .zero), drafts: drafts, isForeground: { true }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let input = try #require(controller.view.notificationTestView(identifier: "direct-message-input") as? UITextView)
+        let sticker = try #require(controller.view.notificationTestView(identifier: "direct-message-sticker") as? UIButton)
+        try await waitUntil { input.isEditable }
+        drafts[key] = .init(text: "太香了")
+        #expect(input.text == "太香了")
+        #expect(sticker.accessibilityLabel == DirectMessageL10n.text("表情"))
+
+        sticker.sendActions(for: .touchUpInside)
+        try await waitUntil(timeoutNanoseconds: 3_000_000_000) { input.inputView != nil }
+        #expect(sticker.accessibilityLabel == DirectMessageL10n.text("文字键盘"))
+        let grid = try #require(input.inputView?.notificationTestView(identifier: "post-detail-sticker-grid") as? UICollectionView)
+        input.selectedRange = NSRange(location: (input.text as NSString).length, length: 0)
+        grid.delegate?.collectionView?(grid, didSelectItemAt: IndexPath(item: 0, section: 0))
+        #expect(input.text == "太香了 :ac01: ")
+        #expect(drafts[key].text == "太香了 :ac01: ")
+
+        sticker.sendActions(for: .touchUpInside)
+        #expect(input.inputView == nil)
+        #expect(sticker.accessibilityLabel == DirectMessageL10n.text("表情"))
     }
 
     @Test(arguments: [false, true])
