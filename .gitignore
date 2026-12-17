@@ -41,5 +41,8 @@ fastlane/app_rating_config.json
 fastlane/metadata/
 fastlane/screenshots/
 
+work/
+GLOSSARY.md
+
 # App Store Connect CLI 本地发布进度
 .asc/
