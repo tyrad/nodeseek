@@ -26,6 +26,7 @@ nonisolated enum SVGImageNormalizer {
 
         normalizedText = removingUnsupportedPatterns(in: normalizedText)
         normalizedText = removingNonVisualMetadata(in: normalizedText)
+        normalizedText = removingDownloadedImages(in: normalizedText)
         normalizedText = normalizingStyleBlocks(in: normalizedText, root: rootDescriptor)
         normalizedText = replacingRGBAColors(in: normalizedText)
         normalizedText = replacingTemplateNumericExpressions(in: normalizedText)
@@ -79,6 +80,18 @@ nonisolated enum SVGImageNormalizer {
     private static func removingNonVisualMetadata(in svgText: String) -> String {
         let fullRange = NSRange(svgText.startIndex ..< svgText.endIndex, in: svgText)
         return nonVisualMetadataRegex.stringByReplacingMatches(
+            in: svgText,
+            options: [],
+            range: fullRange,
+            withTemplate: ""
+        )
+    }
+
+    /// SVGKit 绘制 `<image>` 时会同步读取非 `data:` 地址（含网络下载），而绘制在主线程进行，
+    /// 会卡住界面；也不该让 SVG 私下发请求。只保留内嵌数据的图片。
+    private static func removingDownloadedImages(in svgText: String) -> String {
+        let fullRange = NSRange(svgText.startIndex ..< svgText.endIndex, in: svgText)
+        return downloadedImageRegex.stringByReplacingMatches(
             in: svgText,
             options: [],
             range: fullRange,
@@ -705,6 +718,11 @@ nonisolated enum SVGImageNormalizer {
 
     private static let nonVisualMetadataRegex = try! NSRegularExpression(
         pattern: #"<(?:title|desc)\b[^>]*/>|<(?:title|desc)\b[^>]*>[\s\S]*?</(?:title|desc)>"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let downloadedImageRegex = try! NSRegularExpression(
+        pattern: #"<image\b(?=[^>]*\bhref\s*=\s*(["'])\s*(?!data:)[^"']*\1)[^>]*?(?:/>|>[\s\S]*?</image\s*>)"#,
         options: [.caseInsensitive]
     )
 

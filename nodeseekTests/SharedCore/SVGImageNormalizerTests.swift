@@ -12,6 +12,28 @@ import Testing
 #endif
 
 struct SVGImageNormalizerTests {
+    /// SVGKit 绘制 `<image>` 外链时会同步下载；绘制在主线程进行，下载会卡住界面（GitHub #47）。
+    @Test func stripsImagesThatWouldBeDownloadedButKeepsInlineData() {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100">
+          <image href="https://example.com/a.png" width="10" height="10"/>
+          <image x="1" xlink:href = ' HTTP://example.com/b.png ' width="10" height="10"></image>
+          <IMAGE href="//example.com/c.png" width="10" height="10"/>
+          <image href="file:///etc/d.png" width="10" height="10"/>
+          <image href="data:image/png;base64,AAAA" width="10" height="10"/>
+          <rect width="100" height="100" fill="#000"/>
+        </svg>
+        """
+
+        let normalized = SVGImageNormalizer.normalizedText(from: svg)
+
+        #expect(!normalized.contains("example.com"))
+        #expect(!normalized.contains("file:"))
+        #expect(!normalized.contains("</image>"))
+        #expect(normalized.contains("data:image/png;base64,AAAA"))
+        #expect(normalized.contains("<rect"))
+    }
+
     @Test func stripsNonVisualTitleAndDescMetadata() {
         let svg = """
         <svg xmlns="http://www.w3.org/2000/svg" width="320" height="80">
