@@ -35,7 +35,7 @@ description: 为 NodeSeek iOS 客户端编写和无人值守运行 Midscene 发�
 
 | 字段 | 用途 |
 | --- | --- |
-| `envFile` | 含 `OPENAI_API_KEY` 的已有 dotenv 文件的绝对路径。显式 `E2E_ENV_FILE` 优先，其次用进程已有的 `OPENAI_API_KEY`，最后才读本机配置指向的文件。 |
+| `modelEnvFile`、`envFile` | 模型密钥文件的绝对路径。优先使用显式 `E2E_ENV_FILE`，其次使用进程环境变量，再依次查找配置中的 `modelEnvFile`、`envFile`。同一来源中优先使用 `DEEPSEEK_API_KEY`，缺省时使用 `OPENAI_API_KEY`。 |
 | `guestUDID`、`memberUDID` | 游客与已登录测试账号各自使用的设备。显式 `SIMULATOR_ID` 优先。未指定时分别按设备名 `NodeSeek E2E` 和 `NodeSeek E2E Member` 查找。 |
 | `memberDisplayName` | 测试账号在侧栏头像旁的显示名，可用 `E2E_MEMBER_USERNAME` 覆盖。搜索和发帖入口两条用例都会核对指定的显示名。 |
 
@@ -45,8 +45,8 @@ description: 为 NodeSeek iOS 客户端编写和无人值守运行 Midscene 发�
 
 | 用途 | 变量 | 本机配置入口 |
 | --- | --- | --- |
-| Midscene 模型 | `OPENAI_API_KEY` | `~/.config/nodeseek/e2e.json` 或 `e2e-secondary.json` 的 `envFile` |
-| Komari 探针 | `E2E_KOMARI_API_KEY` | 同一份 `envFile` |
+| Midscene 模型 | `DEEPSEEK_API_KEY` 或 `OPENAI_API_KEY` | `~/.config/nodeseek/e2e.json` 或 `e2e-secondary.json` 的 `modelEnvFile` 或 `envFile` |
+| Komari 探针 | `E2E_KOMARI_API_KEY` | `envFile` |
 | SeekMail 自发自收 | `E2E_SEEKMAIL_API_KEY` | 回风的 `~/.config/nodeseek/e2e-secondary.json` → `memberEnvFile` → `~/.config/nodeseek/account-secondary.env`（权限 `600`） |
 
 本机两个配置的 `envFile` 当前都指向 `~/Documents/Codex/2026-11-18/openai-developers-setup-users-mistj-codex/.env.local`。新 worktree 复用这些仓库外的文件。运行 `jq -r '.envFile, .memberEnvFile' ~/.config/nodeseek/e2e-secondary.json` 可查看当前路径。更新 Key 时改对应 dotenv 文件，技能、提交和测试报告只记录变量名与位置。
