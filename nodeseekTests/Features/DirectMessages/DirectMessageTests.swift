@@ -288,6 +288,26 @@ struct DirectMessageTests {
         #expect(DirectMessageURLProtocol.request == nil)
     }
 
+    @Test func retriesHistoryOnceWhenConnectionDropsButNeverResendsMessages() async throws {
+        let (client, _, identity) = try await makeClient()
+        defer { DirectMessageURLProtocol.droppedConnections = 0 }
+        DirectMessageURLProtocol.response = (200, #"{"success":true,"talkTo":{"member_id":2,"member_name":"林舟"},"msgArray":[]}"#)
+        DirectMessageURLProtocol.droppedConnections = 1
+        let history = try await client.load(peerID: 2, as: identity)
+        #expect(history.peer.name == "林舟")
+
+        DirectMessageURLProtocol.droppedConnections = 2
+        await #expect(throws: URLError.self) {
+            try await client.load(peerID: 2, as: identity)
+        }
+
+        DirectMessageURLProtocol.response = (200, #"{"success":true}"#)
+        DirectMessageURLProtocol.droppedConnections = 1
+        await #expect(throws: DirectMessageError.unconfirmed) {
+            try await client.send("示例", to: 2, as: identity)
+        }
+    }
+
     private func makeClient() async throws -> (DirectMessageClient, CurrentAccountStore, DirectMessageIdentity) {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [DirectMessageURLProtocol.self]
@@ -304,12 +324,19 @@ private nonisolated final class DirectMessageURLProtocol: URLProtocol, @unchecke
     nonisolated(unsafe) static var request: URLRequest?
     nonisolated(unsafe) static var body: Data?
     nonisolated(unsafe) static var response = (200, "")
+    /// 接下来几次请求按「网络连接已中断」失败。
+    nonisolated(unsafe) static var droppedConnections = 0
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         Self.request = request
+        if Self.droppedConnections > 0 {
+            Self.droppedConnections -= 1
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
         if let stream = request.httpBodyStream {
             stream.open()
             defer { stream.close() }

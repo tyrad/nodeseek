@@ -107,7 +107,14 @@ final class DirectMessageClient: DirectMessageLoading {
         let response: URLResponse
         let requestStartedAt = Date()
         do {
-            (data, response) = try await session.data(for: request)
+            do {
+                (data, response) = try await session.data(for: request)
+            } catch let error as URLError where !isSend && error.code == .networkConnectionLost {
+                // 复用的长连接可能已被服务端或网络切换断开，读取请求换新连接重试一次；发送不重试，避免重复投递。
+                AppLog.warning(.service, "私信读取连接中断，重试一次 path=\(request.url?.path ?? "")")
+                try Task.checkCancellation()
+                (data, response) = try await session.data(for: request)
+            }
         } catch {
             let nsError = error as NSError
             AppLog.warning(.service, "私信请求失败 path=\(request.url?.path ?? ""), error=\(nsError.domain)(\(nsError.code)), requestMs=\(AppLog.elapsedMilliseconds(since: requestStartedAt))")
