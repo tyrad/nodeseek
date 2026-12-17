@@ -708,8 +708,11 @@ final class DirectMessageViewController: UIViewController {
 
     private func loadHistory(generation token: Int) async {
         let trigger = currentTrigger
+        let startedAt = Date()
         var debugOutcome = "已中止"
+        AppLog.info(.service, "私信会话加载开始 peer=\(peerID), trigger=\(trigger.debugName), loaded=\(didLoadHistory)")
         defer {
+            AppLog.info(.service, "私信会话加载结束 peer=\(peerID), trigger=\(trigger.debugName), outcome=\(debugOutcome), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
             if token == generation {
                 showDebugRefresh("\(debugOutcome) · \(trigger.debugName) · \(Self.debugTime()) · 间隔 \(DirectMessageRefreshInterval.seconds())s")
                 loadTask = nil
@@ -745,7 +748,9 @@ final class DirectMessageViewController: UIViewController {
         // 发送完成前已发出的 GET 不能用于确认该次发送。
         let startingDelivery = drafts[key].delivery
         do {
+            let requestStartedAt = Date()
             let history = try await client.load(peerID: peerID, as: current)
+            AppLog.info(.service, "私信会话接口返回 peer=\(peerID), messages=\(history.messages.count), requestMs=\(AppLog.elapsedMilliseconds(since: requestStartedAt)), totalMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
             let account = await accountStore.snapshot()?.account
             guard await accountStore.directMessageIdentity() == current, generation == token, canRefresh,
                   !AccountSwitchCoordinator.shared.isTransitioning else { return }
@@ -764,6 +769,7 @@ final class DirectMessageViewController: UIViewController {
             guard await accountStore.directMessageIdentity() == current, generation == token, canRefresh,
                   !Task.isCancelled, !AccountSwitchCoordinator.shared.isTransitioning else { return }
             debugOutcome = "刷新失败"
+            AppLog.warning(.service, "私信会话加载失败 peer=\(peerID), trigger=\(trigger.debugName), error=\(Self.logDescription(of: error)), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
             if let failure = error as? DirectMessageError, failure == .loginRequired || failure == .sessionChanged {
                 requireLogin()
             } else {
@@ -773,6 +779,13 @@ final class DirectMessageViewController: UIViewController {
                 }
             }
         }
+    }
+
+    /// 日志只记错误类型和代码，不记响应正文。
+    private static func logDescription(of error: Error) -> String {
+        if let failure = error as? DirectMessageError { return "\(failure)" }
+        let nsError = error as NSError
+        return "\(nsError.domain)(\(nsError.code))"
     }
 
     /// 调试版在页面顶部显示刷新状态，正式版不做任何事。

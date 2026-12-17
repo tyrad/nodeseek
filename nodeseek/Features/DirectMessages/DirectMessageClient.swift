@@ -86,7 +86,12 @@ final class DirectMessageClient: DirectMessageLoading {
 
     private func perform(_ request: URLRequest, as identity: DirectMessageIdentity) async throws -> Data {
         guard await isCurrent(identity) else { throw DirectMessageError.sessionChanged }
+        let cookieStartedAt = Date()
         await prepareCookies()
+        let cookieMs = AppLog.elapsedMilliseconds(since: cookieStartedAt)
+        if cookieMs >= 1000 {
+            AppLog.warning(.service, "私信请求准备 Cookie 偏慢 path=\(request.url?.path ?? ""), cookieMs=\(cookieMs)")
+        }
         var request = request
         // 固定请求使用的 Cookie，切号后在途请求也不会带上新账号的凭证。
         request.httpShouldHandleCookies = false
@@ -100,13 +105,18 @@ final class DirectMessageClient: DirectMessageLoading {
         let isSend = request.httpMethod == "POST"
         let data: Data
         let response: URLResponse
+        let requestStartedAt = Date()
         do {
             (data, response) = try await session.data(for: request)
         } catch {
+            let nsError = error as NSError
+            AppLog.warning(.service, "私信请求失败 path=\(request.url?.path ?? ""), error=\(nsError.domain)(\(nsError.code)), requestMs=\(AppLog.elapsedMilliseconds(since: requestStartedAt))")
             if isSend { throw DirectMessageError.unconfirmed }
             throw error
         }
-        guard let http = response as? HTTPURLResponse, http.url == request.url else {
+        let http = response as? HTTPURLResponse
+        AppLog.info(.service, "私信请求响应 path=\(request.url?.path ?? ""), status=\(http?.statusCode ?? -1), bytes=\(data.count), cookieMs=\(cookieMs), requestMs=\(AppLog.elapsedMilliseconds(since: requestStartedAt))")
+        guard let http, http.url == request.url else {
             throw isSend ? DirectMessageError.unconfirmed : DirectMessageError.invalidResponse
         }
         let envelope = try? decoder.decode(Envelope.self, from: data)

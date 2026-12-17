@@ -11,7 +11,11 @@ enum DirectMessageRouter {
         client: DirectMessageLoading? = nil
     ) {
         guard peerID > 0, !AccountSwitchCoordinator.shared.isTransitioning,
-              let navigationController = activeNavigation(from: source) else { return }
+              let navigationController = activeNavigation(from: source) else {
+            AppLog.warning(.service, "私信会话未打开 peer=\(peerID), switching=\(AccountSwitchCoordinator.shared.isTransitioning), hasNavigation=\(source.navigationController != nil)")
+            return
+        }
+        AppLog.info(.service, "打开私信会话 peer=\(peerID)")
         let conversation = DirectMessageViewController(peerID: peerID, name: name, identity: identity,
                                                        accountStore: accountStore, client: client, notifications: notifications)
         if let previous = navigationController.topViewController {
