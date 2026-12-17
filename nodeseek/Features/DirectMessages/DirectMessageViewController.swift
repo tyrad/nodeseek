@@ -50,6 +50,10 @@ final class DirectMessageViewController: UIViewController {
     private var typingKeyboardHeight: CGFloat?
     /// 每次切换输入方式递增，丢弃已过时的表情面板准备任务。
     private var inputSession = 0
+    /// 表情图要用的网页 Cookie 已同步过；之后切换不再等待，面板立即出现。
+    private var isStickerMediaPrepared = false
+    /// 面板设定高度与系统实际摆放高度的差值，校正一次后各会话共用，切换时输入栏保持不动。
+    private static var stickerPanelHeightAdjustment: CGFloat = 0
     private let submit = UIButton(type: .system)
     private let attachments = DirectMessageAttachmentStrip()
     private let attachmentSeparator = UIView()
@@ -1318,16 +1322,27 @@ extension DirectMessageViewController: UIGestureRecognizerDelegate {
         return panel
     }
 
-    /// 还没见过键盘时先用常见高度。
+    /// 与文字键盘等高；还没见过键盘时先用常见高度。
     private var stickerPanelTargetHeight: CGFloat {
-        max(260, typingKeyboardHeight ?? 300)
+        max(216, (typingKeyboardHeight ?? 300) + Self.stickerPanelHeightAdjustment)
     }
 
     private var isShowingStickers: Bool {
         input.inputView != nil && input.inputView === stickerPanel
     }
 
-    private func configureStickerButton() {
+    private func configureStickerButton(animated: Bool = false) {
+        guard animated else {
+            applyStickerButtonConfiguration()
+            return
+        }
+        // 图标和面板同时切换，淡入淡出比直接跳变更连贯。
+        UIView.transition(with: stickerButton, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.applyStickerButtonConfiguration()
+        }
+    }
+
+    private func applyStickerButtonConfiguration() {
         var config = UIButton.Configuration.plain()
         let showing = isShowingStickers
         config.image = UIImage(systemName: showing ? "keyboard" : "face.smiling")
@@ -1344,22 +1359,31 @@ extension DirectMessageViewController: UIGestureRecognizerDelegate {
             switchInput(to: nil)
             return
         }
+        guard !isStickerMediaPrepared else {
+            showStickerPanel()
+            return
+        }
         inputSession += 1
         let session = inputSession
         Task { [weak self] in
             guard let self else { return }
             // 表情图走站内地址，先同步网页 Cookie，避免被 Cloudflare 拦下显示成文字。
             await stickerCookieSession.prepareMediaRequest()
+            isStickerMediaPrepared = true
             guard session == inputSession, view.window != nil, input.isEditable else { return }
-            stickerPanelHeight?.constant = stickerPanelTargetHeight
-            switchInput(to: stickerPanel)
+            showStickerPanel()
         }
+    }
+
+    private func showStickerPanel() {
+        stickerPanelHeight?.constant = stickerPanelTargetHeight
+        switchInput(to: stickerPanel)
     }
 
     private func switchInput(to inputView: UIView?) {
         inputSession += 1
         input.inputView = inputView
-        configureStickerButton()
+        configureStickerButton(animated: true)
         if input.isFirstResponder {
             input.reloadInputViews()
         } else {
@@ -1390,13 +1414,22 @@ extension DirectMessageViewController: UIGestureRecognizerDelegate {
     }
 
     @objc private func keyboardWillChangeFrame(_ notification: Notification) {
-        guard input.isFirstResponder, input.inputView == nil,
+        guard input.isFirstResponder,
               let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
               let window = view.window else { return }
         let height = window.bounds.maxY - window.convert(frame, from: nil).minY
         // 外接键盘或收起时只剩很窄的条，不拿来对齐。
         guard height > 150 else { return }
-        typingKeyboardHeight = height
+        if input.inputView == nil {
+            typingKeyboardHeight = height
+        } else if isShowingStickers, let typingKeyboardHeight, abs(typingKeyboardHeight - height) > 0.5 {
+            // 系统摆放面板时可能另加底部安全区；记下差值并校正一次，之后切换输入栏不再上下跳。
+            // 差值限定在合理范围，目标高度不再变化时停止，避免反复重载输入视图。
+            Self.stickerPanelHeightAdjustment = min(100, max(-100, Self.stickerPanelHeightAdjustment + typingKeyboardHeight - height))
+            guard let constraint = stickerPanelHeight, abs(constraint.constant - stickerPanelTargetHeight) > 0.5 else { return }
+            constraint.constant = stickerPanelTargetHeight
+            input.reloadInputViews()
+        }
     }
 }
 
