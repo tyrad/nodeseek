@@ -1,0 +1,4 @@
+[mcp_servers.firebase]
+command = "npx"
+args = ["-y", "firebase-tools@15.39.0", "mcp", "--only", "crashlytics"]
+startup_timeout_sec = 120
