@@ -38,6 +38,46 @@ private func waitForDetailState(sourceLocation: SourceLocation = #_sourceLocatio
 }
 
 @MainActor
+@Suite(.serialized)
+struct DetailPreviewRevealRegressionTests {
+    enum ListChange: CaseIterable {
+        case shrink, expandOnTap, expandDuringDismissal
+    }
+
+    @Test(arguments: ListChange.allCases)
+    func revealFindsTheSameFloorWhenCommentsChangeDuringDismissal(_ change: ListChange) async throws {
+        let (window, page) = try hostDetailPage()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let original = detailWithFloors(Array(1...32))
+        let updated = detailWithFloors(Array(25...32))
+        page.render(detail: original)
+        window.layoutIfNeeded()
+        let anchor = try #require(URL(string: "https://www.nodeseek.com/post-717963-1#32"))
+        page.handleContentLinkTap(anchor)
+        let preview = try #require(page.presentedViewController as? LoadedCommentPreviewViewController)
+        try await waitForDetailState { preview.view.window != nil && !preview.isBeingPresented }
+        let reveal = try #require(preview.view.subviews.compactMap { $0 as? UIStackView }
+            .flatMap(\.arrangedSubviews).compactMap { $0 as? UIButton }
+            .first { $0.configuration?.title == DetailListStrings.text("preview-show-floor") })
+        if change != .shrink {
+            page.render(detail: detailWithFloors([1, 2, 32]))
+            window.layoutIfNeeded()
+        }
+        reveal.sendActions(for: .touchUpInside)
+        if change == .expandDuringDismissal {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        page.render(detail: updated)
+        let list = page.collectionList.view
+        try await waitForDetailState {
+            page.presentedViewController == nil && list.visibleCells.contains {
+                ($0 as? DetailFloorListCell)?.request?.id == "1-reply-c32-0"
+            }
+        }
+    }
+}
+
+@MainActor
 struct DetailCachedStickerRegressionTests {
     @Test func revisitingFloorWithCachedGIFShowsItsMeasuredSize() async throws {
         let (window, page) = try hostDetailPage()
