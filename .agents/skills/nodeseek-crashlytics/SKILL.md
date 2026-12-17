@@ -1,6 +1,6 @@
 ---
 name: nodeseek-crashlytics
-description: 通过官方 Firebase MCP 查询 NodeSeek 的 Crashlytics 报告，核对发布版本与堆栈，按授权关闭已修复的 issue，排查和补传缺失的 dSYM。
+description: 通过官方 Firebase MCP 查询 NodeSeek 的 Crashlytics 报告，按 Issue ID 追踪修复提交，核对发布版本与堆栈，按授权添加备注或关闭已修复的 issue，排查和补传缺失的 dSYM。
 ---
 
 # NodeSeek Crashlytics
@@ -12,6 +12,21 @@ description: 通过官方 Firebase MCP 查询 NodeSeek 的 Crashlytics 报告，
 使用官方 [Firebase Crashlytics MCP](https://firebase.google.com/docs/crashlytics/ai-assistance-mcp)。先发现当前会话可用的工具。查询、分析和判断能否关闭均为只读操作。缺少工具时核对项目根目录的 `.codex/config.toml` 和 `codex mcp get firebase`，配置变更后新开 Codex 会话。若未登录，在交互终端运行 `npx -y firebase-tools@15.39.0 login --interactive`，由用户在 Google 页面完成授权。CLI 版本跟随项目 MCP 配置。授权失败或缺少项目权限时报告具体原因，不切换到浏览器自动化。
 
 使用 `plutil -extract GOOGLE_APP_ID raw nodeseek/Resources/GoogleService-Info.plist` 获取 Firebase App ID，按用户指定的时间、版本、事件类型和问题状态查询。用 `crashlytics_get_report` 汇总影响，再用 `crashlytics_get_issue`、`crashlytics_list_events` 或 `crashlytics_batch_get_events` 检查各变体的构建和异常栈。参数与支持的过滤条件以当前工具定义为准。只引用必要的脱敏信息。
+
+## 追踪修复记录
+
+1. 排查时从 Firebase 复制完整 Issue ID，赋给 `issue_id`，用 `git log --all --oneline --fixed-strings --grep="Crashlytics-Issue: $issue_id"` 查历史修复。早期提交可能缺少标记，查不到时再按崩溃函数、文件和发布版本核对历史。
+2. 修复提交保留中文标题，正文末尾空一行后写入 `Crashlytics-Issue: <完整 Issue ID>`。每个问题写一行，使用问题级 ID，避免误填短前缀、Variant ID 或 Event ID。合并到 `main` 时核对最终提交，尤其是 squash 后的正文。
+3. 用户授权回填 Firebase 备注后，逐个 Issue 用 `crashlytics_list_notes` 查重，再用 `crashlytics_create_note` 记录修复提交 SHA、根因、验证结果和已确认包含修复的版本及构建号。尚未发布时注明「待发布」。写入后回读核对。
+
+同一修复覆盖两个 Issue 时，提交信息示例为
+
+```text
+fix(detail): 修复点开楼层通知后立即切走时偶发闪退
+
+Crashlytics-Issue: da3b866304ba13d41c5e990592bd2a92
+Crashlytics-Issue: 71e7e6162834389d9dfa38cfa95c9121
+```
 
 ## 核验修复和关闭
 

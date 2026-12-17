@@ -78,6 +78,7 @@
 - 推荐格式：`type(scope): 中文摘要`，例如 `fix(detail): 降低详情页回帖按钮视觉权重`。
 - 常用 `type`：`feat`、`fix`、`ui`、`test`、`build`、`ci`、`docs`、`refactor`、`chore`。
 - 中文摘要写具体行为或结果，避免 `更新`、`修复问题`、`杂项改动` 这类模糊描述。
+- 修复 Firebase Crashlytics 问题时，在提交正文末尾按 `Crashlytics-Issue: <完整 Issue ID>` 逐行列出本次修复涉及的问题，合并提交时保留全部关联行。历史排查和 Firebase 备注回填见 [NodeSeek Crashlytics 技能](.agents/skills/nodeseek-crashlytics/SKILL.md#追踪修复记录)。
 - 一次提交只表达一个主要改动；跨 UI、发布流程、测试的无关改动不要混在同一条 commit 里。
 - `main` 分支按「完整功能 / 独立修复」沉淀提交：特性分支开发期可小步提交，合入 `main` 时优先用 `squash merge` 压成 1 条（或按大阶段 2～3 条）完整提交，避免把未上线功能的开发期修补与反复微调带入主线。
 - 同一功能或修复配套的单测与文档随代码一起提交，不必强行拆成多条 commit；未推送前的反复试错与已撤回尝试在定稿后合并，只保留最终生效的结果。
