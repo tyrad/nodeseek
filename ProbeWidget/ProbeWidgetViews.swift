@@ -6,24 +6,6 @@ enum ProbeWidgetStyle {
     static let critical = Color("ProbeCritical")
     static let warning = Color("ProbeWarning")
 
-    static func symbol(_ kind: ProbeWidgetDigest.Item.Kind) -> String {
-        switch kind {
-        case .offline: return "xmark"
-        case .alert: return "exclamationmark"
-        case .expiry: return "clock"
-        case .traffic: return "chart.pie.fill"
-        case .normal: return "checkmark"
-        }
-    }
-
-    static func color(_ kind: ProbeWidgetDigest.Item.Kind) -> Color {
-        switch kind {
-        case .offline: return critical
-        case .alert, .expiry, .traffic: return warning
-        case .normal: return .secondary
-        }
-    }
-
     static func color(_ level: ProbePlanSummary.Level) -> Color {
         switch level {
         case .normal: return .secondary
@@ -48,6 +30,8 @@ struct UpdatedTime: View {
             }
             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
             .foregroundStyle(.tertiary)
+            .lineLimit(1)
+            .fixedSize()
         }
     }
 }
@@ -202,11 +186,11 @@ struct ProbePill: View {
     }
 }
 
-// MARK: - 中 · 关注列表
+// MARK: - 中 · 负载列表
 
+/// 每台服务器一行 CPU 和内存。离线、告警、快到期的排在前面；机器多时最后一行写其余服务器的上限。
 struct ProbeAttentionView: View {
     let entry: ProbeDigestEntry
-    private let maxRows = 4
 
     var body: some View {
         if entry.data.state != .ready || entry.data.entries.isEmpty {
@@ -217,83 +201,264 @@ struct ProbeAttentionView: View {
     }
 
     private var digest: ProbeWidgetDigest { entry.digest }
-
-    private var rows: [ProbeWidgetDigest.Item] {
-        if !digest.attention.isEmpty { return Array(digest.attention.prefix(maxRows)) }
-        // 全部正常：CPU 最高的几台，最后一行留给最近到期。
-        let quietCount = digest.nearestExpiry == nil ? maxRows : maxRows - 1
-        return Array(digest.quiet.prefix(quietCount))
-    }
+    private var board: ProbeLoadBoard { ProbeLoadBoard(entries: entry.data.entries, digest: digest, now: entry.date) }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(headerTitle).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 6)
-                HStack(spacing: 4) {
-                    if !entry.data.isCached {
-                        Text(String(format: NSLocalizedString("%ld/%ld 在线", tableName: "ProbeWidget", comment: ""), digest.online, digest.total)).monospacedDigit()
-                        if entry.data.updatedAt != nil { Text("·") }
-                    }
-                    UpdatedTime(date: entry.data.updatedAt, cached: entry.data.isCached)
-                }
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.tertiary)
-            }
-            .padding(.bottom, 4)
-            if entry.data.isCached && rows.isEmpty {
-                Text(entry.data.refreshFailureText).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { Divider() }
-                    Link(destination: ProbeWidgetLink(instanceID: item.instanceID, nodeID: item.nodeID).url) {
-                        ProbeAttentionRow(item: item, quiet: digest.attention.isEmpty)
-                    }
-                }
-                if digest.attention.isEmpty, let expiry = digest.nearestExpiry {
-                    if !rows.isEmpty { Divider() }
-                    Link(destination: ProbeWidgetLink(instanceID: expiry.instanceID, nodeID: expiry.nodeID).url) {
-                        ProbeAttentionRow(item: expiry, quiet: true)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
+        GeometryReader { proxy in
+            list(board: board, meterWidth: Self.meterWidth(for: proxy.size.width))
         }
     }
 
-    private var headerTitle: String {
-        if entry.data.isCached { return NSLocalizedString("缓存数据", tableName: "ProbeWidget", comment: "") }
-        if digest.attention.isEmpty && entry.data.hasIncompleteStatus {
-            return NSLocalizedString("部分数据不可用", tableName: "ProbeWidget", comment: "")
+    /// 两组读数合计约占内容宽度的一半，其余留给名字和角标；数字列固定 36，缩的是进度条。
+    /// 内容宽度：4.7 英寸约 297，6.1 英寸约 314，Pro Max 约 332。
+    private static func meterWidth(for contentWidth: CGFloat) -> CGFloat {
+        contentWidth >= 330 ? 82 : contentWidth >= 310 ? 76 : 72
+    }
+
+    /// 窄屏（如 4.7 英寸机型）收窄进度条，给名字和角标留位置；各行同宽，数字仍上下对齐。
+    private func list(board: ProbeLoadBoard, meterWidth: CGFloat) -> some View {
+        // 不足四行时每行用固定高度靠上排，满四行再均分高度。
+        let compact = board.rows.count + (board.rest == nil ? 0 : 1) < 4
+        return VStack(alignment: .leading, spacing: 0) {
+            header(board: board).padding(.bottom, 4)
+            if board.rows.isEmpty {
+                Text(entry.data.panelFailures.isEmpty ? NSLocalizedString("暂无数据", tableName: "ProbeWidget", comment: "")
+                                                      : entry.data.refreshFailureText)
+                    .font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            } else {
+                ForEach(board.rows) { row in
+                    Link(destination: ProbeWidgetLink(instanceID: row.instanceID, nodeID: row.nodeID).url) {
+                        ProbeLoadRow(row: row, meterWidth: meterWidth).loadRowHeight(compact: compact)
+                    }
+                }
+                if let rest = board.rest {
+                    Rectangle().fill(.quaternary).frame(height: 0.5)
+                    ProbeLoadRestRow(rest: rest, meterWidth: meterWidth).loadRowHeight(compact: compact)
+                }
+                if compact { Spacer(minLength: 0) }
+            }
         }
-        if digest.attention.isEmpty { return NSLocalizedString("全部正常", tableName: "ProbeWidget", comment: "") }
-        return String(format: NSLocalizedString("需要关注 · %ld", tableName: "ProbeWidget", comment: ""), digest.attention.count)
+    }
+
+    private func header(board: ProbeLoadBoard) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(statusColor).frame(width: 7, height: 7).widgetAccentable()
+            Text(onlineText)
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+            Spacer(minLength: 4)
+            if board.hasMetrics {
+                ProbeLoadLegend(title: "CPU", tint: ProbeLoadStyle.cpu)
+                ProbeLoadLegend(title: NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), tint: ProbeLoadStyle.memory)
+            } else if !board.rows.isEmpty && !entry.data.panelFailures.isEmpty {
+                // 只剩缓存里的到期提醒时，图例没有意义，换成刷新失败的原因。
+                Text(entry.data.refreshFailureText)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            UpdatedTime(date: entry.data.updatedAt, cached: entry.data.isCached).padding(.leading, 4)
+        }
+    }
+
+    private var statusColor: Color {
+        if digest.offline > 0 { return ProbeWidgetStyle.critical }
+        if entry.data.isCached || digest.total == 0 { return .secondary }
+        return digest.online == digest.total && entry.data.panelFailures.isEmpty ? .green : ProbeWidgetStyle.warning
+    }
+
+    private var onlineText: String {
+        if entry.data.isCached { return NSLocalizedString("缓存数据", tableName: "ProbeWidget", comment: "") }
+        guard digest.online + digest.offline > 0 else {
+            return NSLocalizedString("暂无数据", tableName: "ProbeWidget", comment: "")
+        }
+        if entry.data.hasIncompleteStatus {
+            return String(format: NSLocalizedString("%ld 在线", tableName: "ProbeWidget", comment: ""), digest.online)
+        }
+        return String(format: NSLocalizedString("%ld/%ld 在线", tableName: "ProbeWidget", comment: ""), digest.online, digest.total)
     }
 }
 
-struct ProbeAttentionRow: View {
-    let item: ProbeWidgetDigest.Item
-    /// 全部正常时数值改灰，不抢眼。
-    let quiet: Bool
+/// 负载列表的配色和阈值。
+enum ProbeLoadStyle {
+    static let cpu = Color.blue
+    static let memory = Color.indigo
+    /// 小组件只采一次样，70% 常是瞬时尖峰；80% 起才标橙，90% 标红，与关注列表的告警线一致。
+    static let warningThreshold = 80.0
+    static func color(_ percent: Double?, normal: Color) -> Color {
+        guard let percent else { return normal }
+        if percent >= ProbeWidgetDigest.alertThreshold { return ProbeWidgetStyle.critical }
+        return percent >= warningThreshold ? ProbeWidgetStyle.warning : normal
+    }
+}
+
+private struct ProbeLoadLegend: View {
+    let title: String
+    let tint: Color
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: ProbeWidgetStyle.symbol(item.kind))
-                .font(.system(size: 10, weight: .heavy))
-                .foregroundStyle(quiet ? Color.secondary : ProbeWidgetStyle.color(item.kind))
-                .frame(width: 14)
-                .widgetAccentable()
-            Text([item.flag, item.name].compactMap { $0 }.joined(separator: " "))
-                .font(.system(size: 13))
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            Text(item.value)
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(quiet ? .secondary : .primary)
-                .lineLimit(1)
+        HStack(spacing: 3) {
+            RoundedRectangle(cornerRadius: 1.5).fill(tint).frame(width: 8, height: 3).widgetAccentable()
+            Text(title).lineLimit(1)
         }
-        .padding(.vertical, 5)
+        .font(.system(size: 10.5, weight: .medium))
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// 一根细条加右侧百分比。拿不到数据时显示“—”。
+private struct ProbeLoadMeter: View {
+    let title: String
+    let percent: Double?
+    let tint: Color
+    let width: CGFloat
+    var dimmed = false
+
+    var body: some View {
+        let fraction = min(max((percent ?? 0) / 100, 0), 1)
+        let color = ProbeLoadStyle.color(percent, normal: tint)
+        HStack(spacing: 6) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.quaternary)
+                    if percent != nil {
+                        Capsule().fill(color).frame(width: max(3, proxy.size.width * fraction)).widgetAccentable()
+                    }
+                }
+            }
+            .frame(height: 4)
+            Text(percent.map { "\(ProbeFormat.percent($0, decimals: 0))%" } ?? "—")
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle((percent ?? 0) >= ProbeLoadStyle.warningThreshold ? color : .primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(width: 36, alignment: .trailing)
+        }
+        .opacity(dimmed ? 0.6 : 1)
+        .frame(width: width)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(percent.map { "\(ProbeFormat.percent($0, decimals: 0))%" }
+                            ?? NSLocalizedString("暂无数据", tableName: "ProbeWidget", comment: ""))
+    }
+}
+
+private struct ProbeLoadRow: View {
+    let row: ProbeLoadBoard.Row
+    let meterWidth: CGFloat
+
+    var body: some View {
+        HStack(spacing: 7) {
+            // 名字和角标单独一组占满剩余宽度，不用 Spacer，省下两段间距留给名字。
+            HStack(spacing: 6) {
+                if let flag = row.flag { Text(flag).font(.system(size: 12)).fixedSize() }
+                Text(row.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(row.offline == nil ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
+                if let badge = row.badge { badgeView(badge).fixedSize() }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let offline = row.offline {
+                HStack(spacing: 4) {
+                    Image(systemName: "xmark.circle.fill").widgetAccentable().accessibilityHidden(true)
+                    Text(offline).lineLimit(1)
+                }
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(ProbeWidgetStyle.critical)
+                // 离线时长比名字更要紧，不让长名字挤掉。
+                .fixedSize()
+            } else {
+                ProbeLoadMeter(title: "CPU", percent: row.cpu, tint: ProbeLoadStyle.cpu, width: meterWidth)
+                ProbeLoadMeter(title: NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), percent: row.memory,
+                               tint: ProbeLoadStyle.memory, width: meterWidth)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func badgeView(_ badge: ProbeLoadBoard.Row.Badge) -> some View {
+        switch badge {
+        case let .expiry(days):
+            let text = days > 0 ? String(format: NSLocalizedString("%ld 天", tableName: "ProbeWidget", comment: ""), days)
+                : days == 0 ? NSLocalizedString("今天", tableName: "ProbeWidget", comment: "")
+                : NSLocalizedString("已过期", tableName: "ProbeWidget", comment: "")
+            let spoken = days > 0 ? String(format: NSLocalizedString("%ld 天后到期", tableName: "ProbeWidget", comment: ""), days)
+                : days == 0 ? NSLocalizedString("今天到期", tableName: "ProbeWidget", comment: "")
+                : String(format: NSLocalizedString("已过期 %ld 天", tableName: "ProbeWidget", comment: ""), -days)
+            label(symbol: "clock", text: text, spoken: spoken, tint: days < 0 ? ProbeWidgetStyle.critical : ProbeWidgetStyle.warning)
+        case let .traffic(percent, isOver):
+            let value = ProbeFormat.percent(percent, decimals: 0)
+            let text = isOver ? NSLocalizedString("超额", tableName: "ProbeWidget", comment: "") : "\(value)%"
+            // 超额时不沿用 0…100 的钳位结果，避免旁白把超额读成 100%。
+            let spokenValue = isOver && percent.isFinite ? String(format: "%.0f", max(percent.rounded(), 101)) : value
+            label(symbol: "chart.pie.fill", text: text,
+                  spoken: String(format: NSLocalizedString("流量 %@%%", tableName: "ProbeWidget", comment: ""), spokenValue),
+                  tint: isOver ? ProbeWidgetStyle.critical : ProbeWidgetStyle.warning)
+        case let .disk(percent):
+            let value = "\(ProbeFormat.percent(percent, decimals: 0))%"
+            label(symbol: "internaldrive", text: value,
+                  spoken: String(format: NSLocalizedString("%@ %@", tableName: "ProbeWidget", comment: ""),
+                                 NSLocalizedString("硬盘", tableName: "ProbeWidget", comment: ""), value),
+                  tint: ProbeWidgetStyle.critical)
+        }
+    }
+
+    private func label(symbol: String, text: String, spoken: String, tint: Color) -> some View {
+        HStack(spacing: 2) {
+            Image(systemName: symbol).widgetAccentable()
+            Text(text).monospacedDigit()
+        }
+        .font(.system(size: 10, weight: .semibold))
+        .foregroundStyle(tint)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+}
+
+/// 列表放不下的服务器：有需要关注的只提示台数，否则给出 CPU 和内存的上限。
+private struct ProbeLoadRestRow: View {
+    let rest: ProbeLoadBoard.Rest
+    let meterWidth: CGFloat
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if rest.attention > 0 {
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(ProbeWidgetStyle.warning).widgetAccentable().accessibilityHidden(true)
+                Text(String(format: NSLocalizedString("另有 %ld 台需要关注", tableName: "ProbeWidget", comment: ""), rest.attention))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ProbeWidgetStyle.warning)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            } else {
+                Text(String(format: NSLocalizedString("其余 %ld 台都不超过", tableName: "ProbeWidget", comment: ""), rest.count))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                ProbeLoadMeter(title: "CPU", percent: rest.cpuMax, tint: ProbeLoadStyle.cpu, width: meterWidth, dimmed: true)
+                ProbeLoadMeter(title: NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), percent: rest.memoryMax,
+                               tint: ProbeLoadStyle.memory, width: meterWidth, dimmed: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension View {
+    func loadRowHeight(compact: Bool) -> some View {
+        Group {
+            if compact { frame(height: 26) } else { frame(minHeight: 22, maxHeight: .infinity) }
+        }
     }
 }
 

@@ -76,7 +76,7 @@ struct ProbeAttentionWidget: Widget {
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }
         .configurationDisplayName("需要关注")
-        .description("离线、负载过高、快到期和流量快用完的服务器。")
+        .description("每台服务器的 CPU 和内存，离线、负载过高、快到期和流量快用完的排在前面。")
         .supportedFamilies([.systemMedium])
     }
 }

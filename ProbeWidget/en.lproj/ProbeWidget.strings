@@ -36,7 +36,7 @@
 "服务器总览" = "Server overview";
 "在线数量、离线和告警，以及最近到期的服务器。" = "Online counts, outages, alerts, and the next server to expire.";
 "需要关注" = "Needs attention";
-"离线、负载过高、快到期和流量快用完的服务器。" = "Servers that are offline, overloaded, expiring, or near their traffic limit.";
+"每台服务器的 CPU 和内存，离线、负载过高、快到期和流量快用完的排在前面。" = "CPU and RAM for each server, with offline, overloaded, expiring, or near-limit servers first.";
 "单台服务器" = "Single server";
 "一台服务器的 CPU 趋势、内存、硬盘和到期。长按可选择服务器。" = "CPU trend, memory, disk, and expiry for one server. Touch and hold to choose.";
 "示例探针" = "Sample monitor";
@@ -50,3 +50,9 @@
 "%ld 天后到期" = "Expires in %ld d";
 "今天到期" = "Expires today";
 "已过期 %ld 天" = "Expired %ld d ago";
+"%ld 天" = "%ldd";
+"今天" = "Today";
+"已过期" = "Expired";
+"超额" = "Over";
+"另有 %ld 台需要关注" = "Also flagged: %ld";
+"其余 %ld 台都不超过" = "Other %ld at most";

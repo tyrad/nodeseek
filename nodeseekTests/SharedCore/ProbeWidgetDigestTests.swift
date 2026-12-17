@@ -10,13 +10,13 @@ final class ProbeWidgetDigestTests: XCTestCase {
     private let calendar = Calendar.current
     private let instanceID = UUID(uuidString: "00000000-0000-0000-0000-0000000000AA")!
 
-    private func entry(_ id: String, online: Bool? = true, cpu: Double = 5, mem: Int64 = 10, stale: Bool = false,
+    private func entry(_ id: String, online: Bool? = true, cpu: Double = 5, mem: Int64 = 10, disk: Int64 = 10, stale: Bool = false,
                        expires: Date? = nil, trafficLimit: Int64? = nil, used: Int64 = 0, sampledAt: Date? = nil,
                        index: Int = 0) -> ProbeListEntry {
         let plan = (expires != nil || trafficLimit != nil) ? ProbePlan(expiresAt: expires, trafficLimit: trafficLimit, trafficMode: .sum) : nil
         let node = ProbeNode(id: id, name: id, region: "JP", group: nil, os: nil, cpuCores: 1,
                              memTotal: 100, diskTotal: 100, weight: 0, plan: plan)
-        let metrics = ProbeMetrics(cpuPercent: cpu, memUsed: mem, memTotal: 100, diskUsed: 10, diskTotal: 100,
+        let metrics = ProbeMetrics(cpuPercent: cpu, memUsed: mem, memTotal: 100, diskUsed: disk, diskTotal: 100,
                                    trafficIn: used, trafficOut: 0)
         let status = online.map { ProbeStatus(nodeID: id, online: $0, sampledAt: sampledAt, metrics: metrics) }
         return ProbeListEntry(instanceID: instanceID, instanceName: "测试", server: ProbeServer(node: node, status: status),
@@ -42,7 +42,14 @@ final class ProbeWidgetDigestTests: XCTestCase {
         XCTAssertEqual(digest.attention.map(\.value), ["离线 2 小时", "内存 93%", "3 天后到期", "流量 95%"])
         XCTAssertEqual(digest.nearestExpiry?.name, "expiry")
         XCTAssertEqual(digest.nearestExpiryLevel, .warning)
-        XCTAssertEqual(digest.quiet.first?.name, "calm", "全部正常时 CPU 最高的排前")
+        let board = ProbeLoadBoard(entries: entries, digest: digest, now: now, calendar: calendar)
+        XCTAssertEqual(board.rows.map(\.name), ["down", "busy", "expiry"], "放不下时先列关注的服务器")
+        XCTAssertEqual(board.rows.first?.offline, "离线 2 小时")
+        XCTAssertNil(board.rows.first?.cpu, "离线不显示负载")
+        XCTAssertEqual(board.rows[1].memory, 93)
+        XCTAssertEqual(board.rows[2].badge, .expiry(days: 3))
+        XCTAssertEqual(board.rest, ProbeLoadBoard.Rest(count: 3, cpuMax: 30, memoryMax: 80, attention: 1),
+                       "其余里还有流量告警，界面只提示台数")
     }
 
     func testExpiryItemsSortBySoonest() {
@@ -96,6 +103,69 @@ final class ProbeWidgetDigestTests: XCTestCase {
         XCTAssertEqual(server.displayName, "live")
         XCTAssertEqual(metric, "内存")
         XCTAssertEqual(value, 82)
+    }
+
+    func testLoadBoardListsBusiestByCPUAndBoundsTheRest() {
+        let entries = [
+            entry("a", cpu: 10, mem: 85, index: 0),
+            entry("b", cpu: 72, mem: 58, index: 1),
+            entry("c", cpu: 61, mem: 30, index: 2),
+            entry("d", cpu: 40, mem: 70, index: 3),
+            entry("e", cpu: 35, mem: 20, index: 4),
+            entry("old", cpu: 99, mem: 99, stale: true, index: 5),
+            entry("unknown", online: nil, index: 6),
+        ]
+        let board = ProbeLoadBoard(entries: entries, digest: ProbeWidgetDigest(entries: entries))
+        XCTAssertEqual(board.rows.map(\.name), ["b", "c", "d"], "全部正常时按 CPU 排，不让内存长期偏高的机器占位")
+        XCTAssertEqual(board.rest, ProbeLoadBoard.Rest(count: 2, cpuMax: 35, memoryMax: 85, attention: 0),
+                       "汇总取各项最大值；过期缓存和状态未知的不计入")
+
+        let few = Array(entries.prefix(4))
+        let fewBoard = ProbeLoadBoard(entries: few, digest: ProbeWidgetDigest(entries: few))
+        XCTAssertEqual(fewBoard.rows.map(\.name), ["b", "c", "d", "a"], "四台以内全部列出")
+        XCTAssertNil(fewBoard.rest)
+    }
+
+    func testLoadBoardHidesStaleNumbers() {
+        let now = Date()
+        let entries = [entry("old", cpu: 50, mem: 50, stale: true, expires: now.addingTimeInterval(86_400))]
+        let board = ProbeLoadBoard(entries: entries, digest: ProbeWidgetDigest(entries: entries, now: now), now: now)
+        XCTAssertEqual(board.rows.map(\.name), ["old"], "缓存里快到期的照常提示")
+        XCTAssertNil(board.rows.first?.cpu, "过期缓存不显示旧负载")
+        XCTAssertNil(board.rows.first?.offline)
+    }
+
+    func testLoadBoardBadgesExplainWhyARowIsListed() throws {
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 11, hour: 10)))
+        let entries = [
+            entry("disk", disk: 96, index: 0),
+            entry("over", trafficLimit: 100, used: 120, index: 1),
+            entry("today", expires: now.addingTimeInterval(3600), index: 2),
+            entry("expired", expires: now.addingTimeInterval(-2 * 86_400), index: 3),
+        ]
+        let board = ProbeLoadBoard(entries: entries, digest: ProbeWidgetDigest(entries: entries, now: now, calendar: calendar),
+                                   now: now, calendar: calendar)
+        let badges = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.name, $0.badge) })
+        XCTAssertEqual(badges["disk"], .disk(percent: 96), "行里只画 CPU 和内存，硬盘告警要靠角标说明")
+        XCTAssertEqual(badges["over"], .traffic(percent: 120, isOver: true))
+        XCTAssertEqual(badges["today"], .expiry(days: 0))
+        XCTAssertEqual(badges["expired"], .expiry(days: -2))
+
+        let near = [entry("traffic", trafficLimit: 100, used: 92)]
+        let nearBoard = ProbeLoadBoard(entries: near, digest: ProbeWidgetDigest(entries: near, now: now, calendar: calendar),
+                                       now: now, calendar: calendar)
+        XCTAssertEqual(nearBoard.rows.first?.badge, .traffic(percent: 92, isOver: false))
+    }
+
+    func testLoadBoardKnowsWhenNoLoadIsShown() {
+        let now = Date()
+        let live = [entry("a")]
+        XCTAssertTrue(ProbeLoadBoard(entries: live, digest: ProbeWidgetDigest(entries: live)).hasMetrics)
+        let cached = [entry("old", stale: true, expires: now.addingTimeInterval(86_400))]
+        XCTAssertFalse(ProbeLoadBoard(entries: cached, digest: ProbeWidgetDigest(entries: cached, now: now), now: now).hasMetrics,
+                       "只剩缓存里的到期提醒时没有负载可看，不显示图例")
+        let down = [entry("down", online: false)]
+        XCTAssertFalse(ProbeLoadBoard(entries: down, digest: ProbeWidgetDigest(entries: down)).hasMetrics)
     }
 
     func testLongTermPlansAreNotNearestExpiry() {

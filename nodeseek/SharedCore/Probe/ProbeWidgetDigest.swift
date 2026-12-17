@@ -87,7 +87,7 @@ nonisolated struct ProbeWidgetLink: Equatable, Sendable {
 nonisolated struct ProbeWidgetDigest: Equatable, Sendable {
     nonisolated struct Item: Equatable, Sendable, Identifiable {
         enum Kind: Int, Equatable, Sendable {
-            case offline, alert, expiry, traffic, normal
+            case offline, alert, expiry, traffic
         }
 
         let entryID: String
@@ -112,8 +112,6 @@ nonisolated struct ProbeWidgetDigest: Equatable, Sendable {
     var alerts = 0
     /// 关注列表，已按 离线 → 告警 → 到期 → 流量 排好，一台服务器只出现一次。
     var attention: [Item] = []
-    /// 全部正常时展示的几台：CPU 最高的在前。
-    var quiet: [Item] = []
     /// 最近一台有到期日的服务器（不含长期有效）。
     var nearestExpiry: Item?
     var nearestExpiryLevel: ProbePlanSummary.Level = .normal
@@ -154,14 +152,6 @@ nonisolated struct ProbeWidgetDigest: Equatable, Sendable {
             nearestExpiry = Self.item(nearest.entry, kind: .expiry, value: nearest.summary.expiry ?? "")
             nearestExpiryLevel = nearest.summary.expiryLevel
         }
-
-        quiet = entries
-            .filter { !$0.isStale && $0.server.availability == .online }
-            .sorted { ($0.server.status?.metrics.cpuPercent ?? -1) > ($1.server.status?.metrics.cpuPercent ?? -1) }
-            .map { entry in
-                let cpu = entry.server.status?.metrics.cpuPercent
-                return Self.item(entry, kind: .normal, value: "CPU \(ProbeFormat.percent(cpu))%")
-            }
     }
 
     private static func attentionItem(_ entry: ProbeListEntry, summary: ProbePlanSummary?, now: Date) -> Item? {
@@ -202,5 +192,102 @@ nonisolated struct ProbeWidgetDigest: Equatable, Sendable {
         if seconds < 3600 { return String(format: NSLocalizedString("离线 %ld 分钟", tableName: "ProbeWidget", comment: ""), max(1, Int(seconds / 60))) }
         if seconds < 86_400 { return String(format: NSLocalizedString("离线 %ld 小时", tableName: "ProbeWidget", comment: ""), Int(seconds / 3600)) }
         return String(format: NSLocalizedString("离线 %ld 天", tableName: "ProbeWidget", comment: ""), Int(seconds / 86_400))
+    }
+}
+
+/// 中号小组件的负载列表：每行一台服务器的 CPU 和内存。放不下时最后一行汇总其余服务器。
+/// 汇总取每项指标的最大值而不是平均值：平均值会把个别偏高的机器抹平，上限才能说明“其余都没事”。
+nonisolated struct ProbeLoadBoard: Equatable, Sendable {
+    nonisolated struct Row: Equatable, Sendable, Identifiable {
+        enum Badge: Equatable, Sendable {
+            /// 剩余天数，0 为今天到期，负数为已过期。
+            case expiry(days: Int)
+            case traffic(percent: Double, isOver: Bool)
+            /// 行里只画 CPU 和内存，硬盘告警靠角标说明。
+            case disk(percent: Double)
+        }
+
+        let entryID: String
+        let instanceID: UUID
+        let nodeID: String
+        let name: String
+        let flag: String?
+        /// 缓存过期时为空，界面显示“—”，不把旧数字当成现状。
+        let cpu: Double?
+        let memory: Double?
+        /// 离线时的文字，有值时不显示负载。
+        let offline: String?
+        let badge: Badge?
+        var id: String { entryID }
+    }
+
+    nonisolated struct Rest: Equatable, Sendable {
+        /// 没有列出的在线服务器台数。
+        let count: Int
+        let cpuMax: Double?
+        let memoryMax: Double?
+        /// 没有列出、但需要关注的台数。大于 0 时只提示数量，不再给上限。
+        let attention: Int
+    }
+
+    var rows: [Row] = []
+    var rest: Rest?
+
+    /// 列表里至少有一项 CPU 或内存读数。全是离线或缓存时为 false，界面不显示图例。
+    var hasMetrics: Bool {
+        rows.contains { $0.cpu != nil || $0.memory != nil }
+            || (rest.map { $0.attention == 0 && ($0.cpuMax != nil || $0.memoryMax != nil) } ?? false)
+    }
+
+    /// 有异常时按关注列表的顺序排在前面，其余按 CPU 从高到低。
+    /// 不按 CPU 和内存取较高值排：内存长期偏高的机器会一直占着前几行；内存真到 90% 会进关注列表。
+    init(entries: [ProbeListEntry], digest: ProbeWidgetDigest, now: Date = Date(), calendar: Calendar = .current, maxRows: Int = 4) {
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let attention = digest.attention.compactMap { item in byID[item.entryID].map { (entry: $0, item: item) } }
+        let attentionIDs = Set(attention.map(\.entry.id))
+        let quiet = entries.enumerated()
+            .filter { !$0.element.isStale && $0.element.server.availability == .online && !attentionIDs.contains($0.element.id) }
+            .sorted { lhs, rhs in
+                let left = lhs.element.server.status?.metrics.cpuPercent ?? -1
+                let right = rhs.element.server.status?.metrics.cpuPercent ?? -1
+                return left != right ? left > right : lhs.offset < rhs.offset
+            }
+            .map(\.element)
+        let candidates: [(entry: ProbeListEntry, item: ProbeWidgetDigest.Item?)] =
+            attention.map { ($0.entry, $0.item) } + quiet.map { ($0, nil) }
+
+        let shown = candidates.count <= maxRows ? candidates[...] : candidates.prefix(max(maxRows - 1, 0))
+        rows = shown.map { Self.row($0.entry, item: $0.item, now: now, calendar: calendar) }
+        guard shown.count < candidates.count else { return }
+        let remaining = candidates.dropFirst(shown.count)
+        let live = remaining.filter { !$0.entry.isStale && $0.entry.server.availability == .online }
+            .compactMap { $0.entry.server.status?.metrics }
+        rest = Rest(
+            count: remaining.count,
+            cpuMax: live.compactMap(\.cpuPercent).max(),
+            memoryMax: live.compactMap(\.memPercent).max(),
+            attention: remaining.filter { $0.item != nil }.count
+        )
+    }
+
+    private static func row(_ entry: ProbeListEntry, item: ProbeWidgetDigest.Item?, now: Date, calendar: Calendar) -> Row {
+        let live = !entry.isStale && entry.server.availability == .online
+        let metrics = live ? entry.server.status?.metrics : nil
+        var badge: Row.Badge?
+        switch item?.kind {
+        case .expiry?:
+            badge = entry.server.node.plan?.daysLeft(now: now, calendar: calendar).map { .expiry(days: $0) }
+        case .alert?:
+            if let disk = metrics?.diskPercent, disk >= ProbeWidgetDigest.alertThreshold { badge = .disk(percent: disk) }
+        case .traffic?:
+            badge = ProbePlanSummary(plan: entry.server.node.plan, metrics: entry.server.status?.metrics, now: now, calendar: calendar)?
+                .traffic.map { .traffic(percent: $0.percent, isOver: $0.isOver) }
+        default:
+            break
+        }
+        return Row(entryID: entry.id, instanceID: entry.instanceID, nodeID: entry.server.node.id,
+                   name: entry.displayName, flag: entry.flag,
+                   cpu: metrics?.cpuPercent, memory: metrics?.memPercent,
+                   offline: item?.kind == .offline ? item?.value : nil, badge: badge)
     }
 }
