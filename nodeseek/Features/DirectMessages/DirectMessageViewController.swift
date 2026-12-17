@@ -1215,7 +1215,7 @@ extension DirectMessageViewController {
 
     @objc private func startImageInsertion() {
         guard input.isEditable, let key = draftKey, presentedViewController == nil else { return }
-        keyboardDismiss?.dismissKeyboard()
+        // 不主动收起键盘：选图弹窗关闭后系统会把焦点还给输入框，打字中途插图不用再点一次输入框。
         let uploader: NewDiscussionImageUploader
         if let imageUploader {
             uploader = imageUploader
