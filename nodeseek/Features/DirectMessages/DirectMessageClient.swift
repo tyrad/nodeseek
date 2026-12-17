@@ -79,7 +79,7 @@ final class DirectMessageClient: DirectMessageLoading {
 
     private func makeRequest(path: String) -> URLRequest {
         var request = URLRequest(url: baseURL.appendingPathComponent(path), cachePolicy: .reloadIgnoringLocalCacheData,
-                                 timeoutInterval: 20)
+                                 timeoutInterval: 10)
         WebRequestFingerprint.applyJSONHeaders(to: &request, referer: baseURL.appendingPathComponent("notification"))
         return request
     }
