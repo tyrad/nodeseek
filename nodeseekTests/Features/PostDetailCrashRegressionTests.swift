@@ -148,3 +148,34 @@ struct DetailCachedStickerRegressionTests {
         #expect(sticker()?.frame.size == expected)
     }
 }
+
+/// 点开带楼层的通知后马上切走，帖子在后台加载完成。此时列表布局仍停在骨架屏的 5 行，
+/// 立即跳楼层会越界闪退（Crashlytics da3b8663 / 71e7e616）；应等回到前台再跳。
+@MainActor
+@Suite(.serialized)
+struct DetailBackgroundAnchorRegressionTests {
+    @Test func anchorLoadedInBackgroundWaitsForForeground() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let page = PostDetailViewController(presenter: SpyPostDetailPresenter(), initialAnchorID: "20")
+        window.rootViewController = UINavigationController(rootViewController: page)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let list = page.collectionList
+        try #require(list.view.numberOfItems(inSection: 0) == 5)
+        var inBackground = true
+        list.isAppInBackground = { inBackground }
+        let top = list.view.contentOffset.y
+
+        page.render(detail: detailWithFloors(Array(1...32)))
+        try await Task.sleep(nanoseconds: 300_000_000)
+        #expect(list.view.contentOffset.y == top, "后台期间不应滚动列表")
+
+        inBackground = false
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await waitForDetailState {
+            list.view.visibleCells.contains { ($0 as? DetailFloorListCell)?.request?.id == "1-reply-c20-0" }
+        }
+    }
+}

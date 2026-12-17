@@ -63,6 +63,8 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     private var previousAppearance: DetailTextAppearance?
     private weak var highlightedFloor: DetailFloorListCell?
     private var pendingAnchorKey: String?
+    /// 后台期间列表布局可能仍停在骨架屏，滚动会越界闪退；先记下目标，回到前台再滚。
+    private var deferredScroll: (key: String, position: UICollectionView.ScrollPosition)?
     private var revealCover: UIView?
     private var revealDeadline: CFTimeInterval = 0
     private var settledChecks = 0
@@ -153,7 +155,19 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     }
 
     @objc private func appWillEnterForeground() {
-        DispatchQueue.main.async { [weak self] in self?.updateAppearance() }
+        DispatchQueue.main.async { [weak self] in
+            self?.updateAppearance()
+            self?.performDeferredScroll()
+        }
+    }
+
+    private func performDeferredScroll() {
+        guard let target = deferredScroll, !isAppInBackground() else { return }
+        deferredScroll = nil
+        guard let path = data.indexPath(for: target.key) else { return }
+        scroll(to: path.item, position: target.position)
+        view.layoutIfNeeded()
+        showPendingHighlight(on: view.cellForItem(at: path))
     }
 
     /// 登录状态变化后，只重配已显示的楼层来增减管理记录入口；离屏楼层下次绑定时自然更新。
@@ -806,6 +820,7 @@ extension PostDetailCollectionList {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         pendingAnchorKey = nil
+        deferredScroll = nil
         userScrollPhase = .dragging
         if retryOnNextDrag { resetPagination() }
     }
@@ -813,6 +828,11 @@ extension PostDetailCollectionList {
     func scroll(to row: Int, position: UICollectionView.ScrollPosition) {
         guard keys.indices.contains(row) else { return }
         let key = keys[row]
+        if isAppInBackground() {
+            deferredScroll = (key, position)
+            return
+        }
+        deferredScroll = nil
         view.layoutIfNeeded()
         guard let path = data.indexPath(for: key),
               path.section < view.numberOfSections,
