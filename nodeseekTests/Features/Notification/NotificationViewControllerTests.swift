@@ -711,6 +711,42 @@ struct NotificationViewControllerTests {
         }
     }
 
+    @Test func markAllKeepsPeerUnreadHintOnConversationsISentLast() async throws {
+        let sent = NodeSeekMessageConversationRecord(
+            receiverID: 14496, senderID: 31037, maxID: 930, content: "明天发你",
+            createdAt: Date(timeIntervalSince1970: 2_000), viewed: 0, senderName: "我", receiverName: "林舟"
+        )
+        let received = NodeSeekMessageConversationRecord(
+            receiverID: 31037, senderID: 24060, maxID: 920, content: "hello",
+            createdAt: Date(timeIntervalSince1970: 1_000), viewed: 0, senderName: "kiya", receiverName: "我"
+        )
+        let client = StubNotificationViewClient(
+            unreadCount: NodeSeekNotificationUnreadCount(message: 1, atMe: 0, reply: 0, all: 1),
+            messageRecords: [sent, received]
+        )
+        let accountStore = makeCurrentAccountStore()
+        await accountStore.save(AccountResponse(
+            displayName: "我", isLoggedIn: true, profileURL: URL(string: "https://www.nodeseek.com/space/31037")
+        ))
+        let screen = try makeNotificationScreen(client: client, accountStore: accountStore, initialTab: .message)
+        defer { screen.window.isHidden = true }
+        let hint = DirectMessageL10n.text("对方未读")
+        func label(_ row: Int) -> String? {
+            screen.table.cellForRow(at: IndexPath(row: row, section: 0))?.accessibilityLabel
+        }
+        try await waitUntil { label(0)?.hasSuffix(hint) == true }
+
+        try screen.tapMarkAll()
+        try await waitUntilAsync { await client.markAllTabs().contains(.message) }
+        try await waitUntil { screen.markAllButton?.isEnabled == true }
+        #expect(label(0)?.hasSuffix(hint) == true)
+
+        // 服务端仍返回对方未读，刷新后不能被本地的全部已读记录盖掉。
+        screen.refresh()
+        try await waitUntil { screen.table.refreshControl?.isRefreshing == false }
+        #expect(label(0)?.hasSuffix(hint) == true)
+    }
+
     @Test(arguments: [false, true], [false, true])
     func selectingConversationOpensNativeChatWithoutPreemptiveMark(inTabs: Bool, chattingWithSelf: Bool) async throws {
         let peer = chattingWithSelf ? 31037 : 14496
@@ -824,13 +860,16 @@ private func makeNotificationScreen(
     client: NodeSeekNotificationClientProtocol,
     accountStore: CurrentAccountStore? = nil,
     initialTab: NodeSeekNotificationTab = .atMe,
-    isLoggedIn: Bool = true
+    isLoggedIn: Bool = true,
+    peerReadSettings: DirectMessagePeerReadSettings? = nil
 ) throws -> NotificationScreen {
+    let peerReadSettings = try peerReadSettings ?? makePeerReadSettings()
     let controller = NotificationViewController(
         initialTab: initialTab,
         client: client,
         currentAccountStore: accountStore ?? makeCurrentAccountStore(),
-        isLoggedIn: { isLoggedIn }
+        isLoggedIn: { isLoggedIn },
+        peerReadSettings: peerReadSettings
     )
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
     window.rootViewController = UINavigationController(rootViewController: controller)
@@ -841,6 +880,14 @@ private func makeNotificationScreen(
     let systemPager = try #require(pager.children.compactMap { $0 as? UIPageViewController }.first)
     let control = try #require(controller.view.firstSubview(of: UISegmentedControl.self))
     return NotificationScreen(window: window, controller: controller, pager: pager, systemPager: systemPager, control: control)
+}
+
+/// 用独立存储并清空，避免读到模拟器上 App 自身保存的开关。
+private func makePeerReadSettings() throws -> DirectMessagePeerReadSettings {
+    let suiteName = "notification-view-peer-unread"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defaults.removePersistentDomain(forName: suiteName)
+    return DirectMessagePeerReadSettings(userDefaults: defaults, storageKey: "peer-unread")
 }
 
 private func makeMessageRecord() -> NodeSeekMessageConversationRecord {

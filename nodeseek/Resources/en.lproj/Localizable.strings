@@ -70,6 +70,8 @@
 "发送结果未确认，请核对会话。" = "Delivery is unconfirmed. Check the conversation.";
 "仍然重试" = "Retry anyway";
 "加载更早消息" = "Load earlier messages";
+"对方未读" = "Not read yet";
+"私信显示对方未读" = "Show Unread by Recipient in Messages";
 
 /* Photo browser */
 "分享图片" = "Share Image";

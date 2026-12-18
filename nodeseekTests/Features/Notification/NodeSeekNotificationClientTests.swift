@@ -345,6 +345,36 @@ struct NodeSeekNotificationClientTests {
             createdAt: .now, viewed: 0, senderName: "我", receiverName: "我"
         )
         #expect(!record.isUnread(for: 31037))
+        #expect(!record.isAwaitingPeerRead(for: 31037))
+    }
+
+    @Test func lastMessageSentByMeAwaitsPeerReadUntilViewed() {
+        var record = NodeSeekMessageConversationRecord(
+            receiverID: 24060, senderID: 31037, maxID: 922, content: "hello",
+            createdAt: .now, viewed: 0, senderName: "我", receiverName: "kiya"
+        )
+        #expect(record.isAwaitingPeerRead(for: 31037))
+        // 对方未读不是我的未读，不能带回红点
+        #expect(!record.isUnread(for: 31037))
+        #expect(!record.isAwaitingPeerRead(for: 24060))
+        #expect(!record.isAwaitingPeerRead(for: nil))
+
+        record.markViewed()
+        #expect(!record.isAwaitingPeerRead(for: 31037))
+    }
+
+    @Test func messageCellShowsPeerUnreadHintOnlyWhenEnabled() {
+        let record = NodeSeekMessageConversationRecord(
+            receiverID: 24060, senderID: 31037, maxID: 923, content: "hello",
+            createdAt: .now, viewed: 0, senderName: "我", receiverName: "kiya"
+        )
+        let hint = DirectMessageL10n.text("对方未读")
+        let cell = NotificationMessageCell()
+        cell.configure(record: record, currentUserID: 31037, timeText: "12-18 08:40", showsPeerUnread: true)
+        #expect(cell.accessibilityLabel?.hasSuffix(hint) == true)
+
+        cell.configure(record: record, currentUserID: 31037, timeText: "12-18 08:40", showsPeerUnread: false)
+        #expect(cell.accessibilityLabel?.contains(hint) == false)
     }
 }
 

@@ -45,7 +45,7 @@ struct SettingsViewControllerTests {
             #expect(viewController.title == "设置")
             #expect(tableView.numberOfSections == 7)
             #expect(tableView.numberOfRows(inSection: 0) == 10)
-            #expect(tableView.numberOfRows(inSection: 1) == 4)
+            #expect(tableView.numberOfRows(inSection: 1) == 5)
             #expect(tableView.numberOfRows(inSection: 2) == 1)
             #expect(tableView.numberOfRows(inSection: 3) == 1)
             #expect(tableView.numberOfRows(inSection: 4) == 1)
@@ -232,6 +232,32 @@ struct SettingsViewControllerTests {
 
         #expect(defaults.object(forKey: "show-signatures") == nil)
         #expect(signatureSettings.showsSignatures == true)
+    }
+
+    @Test func directMessagePeerUnreadSwitchDefaultsOnAndPersists() throws {
+        let suiteName = "settings-dm-peer-unread-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = DirectMessagePeerReadSettings(userDefaults: defaults, storageKey: "peer-unread")
+        #expect(settings.showsPeerUnread == true)
+        let controller = SettingsViewController(
+            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
+            sessionManager: FakeSettingsSessionManager(),
+            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+            peerReadSettings: settings
+        )
+        controller.loadViewIfNeeded()
+        let tableView = try #require(controller.tableView)
+        let cell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 4, section: 1))
+        #expect(cell.accessibilityIdentifier == "settings-dm-peer-unread-cell")
+        let toggle = try #require(cell.accessoryView as? UISwitch)
+        #expect(toggle.isOn)
+        #expect(cell.textLabel?.text == "私信显示对方未读")
+
+        toggle.isOn = false
+        toggle.sendActions(for: .valueChanged)
+        #expect(settings.showsPeerUnread == false)
+        #expect(DirectMessagePeerReadSettings(userDefaults: defaults, storageKey: "peer-unread").showsPeerUnread == false)
     }
 
     @Test func replyPaginationSwitchDefaultsOnAndPersists() throws {

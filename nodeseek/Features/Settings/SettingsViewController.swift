@@ -130,6 +130,7 @@ class SettingsViewController: UITableViewController {
         case specialFollow
         case autoCheckIn
         case collectionCloud
+        case directMessagePeerUnread
     }
 
     private enum NotificationRow: Int, CaseIterable {
@@ -150,6 +151,7 @@ class SettingsViewController: UITableViewController {
     private let nodeImageAuthorizationPresenter: NodeImageAuthorizationPresenting
     private let textSizeSettings: AppTextSizeSettings
     private let signatureDisplaySettings: PostSignatureDisplaySettings
+    private let peerReadSettings: DirectMessagePeerReadSettings
     private let replyPaginationSettings: ReplyPaginationDisplaySettings
     private let imageDimmingSettings: DetailImageDimmingSettings
     private let searchEntrySettings: PostListSearchEntrySettings
@@ -178,6 +180,7 @@ class SettingsViewController: UITableViewController {
         nodeImageAuthorizationPresenter: NodeImageAuthorizationPresenting? = nil,
         textSizeSettings: AppTextSizeSettings = .shared,
         signatureDisplaySettings: PostSignatureDisplaySettings = .shared,
+        peerReadSettings: DirectMessagePeerReadSettings = .shared,
         replyPaginationSettings: ReplyPaginationDisplaySettings = .shared,
         imageDimmingSettings: DetailImageDimmingSettings = .shared,
         searchEntrySettings: PostListSearchEntrySettings = .shared,
@@ -205,6 +208,7 @@ class SettingsViewController: UITableViewController {
         self.nodeImageAuthorizationPresenter = nodeImageAuthorizationPresenter ?? DefaultNodeImageAuthorizationPresenter()
         self.textSizeSettings = textSizeSettings
         self.signatureDisplaySettings = signatureDisplaySettings
+        self.peerReadSettings = peerReadSettings
         self.replyPaginationSettings = replyPaginationSettings
         self.imageDimmingSettings = imageDimmingSettings
         self.searchEntrySettings = searchEntrySettings
@@ -457,6 +461,8 @@ class SettingsViewController: UITableViewController {
             return autoCheckInCell(for: indexPath)
         case .collectionCloud:
             return collectionCloudCell()
+        case .directMessagePeerUnread:
+            return peerUnreadCell()
         case .none:
             return UITableViewCell()
         }
@@ -701,6 +707,23 @@ class SettingsViewController: UITableViewController {
         return cell
     }
 
+    private func peerUnreadCell() -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        cell.textLabel?.textColor = ReadingColors.text
+        cell.textLabel?.text = DirectMessageL10n.text("私信显示对方未读")
+        cell.textLabel?.numberOfLines = 0
+        cell.imageView?.image = UIImage(systemName: "envelope.badge")
+        let toggle = UISwitch()
+        toggle.isOn = peerReadSettings.showsPeerUnread
+        toggle.accessibilityLabel = cell.textLabel?.text
+        toggle.accessibilityIdentifier = "settings-dm-peer-unread-switch"
+        toggle.addTarget(self, action: #selector(peerUnreadSwitchChanged(_:)), for: .valueChanged)
+        cell.accessoryView = toggle
+        cell.selectionStyle = .none
+        cell.accessibilityIdentifier = "settings-dm-peer-unread-cell"
+        return cell
+    }
+
     private func pushNotificationCell(for indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         cell.textLabel?.textColor = ReadingColors.text
@@ -831,7 +854,7 @@ class SettingsViewController: UITableViewController {
             showSpecialFollowKeywords()
         case .autoCheckIn:
             showAutoCheckInSettings()
-        case .collectionCloud, .none:
+        case .collectionCloud, .directMessagePeerUnread, .none:
             break
         }
     }
@@ -967,6 +990,10 @@ class SettingsViewController: UITableViewController {
             self?.performLogout()
         })
         present(alert, animated: true)
+    }
+
+    @objc private func peerUnreadSwitchChanged(_ sender: UISwitch) {
+        peerReadSettings.setShowsPeerUnread(sender.isOn)
     }
 
     @objc private func signatureDisplaySwitchChanged(_ sender: UISwitch) {

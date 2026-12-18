@@ -48,19 +48,22 @@ final class NotificationViewController: UIViewController {
     private var loadToken = 0
     private var hasAppeared = false
     private let directMessages: DirectMessageLoading?
+    private let peerReadSettings: DirectMessagePeerReadSettings
 
     init(
         initialTab: NodeSeekNotificationTab = .atMe,
         client: NodeSeekNotificationClientProtocol? = nil,
         currentAccountStore: CurrentAccountStore = .shared,
         isLoggedIn: (@MainActor () async -> Bool)? = nil,
-        directMessages: DirectMessageLoading? = nil
+        directMessages: DirectMessageLoading? = nil,
+        peerReadSettings: DirectMessagePeerReadSettings = .shared
     ) {
         self.isLoggedIn = isLoggedIn ?? { await TabLayoutAccountGate.isLoggedIn() }
         self.selectedTab = initialTab
         self.client = client ?? NodeSeekNotificationClient()
         self.currentAccountStore = currentAccountStore
         self.directMessages = directMessages
+        self.peerReadSettings = peerReadSettings
         super.init(nibName: nil, bundle: nil)
         title = "通知"
     }
@@ -88,6 +91,12 @@ final class NotificationViewController: UIViewController {
             selector: #selector(messageConversationDidChange),
             name: DirectMessageViewController.conversationDidChange,
             object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(peerReadSettingDidChange),
+            name: DirectMessagePeerReadSettings.didChangeNotification,
+            object: peerReadSettings
         )
         setupUI()
         updateStateTextSize()
@@ -615,7 +624,12 @@ final class NotificationViewController: UIViewController {
         switch tab {
         case .atMe: confirmedReadIDs[tab, default: []].formUnion(atMeRecords.map(\.id))
         case .reply: confirmedReadIDs[tab, default: []].formUnion(replyRecords.map(\.id))
-        case .message: confirmedReadIDs[tab, default: []].formUnion(messageRecords.map(\.maxID))
+        case .message:
+            // 全部已读只清我收到的私信；最后一条是我发的会话保留对方的阅读状态，否则刷新后「对方未读」也回不来。
+            let currentUserID = currentUserID
+            confirmedReadIDs[tab, default: []].formUnion(
+                messageRecords.filter { $0.isUnread(for: currentUserID) }.map(\.maxID)
+            )
         }
         switch tab {
         case .atMe:
@@ -631,9 +645,10 @@ final class NotificationViewController: UIViewController {
                 return updated
             }
         case .message:
+            let currentUserID = currentUserID
             messageRecords = messageRecords.map { record in
                 var updated = record
-                updated.markViewed()
+                if record.isUnread(for: currentUserID) { updated.markViewed() }
                 return updated
             }
         }
@@ -807,6 +822,11 @@ final class NotificationViewController: UIViewController {
         }
     }
 
+    @objc private func peerReadSettingDidChange() {
+        guard isViewLoaded else { return }
+        pages[NodeSeekNotificationTab.message.rawValue].tableView.reloadData()
+    }
+
     @objc private func messageConversationDidChange() {
         guard DirectMessageRouter.activeNavigation(from: self) != nil, isViewLoaded, view.window != nil else { return }
         loadUnreadCount()
@@ -859,7 +879,8 @@ extension NotificationViewController: UITableViewDataSource {
             cell.configure(
                 record: record,
                 currentUserID: currentUserID,
-                timeText: NodeSeekNotificationDateParser.displayText(from: record.createdAt)
+                timeText: NodeSeekNotificationDateParser.displayText(from: record.createdAt),
+                showsPeerUnread: peerReadSettings.showsPeerUnread
             )
             return cell
         }

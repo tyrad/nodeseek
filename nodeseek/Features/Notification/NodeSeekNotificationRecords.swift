@@ -211,6 +211,12 @@ nonisolated struct NodeSeekMessageConversationRecord: Decodable, Equatable, Send
         receiverID == currentUserID && senderID != currentUserID && !isViewed
     }
 
+    /// 最后一条是我发的、对方还没看。不算我的未读，不进红点和角标。
+    func isAwaitingPeerRead(for currentUserID: Int?) -> Bool {
+        guard let currentUserID else { return false }
+        return senderID == currentUserID && receiverID != currentUserID && !isViewed
+    }
+
     func participantID(currentUserID: Int?) -> Int {
         guard let currentUserID else { return senderID }
         return senderID == currentUserID ? receiverID : senderID
