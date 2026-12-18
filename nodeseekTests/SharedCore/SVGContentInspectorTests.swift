@@ -41,6 +41,16 @@ struct SVGContentInspectorTests {
         #expect(content.metadata.width == "12")
     }
 
+    /// 磁盘缓存和头像不带 MIME，只看前 512 字节；切在中文字中间时也要认得出。
+    @Test func sniffsSVGWhenPrefixCutsMultibyteCharacter() {
+        let head = #"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><title>"#
+        let padding = String(repeating: "a", count: 511 - head.utf8.count)
+        let data = Data((head + padding + "中文</title></svg>").utf8)
+        #expect(String(data: data.prefix(512), encoding: .utf8) == nil)
+
+        #expect(SVGContentInspector.looksLikeSVG(data))
+    }
+
     @Test func rejectsHTMLData() {
         let data = Data(#"<!doctype html><html><body>Just a moment</body></html>"#.utf8)
 

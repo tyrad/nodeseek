@@ -108,6 +108,39 @@ final class AvatarCacheStrategyTests: XCTestCase {
         return started
     }
 
+    func testSVGPreviewAndThumbnailAreRasterizedOffMainThread() async throws {
+        let cache = makeIsolatedCache()
+        let loader = makeIsolatedLoader(cache: cache)
+        let url = URL(string: "https://avatar.invalid/preview-\(UUID().uuidString).svg")!
+        let svg = Data("""
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60">
+          <rect width="60" height="60" fill="blue"/>
+        </svg>
+        """.utf8)
+        StubAvatarURLProtocol.handler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "image/svg+xml"]
+            )!
+            return (response, svg)
+        }
+
+        // 其他测试遗留的后台绘制也会回调，只要求本测试的两次绘制都在、且没有任何一次在主线程。
+        let lock = NSLock()
+        var renderThreads: [Bool] = []
+        SVGImageRenderer.renderThreadObserver = { isMainThread, _ in lock.withLock { renderThreads.append(isMainThread) } }
+        defer { SVGImageRenderer.renderThreadObserver = nil }
+        let photo = await AvatarOriginalPhotoLoader.photo(for: url, loader: loader)
+        let thumbnail = await loader.cachedAvatarImage(from: url)
+        let observed = lock.withLock { renderThreads }
+        XCTAssertGreaterThanOrEqual(observed.count, 2)
+        XCTAssertFalse(observed.contains(true))
+        XCTAssertEqual(photo?.original.data, svg)
+        XCTAssertEqual(photo?.image.size.width, 512)
+        XCTAssertEqual(thumbnail?.size.width, 56)
+        XCTAssertEqual(thumbnail?.scale, UIScreen.main.scale)
+        XCTAssertEqual(Self.dominantChannel(of: try XCTUnwrap(thumbnail)), .blue)
+    }
+
     func testOriginalPhotoLoaderFetchesLatestAndSyncsThumbnailCacheAndAvatarView() async throws {
         let cache = makeIsolatedCache()
         let notificationCenter = NotificationCenter()

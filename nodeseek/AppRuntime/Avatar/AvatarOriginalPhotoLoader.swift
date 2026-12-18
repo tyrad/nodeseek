@@ -25,7 +25,11 @@ enum AvatarOriginalPhotoLoader {
 
         let displayImage: UIImage?
         if SVGContentInspector.looksLikeSVG(payload.data) {
-            displayImage = SVGImageRenderer.image(from: payload.data, size: svgPreviewSize)
+            let scale = UIScreen.main.scale
+            let size = svgPreviewSize
+            displayImage = await Task.detached(priority: .userInitiated) {
+                SVGImageRenderer.image(from: payload.data, size: size, scale: scale)
+            }.value
         } else {
             displayImage = ImageRenderer.limitedImage(
                 data: payload.data,

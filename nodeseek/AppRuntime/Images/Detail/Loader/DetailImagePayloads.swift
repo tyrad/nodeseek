@@ -50,7 +50,7 @@ struct DetailOriginalDataPayload {
     let pixelSize: CGSize
     let isFallback: Bool
     let source: DetailImageLoadSource
-    // 仅在本次请求内复用 SVG 渲染结果，不常驻原图解码缓存。
+    // 正文和预览共用全尺寸 SVG 位图，保存和分享仍使用 data 中的原文件。
     var renderedSVGImage: UIImage? = nil
 }
 

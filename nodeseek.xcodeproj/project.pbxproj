@@ -14,7 +14,7 @@
 		7A1000262FA0000000000001 /* libwebp in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1000272FA0000000000001 /* libwebp */; };
 		7A1000152FA0000000000001 /* JXPhotoBrowser in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1000172FA0000000000001 /* JXPhotoBrowser */; };
 		7A1000182FA0000000000001 /* DTCoreText in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1000192FA0000000000001 /* DTCoreText */; };
-		7A10001C2FA0000000000001 /* SVGKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7A10001D2FA0000000000001 /* SVGKit */; };
+		7A10001C2FA0000000000001 /* SwiftDraw in Frameworks */ = {isa = PBXBuildFile; productRef = 7A10001D2FA0000000000001 /* SwiftDraw */; };
 		7A1000202FA0000000000001 /* FramePlay in Frameworks */ = {isa = PBXBuildFile; productRef = 7A1000212FA0000000000001 /* FramePlay */; };
 		7B1000202FA0000000000001 /* TabStripKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1000212FA0000000000001 /* TabStripKit */; };
 		7C1000202FA0000000000001 /* SkeletonKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7C1000212FA0000000000001 /* SkeletonKit */; };
@@ -145,7 +145,7 @@
 				7A1000092FA0000000000001 /* Kingfisher in Frameworks */,
 				7A1000152FA0000000000001 /* JXPhotoBrowser in Frameworks */,
 				7A1000182FA0000000000001 /* DTCoreText in Frameworks */,
-				7A10001C2FA0000000000001 /* SVGKit in Frameworks */,
+				7A10001C2FA0000000000001 /* SwiftDraw in Frameworks */,
 				7A1000202FA0000000000001 /* FramePlay in Frameworks */,
 				7B1000202FA0000000000001 /* TabStripKit in Frameworks */,
 				7C1000202FA0000000000001 /* SkeletonKit in Frameworks */,
@@ -235,7 +235,7 @@
 				7A1000082FA0000000000001 /* Kingfisher */,
 				7A1000172FA0000000000001 /* JXPhotoBrowser */,
 				7A1000192FA0000000000001 /* DTCoreText */,
-				7A10001D2FA0000000000001 /* SVGKit */,
+				7A10001D2FA0000000000001 /* SwiftDraw */,
 				7A1000212FA0000000000001 /* FramePlay */,
 				7B1000212FA0000000000001 /* TabStripKit */,
 				7C1000212FA0000000000001 /* SkeletonKit */,
@@ -309,7 +309,7 @@
 				7A1000072FA0000000000001 /* XCRemoteSwiftPackageReference "Kingfisher" */,
 				7A1000162FA0000000000001 /* XCRemoteSwiftPackageReference "PhotoBrowser" */,
 				7A10001A2FA0000000000001 /* XCRemoteSwiftPackageReference "DTCoreText" */,
-				7A10001B2FA0000000000001 /* XCRemoteSwiftPackageReference "SVGKit" */,
+				7A10001B2FA0000000000001 /* XCRemoteSwiftPackageReference "SwiftDraw" */,
 				7A1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/FramePlay" */,
 				7B1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/TabStripKit" */,
 				7C1000222FA0000000000001 /* XCLocalSwiftPackageReference "Packages/SkeletonKit" */,
@@ -812,12 +812,12 @@
 				minimumVersion = 1.6.28;
 			};
 		};
-		7A10001B2FA0000000000001 /* XCRemoteSwiftPackageReference "SVGKit" */ = {
+		7A10001B2FA0000000000001 /* XCRemoteSwiftPackageReference "SwiftDraw" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/SVGKit/SVGKit.git";
+			repositoryURL = "https://github.com/swhitty/SwiftDraw.git";
 			requirement = {
-				branch = 3.x;
-				kind = branch;
+				kind = exactVersion;
+				version = 0.31.0;
 			};
 		};
 		7A1000252FA0000000000001 /* XCRemoteSwiftPackageReference "WhatsNewKit" */ = {
@@ -895,10 +895,10 @@
 			package = 7A10001A2FA0000000000001 /* XCRemoteSwiftPackageReference "DTCoreText" */;
 			productName = DTCoreText;
 		};
-		7A10001D2FA0000000000001 /* SVGKit */ = {
+		7A10001D2FA0000000000001 /* SwiftDraw */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 7A10001B2FA0000000000001 /* XCRemoteSwiftPackageReference "SVGKit" */;
-			productName = SVGKit;
+			package = 7A10001B2FA0000000000001 /* XCRemoteSwiftPackageReference "SwiftDraw" */;
+			productName = SwiftDraw;
 		};
 		FA1000020000000000000001 /* FirebaseCrashlytics */ = {isa = XCSwiftPackageProductDependency; package = FA1000030000000000000001 /* Firebase */; productName = FirebaseCrashlytics; };
 /* End XCSwiftPackageProductDependency section */

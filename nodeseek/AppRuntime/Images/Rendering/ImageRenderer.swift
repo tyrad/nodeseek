@@ -9,9 +9,8 @@ import Foundation
 import ImageIO
 import UIKit
 
-enum ImageRenderer {
+nonisolated enum ImageRenderer {
     private enum Limits {
-        static let maxSVGPixelSide: CGFloat = 2048
         static let svgFallbackSize = CGSize(width: 320, height: 180)
     }
 
@@ -39,10 +38,12 @@ enum ImageRenderer {
     }
 
     static func boundedImage(_ image: UIImage, maxPixelSize: Int) -> UIImage {
-        let maxSide = max(image.size.width, image.size.height)
+        // SVG 位图带 2～3 倍 scale，按像素比较；只比点数会把超限的位图原样留下。
+        let pixelSize = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let maxSide = max(pixelSize.width, pixelSize.height)
         guard maxPixelSize > 0, maxSide > CGFloat(maxPixelSize) else { return image }
         let ratio = CGFloat(maxPixelSize) / maxSide
-        let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+        let size = CGSize(width: max(1, (pixelSize.width * ratio).rounded()), height: max(1, (pixelSize.height * ratio).rounded()))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
@@ -115,7 +116,7 @@ enum ImageRenderer {
         SVGImageRenderer.image(
             from: data,
             fallbackSize: Limits.svgFallbackSize,
-            maxPixelSide: min(Limits.maxSVGPixelSide, maxPixelSize.map(CGFloat.init) ?? Limits.maxSVGPixelSide)
+            maxPixelSide: maxPixelSize.map(CGFloat.init) ?? SVGImageRenderer.pixelLimit
         )
     }
 }

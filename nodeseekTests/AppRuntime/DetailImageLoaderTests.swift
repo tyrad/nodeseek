@@ -191,24 +191,79 @@ struct DetailImageLoaderTests {
         #expect(DetailImageURLProtocol.totalRequestCount() == 0)
     }
 
-    @Test func svgRendersOncePerPreviewAndInlineRequest() async throws {
+    @Test func terminalReportSharesItsFullBitmapBetweenInlinePreviewAndOriginalRequests() async throws {
         let directory = Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("report.svg")
-        try Self.makeCheckPlaceReportSVGData().write(to: url)
-        var renderCount = 0
-        SVGImageRenderer.renderThreadObserver = { _ in renderCount += 1 }
+        let fixture = try #require(Bundle(for: DetailImagePlaceholderTests.self)
+            .url(forResource: "baseline-check-place-svg", withExtension: "txt"))
+        let data = try Data(contentsOf: fixture)
+        try data.write(to: url)
+        // 上一个测试类遗留的后台头像绘制也会回调，只数报告宽度（原版 1865、改后 1764）的绘制。
+        let lock = NSLock()
+        var renderWidths = [Int]()
+        SVGImageRenderer.renderThreadObserver = { _, size in lock.withLock { renderWidths.append(Int(size.width)) } }
+        func reportRenders() -> Int { lock.withLock { renderWidths.filter { [1865, 1764].contains($0) }.count } }
         defer { SVGImageRenderer.renderThreadObserver = nil }
         let loader = DetailImageLoader(session: .shared, cacheDirectory: directory)
-        #expect(await Self.loadPreviewImage(loader: loader, url: url) != nil)
-        #expect(renderCount == 1)
-        #expect(await Self.loadInlineImage(loader: loader, url: url, maxPixelWidth: 600) != nil)
-        #expect(renderCount == 2)
-        let unoptimizedLoader = DetailImageLoader(
-            session: .shared, cacheDirectory: directory, optimizationModeProvider: { .disabled }
-        )
-        #expect(await Self.loadInlineImage(loader: unoptimizedLoader, url: url, maxPixelWidth: 600) != nil)
-        #expect(renderCount == 3)
+        let inline = try #require(await Self.loadInlineImage(loader: loader, url: url, maxPixelWidth: 600))
+        #expect(inline.cgImage?.width == 1865)
+        #expect(reportRenders() == 1)
+        let measuresLatency = ProcessInfo.processInfo.environment["NODESEEK_REPORT_REUSE_BENCHMARK"] == "1"
+        var previewTimes = [Double]()
+        for _ in 0 ..< (measuresLatency ? 12 : 2) {
+            let start = CACurrentMediaTime()
+            let preview = try #require(await Self.loadPreviewImage(loader: loader, url: url))
+            previewTimes.append((CACurrentMediaTime() - start) * 1000)
+            #expect(preview.cgImage?.width == inline.cgImage?.width)
+            #expect(preview.cgImage?.height == inline.cgImage?.height)
+        }
+        if measuresLatency {
+            print("Report preview: \(previewTimes.sorted()[6]) ms; renders: \(reportRenders())")
+        }
+        let original = try await Self.loadOriginalImagePayload(loader: loader, url: url)
+        #expect(original.data == data)
+        #expect(reportRenders() == 1)
+
+        let changed = try #require(String(data: data, encoding: .utf8))
+            .replacingOccurrences(of: "width=\"74ch\"", with: "width=\"70ch\"")
+        try Data(changed.utf8).write(to: url, options: .atomic)
+        let changedPreview = try #require(await Self.loadPreviewImage(loader: loader, url: url))
+        #expect(changedPreview.cgImage?.width == 1764)
+        #expect(reportRenders() == 2)
+
+        try loader.clearDetailImageCache()
+        let nextPreview = try #require(await Self.loadPreviewImage(loader: loader, url: url))
+        #expect(nextPreview.cgImage?.width == 1764)
+        #expect(reportRenders() == 3)
+    }
+
+    @Test(arguments: [true, false])
+    func concurrentReportInlineAndPreviewRequestsShareOneRender(sameURL: Bool) async throws {
+        let directory = Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = try #require(URL(string: "https://images.example.com/concurrent-report.svg"))
+        let previewURL = sameURL ? url : url.appendingPathExtension("copy")
+        DetailImageURLProtocol.reset()
+        let data = Self.makeCheckPlaceReportSVGData()
+        DetailImageURLProtocol.stub(data: data, mimeType: "image/svg+xml", for: url)
+        DetailImageURLProtocol.stub(data: data, mimeType: "image/svg+xml", for: previewURL)
+        let session = URLSession(configuration: Self.urlSessionConfiguration(protocolType: DetailImageURLProtocol.self))
+        let loader = DetailImageLoader(session: session, cacheDirectory: directory)
+        let lock = NSLock()
+        // 上一个测试类遗留的后台头像绘制也会回调，只数和报告同宽的绘制。
+        var renderWidths = [Int]()
+        SVGImageRenderer.renderThreadObserver = { _, size in lock.withLock { renderWidths.append(Int(size.width)) } }
+        defer { SVGImageRenderer.renderThreadObserver = nil }
+
+        async let inlineImage = Self.loadInlineImage(loader: loader, url: url, maxPixelWidth: 600)
+        async let previewImage = Self.loadPreviewImage(loader: loader, url: previewURL)
+        let (inline, preview) = await (inlineImage, previewImage)
+        #expect(inline?.cgImage != nil)
+        #expect(inline?.cgImage?.width == preview?.cgImage?.width)
+        let reportWidth = try #require(inline?.cgImage?.width)
+        #expect(lock.withLock { renderWidths.filter { $0 == reportWidth }.count } == 1)
+        #expect(DetailImageURLProtocol.totalRequestCount() == (sameURL ? 1 : 2))
     }
 
     @Test func cachedOriginalIsReadAndDecodedOffTheMainThread() async throws {

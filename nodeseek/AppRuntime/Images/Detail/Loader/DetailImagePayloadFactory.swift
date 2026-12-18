@@ -44,11 +44,10 @@ enum DetailImagePayloadFactory {
         resolvedURL: URL,
         data: Data,
         mimeType: String?,
-        source: DetailImageLoadSource
+        source: DetailImageLoadSource,
+        renderedSVGImage: UIImage?
     ) -> DetailOriginalDataPayload {
-        let svgImage = ImageRenderer.shouldRenderSVG(data: data, mimeType: mimeType)
-            ? ImageRenderer.image(data: data, mimeType: mimeType) : nil
-        guard let imageSize = svgImage?.size ?? ImageRenderer.rasterPixelSize(data: data) else {
+        guard let imageSize = renderedSVGImage?.size ?? ImageRenderer.rasterPixelSize(data: data) else {
             AppLog.error(.image, "attachment 图片解码失败，使用兜底图 url=\(resolvedURL.absoluteString), bytes=\(data.count), mime=\(mimeType ?? "unknown")")
             return DetailImageFallback.originalDataPayload(source: source)
         }
@@ -64,7 +63,7 @@ enum DetailImagePayloadFactory {
             pixelSize: imageSize,
             isFallback: false,
             source: source,
-            renderedSVGImage: svgImage
+            renderedSVGImage: renderedSVGImage
         )
     }
 

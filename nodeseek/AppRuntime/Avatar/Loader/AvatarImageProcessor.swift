@@ -20,7 +20,7 @@ struct AvatarImageProcessor: ImageProcessor {
     func process(item: ImageProcessItem, options: KingfisherParsedOptionsInfo) -> KFCrossPlatformImage? {
         switch item {
         case .data(let data) where SVGContentInspector.looksLikeSVG(data):
-            return SVGImageRenderer.image(from: data, size: size)
+            return SVGImageRenderer.image(from: data, size: size, scale: options.scaleFactor)
         case .data(let data) where Self.shouldAttemptBitmapDecode(data) == false:
             return nil
         default:

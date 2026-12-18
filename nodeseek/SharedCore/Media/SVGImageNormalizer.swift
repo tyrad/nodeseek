@@ -5,12 +5,9 @@
 
 import Foundation
 
+/// 绘制前修正 SwiftDraw 无法解析或会画错的写法。
+/// 每一步都对应一个 SwiftDraw 的实际限制，新增或删除步骤前用真实样本对比画面。
 nonisolated enum SVGImageNormalizer {
-    private enum Limits {
-        /// SVGKit 的 `CSSStyleDeclaration` 使用 256 字节定长缓冲，超长值会中断整条规则解析。
-        static let maxCSSValueBytes = 220
-    }
-
     static func normalizedData(from data: Data) -> Data {
         guard var svgText = String(data: data, encoding: .utf8) else {
             return data
@@ -22,73 +19,49 @@ nonisolated enum SVGImageNormalizer {
 
     static func normalizedText(from svgText: String) -> String {
         var normalizedText = svgText
-        let rootDescriptor = rootSVGDescriptor(in: normalizedText)
 
-        normalizedText = removingUnsupportedPatterns(in: normalizedText)
-        normalizedText = removingNonVisualMetadata(in: normalizedText)
+        normalizedText = removingInvalidControlCharacters(in: normalizedText)
         normalizedText = removingDownloadedImages(in: normalizedText)
-        normalizedText = normalizingStyleBlocks(in: normalizedText, root: rootDescriptor)
-        normalizedText = replacingRGBAColors(in: normalizedText)
-        normalizedText = replacingTemplateNumericExpressions(in: normalizedText)
-        normalizedText = replacingQuotedCSSLengths(in: normalizedText)
-        normalizedText = replacingFontRelativeLengths(in: normalizedText)
+        normalizedText = removingStyleComments(in: normalizedText)
+        normalizedText = removingInlineFontFaces(in: normalizedText)
+        normalizedText = rewritingMarkupValues(
+            in: normalizedText,
+            when: templateNumericExpressionRegex,
+            // 算式自带花括号，按声明块拆分会把它当成块体；算式模式足够具体，整段样式直接替换。
+            stylesheet: replacingTemplateNumericExpressions,
+            lengthAttribute: replacingTemplateNumericExpressions
+        )
+        normalizedText = rewritingMarkupValues(
+            in: normalizedText,
+            when: quotedCSSLengthRegex,
+            stylesheet: replacingQuotedCSSLengths
+        )
+        normalizedText = SVGTerminalReportFormat.aligningRows(in: normalizedText)
+        let chWidth = baseFontSize(in: normalizedText) * 0.6
+        let replacingWidths = { (value: String) in replacingCharacterWidths(in: value, chWidth: chWidth) }
+        normalizedText = rewritingMarkupValues(
+            in: normalizedText,
+            when: characterWidthUnitRegex,
+            stylesheet: { rewritingDeclarationValues(in: $0, replacingWidths) },
+            lengthAttribute: replacingWidths
+        )
 
         return normalizedText
     }
 
-    // MARK: - Root SVG Descriptor
-
-    private struct RootSVGDescriptor {
-        let id: String?
-        let classes: Set<String>
+    /// XML 不允许 Tab、换行、回车以外的控制字符，Check.Place 硬件报告里混有退格符，整张图会解析失败。
+    private static func removingInvalidControlCharacters(in svgText: String) -> String {
+        guard svgText.unicodeScalars.contains(where: isInvalidControlCharacter) else { return svgText }
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: svgText.unicodeScalars.lazy.filter { !isInvalidControlCharacter($0) })
+        return String(scalars)
     }
 
-    private static func rootSVGDescriptor(in svgText: String) -> RootSVGDescriptor {
-        guard let openingTag = SVGContentInspector.inspect(data: Data(svgText.utf8), mimeType: "image/svg+xml")?.metadata.openingTag else {
-            return RootSVGDescriptor(id: nil, classes: [])
-        }
-        let id = attribute("id", in: openingTag)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let classRaw = attribute("class", in: openingTag) ?? ""
-        let classes = Set(
-            classRaw
-                .split(whereSeparator: { $0.isWhitespace })
-                .map(String.init)
-                .filter { !$0.isEmpty }
-        )
-        return RootSVGDescriptor(id: id?.isEmpty == false ? id : nil, classes: classes)
+    private static func isInvalidControlCharacter(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value < 0x20 && scalar != "\t" && scalar != "\n" && scalar != "\r"
     }
 
-    private static func attribute(_ name: String, in tag: String) -> String? {
-        let escapedName = NSRegularExpression.escapedPattern(for: name)
-        let pattern = #"\b"# + escapedName + #"\s*=\s*['"]([^'"]*)['"]"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return nil
-        }
-        let source = tag as NSString
-        let fullRange = NSRange(location: 0, length: source.length)
-        guard let match = regex.firstMatch(in: tag, options: [], range: fullRange),
-              match.numberOfRanges >= 2
-        else {
-            return nil
-        }
-        return source.substring(with: match.range(at: 1))
-    }
-
-    // MARK: - Non-Visual Metadata
-
-    /// SVGKit 的 `SVGTextElement` 直接读取 `DOM textContent`，会把 `<title>` / `<desc>` 拼进可见文本。
-    private static func removingNonVisualMetadata(in svgText: String) -> String {
-        let fullRange = NSRange(svgText.startIndex ..< svgText.endIndex, in: svgText)
-        return nonVisualMetadataRegex.stringByReplacingMatches(
-            in: svgText,
-            options: [],
-            range: fullRange,
-            withTemplate: ""
-        )
-    }
-
-    /// SVGKit 绘制 `<image>` 时会同步读取非 `data:` 地址（含网络下载），而绘制在主线程进行，
-    /// 会卡住界面；也不该让 SVG 私下发请求。只保留内嵌数据的图片。
+    /// 绘制只使用当前文档内嵌的图片，不额外加载外部资源。
     private static func removingDownloadedImages(in svgText: String) -> String {
         let fullRange = NSRange(svgText.startIndex ..< svgText.endIndex, in: svgText)
         return downloadedImageRegex.stringByReplacingMatches(
@@ -99,542 +72,125 @@ nonisolated enum SVGImageNormalizer {
         )
     }
 
-    // MARK: - Style Normalization
-
-    /// 规范化 `<style>` 块，弥补 SVGKit 在 `@font-face`、CSS 后代选择器、`font:` 简写与定长缓冲上的缺陷。
-    private static func normalizingStyleBlocks(in svgText: String, root: RootSVGDescriptor) -> String {
+    /// SwiftDraw 遇到样式块里的 `/* */` 或 `<!-- -->` 注释会整张图解析失败。
+    private static func removingStyleComments(in svgText: String) -> String {
         var normalizedText = svgText
         let fullRange = NSRange(normalizedText.startIndex ..< normalizedText.endIndex, in: normalizedText)
-        let matches = styleBlockRegex.matches(in: normalizedText, options: [], range: fullRange)
-
-        for match in matches.reversed() {
+        for match in styleBlockRegex.matches(in: normalizedText, options: [], range: fullRange).reversed() {
             guard let bodyRange = Range(match.range(at: 1), in: normalizedText) else { continue }
-            let rawCSS = String(normalizedText[bodyRange])
-            let normalizedCSS = normalizeStylesheet(rawCSS, root: root)
-            normalizedText.replaceSubrange(bodyRange, with: normalizedCSS)
+            let css = String(normalizedText[bodyRange])
+            let stripped = cssCommentRegex.stringByReplacingMatches(
+                in: css,
+                options: [],
+                range: NSRange(css.startIndex ..< css.endIndex, in: css),
+                withTemplate: ""
+            )
+            normalizedText.replaceSubrange(bodyRange, with: stripped)
         }
-
         return normalizedText
     }
 
-    private static func normalizeStylesheet(_ css: String, root: RootSVGDescriptor) -> String {
-        let strippedComments = cssCommentRegex.stringByReplacingMatches(
-            in: css,
-            options: [],
-            range: NSRange(css.startIndex ..< css.endIndex, in: css),
-            withTemplate: ""
-        )
-
-        var outputRules: [String] = []
-        var index = strippedComments.startIndex
-        let end = strippedComments.endIndex
-
-        while index < end {
-            skipWhitespace(in: strippedComments, index: &index)
-            guard index < end else { break }
-
-            if strippedComments[index] == "@" {
-                skipAtRule(in: strippedComments, index: &index)
-                continue
-            }
-
-            let selectorStart = index
-            var quote: Character?
-            while index < end {
-                let ch = strippedComments[index]
-                if let activeQuote = quote {
-                    if ch == "\\" {
-                        strippedComments.formIndex(after: &index)
-                    } else if ch == activeQuote {
-                        quote = nil
-                    }
-                } else if ch == "\"" || ch == "'" {
-                    quote = ch
-                } else if ch == "{" {
-                    break
-                }
-                if index < end {
-                    strippedComments.formIndex(after: &index)
-                }
-            }
-
-            guard index < end, strippedComments[index] == "{" else { break }
-            let rawSelector = String(strippedComments[selectorStart ..< index])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-
-            strippedComments.formIndex(after: &index) // skip '{'
-            let bodyStart = index
-            var depth = 1
-            quote = nil
-            while index < end, depth > 0 {
-                let ch = strippedComments[index]
-                if let activeQuote = quote {
-                    if ch == "\\" {
-                        strippedComments.formIndex(after: &index)
-                    } else if ch == activeQuote {
-                        quote = nil
-                    }
-                } else if ch == "\"" || ch == "'" {
-                    quote = ch
-                } else if ch == "{" {
-                    depth += 1
-                } else if ch == "}" {
-                    depth -= 1
-                    if depth == 0 {
-                        break
-                    }
-                }
-                if index < end {
-                    strippedComments.formIndex(after: &index)
-                }
-            }
-
-            let rawBody = String(strippedComments[bodyStart ..< index])
-            if index < end, strippedComments[index] == "}" {
-                strippedComments.formIndex(after: &index)
-            }
-
-            let normalizedSelector = normalizeSelectorList(rawSelector, root: root)
-            let normalizedDeclarations = normalizeDeclarationBlock(rawBody)
-            if !normalizedSelector.isEmpty, !normalizedDeclarations.isEmpty {
-                outputRules.append("\(normalizedSelector){\(normalizedDeclarations)}")
-            }
-        }
-
-        return outputRules.joined(separator: "\n")
-    }
-
-    private static func skipWhitespace(in text: String, index: inout String.Index) {
-        while index < text.endIndex, text[index].isWhitespace {
-            text.formIndex(after: &index)
-        }
-    }
-
-    private static func skipAtRule(in text: String, index: inout String.Index) {
-        var quote: Character?
-        var depth = 0
-        while index < text.endIndex {
-            let ch = text[index]
-            if let activeQuote = quote {
-                if ch == "\\" {
-                    text.formIndex(after: &index)
-                } else if ch == activeQuote {
-                    quote = nil
-                }
-            } else if ch == "\"" || ch == "'" {
-                quote = ch
-            } else if ch == "{" {
-                depth += 1
-            } else if ch == "}" {
-                depth -= 1
-                text.formIndex(after: &index)
-                if depth <= 0 {
-                    return
-                }
-                continue
-            } else if ch == ";" && depth == 0 {
-                text.formIndex(after: &index)
-                return
-            }
-            if index < text.endIndex {
-                text.formIndex(after: &index)
-            }
-        }
-    }
-
-    private static func normalizeSelectorList(_ selectorList: String, root: RootSVGDescriptor) -> String {
-        let selectors = splitTopLevel(selectorList, separator: ",")
-            .map { normalizeSingleSelector($0, root: root) }
-            .filter { !$0.isEmpty }
-        return selectors.joined(separator: ",")
-    }
-
-    private static func normalizeSingleSelector(_ rawSelector: String, root: RootSVGDescriptor) -> String {
-        let trimmed = rawSelector.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "" }
-
-        // 将 `>` 子组合符视作层级分隔，避免影响根 `<svg>` 前缀剥离。
-        let normalizedCombinators = trimmed.replacingOccurrences(of: ">", with: " ")
-        var segments = normalizedCombinators
-            .split(whereSeparator: { $0.isWhitespace })
-            .map(String.init)
-            .filter { !$0.isEmpty }
-
-        while segments.count > 1, matchesRootSVG(segment: segments[0], root: root) {
-            segments.removeFirst()
-        }
-
-        return segments.joined(separator: " ")
-    }
-
-    private static func matchesRootSVG(segment: String, root: RootSVGDescriptor) -> Bool {
-        guard !segment.isEmpty,
-              !segment.contains(":"),
-              !segment.contains("[")
-        else {
-            return false
-        }
-
-        var cursor = segment.startIndex
-        let end = segment.endIndex
-        var matchedAnyToken = false
-
-        // 可选的标签名（仅允许 `svg`）
-        if cursor < end, segment[cursor] != ".", segment[cursor] != "#" {
-            let start = cursor
-            while cursor < end, segment[cursor] != ".", segment[cursor] != "#" {
-                segment.formIndex(after: &cursor)
-            }
-            let tag = String(segment[start ..< cursor]).lowercased()
-            guard tag == "svg" else { return false }
-            matchedAnyToken = true
-        }
-
-        // 紧跟的 `#id` / `.class`
-        while cursor < end {
-            let prefix = segment[cursor]
-            guard prefix == "." || prefix == "#" else { return false }
-            segment.formIndex(after: &cursor)
-            let nameStart = cursor
-            while cursor < end, segment[cursor] != ".", segment[cursor] != "#" {
-                segment.formIndex(after: &cursor)
-            }
-            let name = String(segment[nameStart ..< cursor])
-            guard !name.isEmpty else { return false }
-
-            if prefix == "#" {
-                guard let rootID = root.id, rootID == name else { return false }
-            } else {
-                guard root.classes.contains(name) else { return false }
-            }
-            matchedAnyToken = true
-        }
-
-        return matchedAnyToken
-    }
-
-    private static func normalizeDeclarationBlock(_ block: String) -> String {
-        let rawDeclarations = splitTopLevel(block, separator: ";")
-        var normalizedDeclarations: [String] = []
-
-        for rawDeclaration in rawDeclarations {
-            let trimmed = rawDeclaration.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, let colonIndex = trimmed.firstIndex(of: ":") else { continue }
-
-            let name = trimmed[..<colonIndex].trimmingCharacters(in: .whitespacesAndNewlines)
-            let rawValue = trimmed[trimmed.index(after: colonIndex)...]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, !rawValue.isEmpty else { continue }
-
-            let value = strippingImportantSuffix(from: rawValue)
-            guard !value.isEmpty else { continue }
-
-            if name.lowercased() == "font" {
-                let expanded = expandFontShorthand(value)
-                if !expanded.isEmpty {
-                    normalizedDeclarations.append(contentsOf: expanded)
-                    continue
-                }
-            }
-
-            if name.lowercased() == "font-family" {
-                let boundedFamily = boundedFontFamilyList(value)
-                if !boundedFamily.isEmpty {
-                    normalizedDeclarations.append("font-family:\(boundedFamily)")
-                }
-                continue
-            }
-
-            guard name.utf8.count <= Limits.maxCSSValueBytes,
-                  value.utf8.count <= Limits.maxCSSValueBytes
-            else {
-                continue
-            }
-            normalizedDeclarations.append("\(name):\(value)")
-        }
-
-        return normalizedDeclarations.joined(separator: ";")
-    }
-
-    private static func strippingImportantSuffix(from value: String) -> String {
-        let range = NSRange(value.startIndex ..< value.endIndex, in: value)
-        return importantSuffixRegex
-            .stringByReplacingMatches(in: value, options: [], range: range, withTemplate: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// 将 CSS `font:` 简写拆解为 SVGKit `SVGTextElement` 可识别的独立属性。
-    private static func expandFontShorthand(_ value: String) -> [String] {
-        let tokens = tokenizeCSSValues(value)
-        guard let sizeIndex = tokens.firstIndex(where: isFontSizeToken) else {
-            return []
-        }
-
-        var fontStyle: String?
-        var fontWeight: String?
-
-        for token in tokens[..<sizeIndex] {
-            let lower = token.lowercased()
-            if lower == "italic" || lower == "oblique" {
-                fontStyle = lower
-            } else if lower == "bold" || lower == "bolder" || lower == "lighter" {
-                fontWeight = lower
-            } else if let weightValue = Double(lower), weightValue >= 1, weightValue <= 1000 {
-                fontWeight = token
-            }
-        }
-
-        let sizeToken = tokens[sizeIndex]
-        let fontSize = sizeToken.split(separator: "/", maxSplits: 1).first.map(String.init) ?? sizeToken
-
-        var results: [String] = []
-        if let fontStyle {
-            results.append("font-style:\(fontStyle)")
-        }
-        if let fontWeight {
-            results.append("font-weight:\(fontWeight)")
-        }
-        results.append("font-size:\(fontSize)")
-
-        if sizeIndex + 1 < tokens.count {
-            let familyRaw = tokens[(sizeIndex + 1)...].joined(separator: " ")
-            let boundedFamily = boundedFontFamilyList(familyRaw)
-            if !boundedFamily.isEmpty {
-                results.append("font-family:\(boundedFamily)")
-            }
-        }
-
-        return results
-    }
-
-    private static func tokenizeCSSValues(_ text: String) -> [String] {
-        var tokens: [String] = []
-        var current = ""
-        var quote: Character?
-
-        for ch in text {
-            if let activeQuote = quote {
-                current.append(ch)
-                if ch == activeQuote {
-                    quote = nil
-                }
-            } else if ch == "\"" || ch == "'" {
-                quote = ch
-                current.append(ch)
-            } else if ch.isWhitespace {
-                if !current.isEmpty {
-                    tokens.append(current)
-                    current = ""
-                }
-            } else {
-                current.append(ch)
-            }
-        }
-        if !current.isEmpty {
-            tokens.append(current)
-        }
-        return tokens
-    }
-
-    private static func isFontSizeToken(_ token: String) -> Bool {
-        let base = token.split(separator: "/", maxSplits: 1).first.map(String.init) ?? token
-        let range = NSRange(base.startIndex ..< base.endIndex, in: base)
-        return fontSizeTokenRegex.firstMatch(in: base, options: [], range: range) != nil
-    }
-
-    private static func boundedFontFamilyList(_ rawFamily: String) -> String {
-        let trimmed = rawFamily.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.utf8.count > Limits.maxCSSValueBytes else { return trimmed }
-
-        let parts = splitTopLevel(trimmed, separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        var kept: [String] = []
-        var totalBytes = 0
-        for part in parts {
-            let extraBytes = part.utf8.count + (kept.isEmpty ? 0 : 1)
-            guard totalBytes + extraBytes <= Limits.maxCSSValueBytes else { break }
-            kept.append(part)
-            totalBytes += extraBytes
-        }
-        return kept.joined(separator: ",")
-    }
-
-    private static func splitTopLevel(_ text: String, separator: Character) -> [String] {
-        var parts: [String] = []
-        var currentStart = text.startIndex
-        var index = text.startIndex
-        var quote: Character?
-        var parenDepth = 0
-
-        while index < text.endIndex {
-            let ch = text[index]
-            if let activeQuote = quote {
-                if ch == "\\" {
-                    text.formIndex(after: &index)
-                } else if ch == activeQuote {
-                    quote = nil
-                }
-            } else if ch == "\"" || ch == "'" {
-                quote = ch
-            } else if ch == "(" {
-                parenDepth += 1
-            } else if ch == ")", parenDepth > 0 {
-                parenDepth -= 1
-            } else if ch == separator, parenDepth == 0 {
-                parts.append(String(text[currentStart ..< index]))
-                currentStart = text.index(after: index)
-            }
-            if index < text.endIndex {
-                text.formIndex(after: &index)
-            }
-        }
-        parts.append(String(text[currentStart ..< text.endIndex]))
-        return parts
-    }
-
-    // MARK: - Existing Normalizations
-
-    private static func removingUnsupportedPatterns(in svgText: String) -> String {
-        var normalizedText = svgText
-        let fullRange = NSRange(normalizedText.startIndex ..< normalizedText.endIndex, in: normalizedText)
-        let matches = patternElementRegex.matches(in: normalizedText, options: [], range: fullRange)
-        var patternIDs: [String] = []
-
-        for match in matches.reversed() {
-            if let idRange = Range(match.range(at: 1), in: normalizedText) {
-                patternIDs.append(String(normalizedText[idRange]))
-            }
-            if let replaceRange = Range(match.range, in: normalizedText) {
-                normalizedText.removeSubrange(replaceRange)
-            }
-        }
-
-        for patternID in patternIDs {
-            normalizedText = replacingPaintServerReferences(
-                in: normalizedText,
-                id: patternID,
-                attribute: "fill"
-            )
-            normalizedText = replacingPaintServerReferences(
-                in: normalizedText,
-                id: patternID,
-                attribute: "stroke"
-            )
-        }
-
-        return normalizedText
-    }
-
-    private static func replacingPaintServerReferences(
-        in svgText: String,
-        id: String,
-        attribute: String
-    ) -> String {
-        let escapedAttribute = NSRegularExpression.escapedPattern(for: attribute)
-        let escapedPaintServer = NSRegularExpression.escapedPattern(for: "url(#\(id))")
-        let pattern = #"\b"# + escapedAttribute + #"\s*=\s*(["'])"# + escapedPaintServer + #"\1"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return svgText
-        }
+    /// SwiftDraw 每个文本都会重新解码一次内嵌字体，几百个文本的测评报告要画好几秒；去掉后改用系统字体。
+    private static func removingInlineFontFaces(in svgText: String) -> String {
+        guard svgText.contains("@font-face") else { return svgText }
         let fullRange = NSRange(svgText.startIndex ..< svgText.endIndex, in: svgText)
-        return regex.stringByReplacingMatches(
-            in: svgText,
-            options: [],
-            range: fullRange,
-            withTemplate: "\(attribute)=\"none\""
-        )
+        return inlineFontFaceRegex.stringByReplacingMatches(in: svgText, options: [], range: fullRange, withTemplate: "")
     }
 
-    private static func replacingRGBAColors(in svgText: String) -> String {
-        var normalizedText = svgText
-        let fullRange = NSRange(normalizedText.startIndex ..< normalizedText.endIndex, in: normalizedText)
-        let matches = rgbaAttributeRegex.matches(in: normalizedText, options: [], range: fullRange)
-
-        for match in matches.reversed() {
-            guard let attributeRange = Range(match.range(at: 1), in: normalizedText),
-                  let quoteRange = Range(match.range(at: 2), in: normalizedText),
-                  let redRange = Range(match.range(at: 3), in: normalizedText),
-                  let greenRange = Range(match.range(at: 4), in: normalizedText),
-                  let blueRange = Range(match.range(at: 5), in: normalizedText),
-                  let alphaRange = Range(match.range(at: 6), in: normalizedText),
-                  let replaceRange = Range(match.range, in: normalizedText),
-                  let red = Double(normalizedText[redRange]),
-                  let green = Double(normalizedText[greenRange]),
-                  let blue = Double(normalizedText[blueRange]),
-                  let alpha = Double(normalizedText[alphaRange])
-            else {
-                continue
-            }
-
-            let attribute = String(normalizedText[attributeRange])
-            let quote = String(normalizedText[quoteRange])
-            let replacement = replacementColorAttribute(
-                name: attribute,
-                quote: quote,
-                red: red,
-                green: green,
-                blue: blue,
-                alpha: alpha
-            )
-            normalizedText.replaceSubrange(replaceRange, with: replacement)
-        }
-
-        return normalizedText
-    }
-
-    private static func replacementColorAttribute(
-        name: String,
-        quote: String,
-        red: Double,
-        green: Double,
-        blue: Double,
-        alpha: Double
+    /// 只改尺寸属性和样式（`<style>` 内容、`style` 属性），正文、注释、CDATA、脚本和其他属性保持原样。
+    private static func rewritingMarkupValues(
+        in svgText: String,
+        when trigger: NSRegularExpression,
+        stylesheet rewriteStyle: @escaping (String) -> String,
+        lengthAttribute rewriteLength: ((String) -> String)? = nil
     ) -> String {
-        let opacityAttribute: String
-        switch name.lowercased() {
-        case "stroke":
-            opacityAttribute = "stroke-opacity"
-        case "stop-color":
-            opacityAttribute = "stop-opacity"
-        default:
-            opacityAttribute = "fill-opacity"
+        let source = svgText as NSString
+        let fullRange = NSRange(location: 0, length: source.length)
+        guard trigger.firstMatch(in: svgText, range: fullRange) != nil else { return svgText }
+
+        var edits = [(range: NSRange, rewrite: (String) -> String)]()
+        func add(_ range: NSRange, _ rewrite: @escaping (String) -> String) {
+            guard trigger.firstMatch(in: svgText, range: range) != nil else { return }
+            edits.append((range, rewrite))
         }
-
-        return "\(name)=\(quote)rgb(\(clampedColorComponent(red)),\(clampedColorComponent(green)),\(clampedColorComponent(blue)))\(quote) \(opacityAttribute)=\(quote)\(numberString(clampedAlpha(alpha)))\(quote)"
-    }
-
-    private static func replacingFontRelativeLengths(in svgText: String) -> String {
-        var normalizedText = svgText
-        let fontSize = baseFontSize(in: normalizedText)
-        let chWidth = fontSize * 0.6
-        let fullRange = NSRange(normalizedText.startIndex ..< normalizedText.endIndex, in: normalizedText)
-        let matches = fontRelativeLengthRegex.matches(in: normalizedText, options: [], range: fullRange)
-
-        for match in matches.reversed() {
-            guard let valueRange = Range(match.range(at: 1), in: normalizedText),
-                  let unitRange = Range(match.range(at: 2), in: normalizedText),
-                  let value = Double(normalizedText[valueRange]),
-                  let replaceRange = Range(match.range, in: normalizedText)
-            else {
+        for markup in markupRegex.matches(in: svgText, range: fullRange) {
+            if markup.range(at: 1).location != NSNotFound {
+                add(markup.range(at: 1), rewriteStyle)
                 continue
             }
-
-            let factor = normalizedText[unitRange].lowercased() == "ch" ? chWidth : fontSize
-            normalizedText.replaceSubrange(replaceRange, with: "\(numberString(value * factor))px")
+            guard markup.range(at: 2).location != NSNotFound else { continue }
+            for attribute in attributeRegex.matches(in: svgText, range: markup.range(at: 2)) {
+                let name = source.substring(with: attribute.range(at: 1))
+                if name == "style" {
+                    add(attribute.range(at: 3), rewriteStyle)
+                } else if let rewriteLength, lengthAttributes.contains(name) {
+                    add(attribute.range(at: 3), rewriteLength)
+                }
+            }
         }
+        guard !edits.isEmpty else { return svgText }
 
-        return normalizedText
+        // 正则返回 UTF-16 位置。沿原文拼接一次，避免每改一处就重新扫描含中文的长串。
+        var output = ""
+        output.reserveCapacity(svgText.utf8.count)
+        var offset = 0
+        for edit in edits {
+            output += source.substring(with: NSRange(location: offset, length: edit.range.location - offset))
+            output += edit.rewrite(source.substring(with: edit.range))
+            offset = NSMaxRange(edit.range)
+        }
+        output += source.substring(from: offset)
+        return output
     }
 
-    private static func clampedColorComponent(_ value: Double) -> Int {
-        Int(min(max(value.rounded(), 0), 255))
+    /// 样式表只改花括号里的声明值；`style` 属性本身就是声明列表。选择器、`url(...)` 和引号里的文字不动。
+    private static func rewritingDeclarationValues(in css: String, _ rewrite: (String) -> String) -> String {
+        guard css.contains("{") else { return rewritingDeclarationList(css, rewrite) }
+        return splicing(css, ranges: blockBodyRegex.matches(in: css, range: NSRange(location: 0, length: (css as NSString).length)).map { $0.range(at: 1) }) {
+            rewritingDeclarationList($0, rewrite)
+        }
     }
 
-    private static func clampedAlpha(_ value: Double) -> Double {
-        min(max(value, 0), 1)
+    private static func rewritingDeclarationList(_ declarations: String, _ rewrite: (String) -> String) -> String {
+        let fullRange = NSRange(location: 0, length: (declarations as NSString).length)
+        return splicing(declarations, ranges: declarationValueRegex.matches(in: declarations, range: fullRange).map { $0.range(at: 1) }) { value in
+            // 引号和 url(...) 原样保留，其余片段交给 rewrite。
+            let length = (value as NSString).length
+            var gaps = [NSRange]()
+            var offset = 0
+            for literal in cssLiteralRegex.matches(in: value, range: NSRange(location: 0, length: length)) {
+                gaps.append(NSRange(location: offset, length: literal.range.location - offset))
+                offset = NSMaxRange(literal.range)
+            }
+            gaps.append(NSRange(location: offset, length: length - offset))
+            return splicing(value, ranges: gaps, rewrite)
+        }
     }
 
+    /// 把 `ranges`（UTF-16 位置，升序且不重叠）里的文字交给 transform，其余原样拼回。
+    private static func splicing(_ text: String, ranges: [NSRange], _ transform: (String) -> String) -> String {
+        guard !ranges.isEmpty else { return text }
+        let source = text as NSString
+        var output = ""
+        var offset = 0
+        for range in ranges {
+            output += source.substring(with: NSRange(location: offset, length: range.location - offset))
+            output += transform(source.substring(with: range))
+            offset = NSMaxRange(range)
+        }
+        output += source.substring(from: offset)
+        return output
+    }
+
+    /// 取值是长度的属性。其他属性（引用、描述文字等）里的「2ch」不是长度。
+    private static let lengthAttributes: Set<String> = [
+        "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "fr", "dx", "dy",
+        "width", "height", "textLength", "startOffset", "refX", "refY", "markerWidth", "markerHeight",
+        "font-size", "stroke-width", "stroke-dasharray", "stroke-dashoffset", "letter-spacing", "word-spacing",
+        "baseline-shift",
+    ]
+
+    /// 未渲染完的模板会留下 `width="{440 * 1}"` 这样的属性，SwiftDraw 会拒绝整张图，这里先算出数值。
     private static func replacingTemplateNumericExpressions(in svgText: String) -> String {
         var normalizedText = svgText
         let fullRange = NSRange(normalizedText.startIndex ..< normalizedText.endIndex, in: normalizedText)
@@ -672,6 +228,7 @@ nonisolated enum SVGImageNormalizer {
         return normalizedText
     }
 
+    /// 报告样式里有 `stroke-width: "0.5px"` 这种带引号的长度，按无效声明处理会变成默认线宽，这里去掉引号保留作者本意。
     private static func replacingQuotedCSSLengths(in svgText: String) -> String {
         var normalizedText = svgText
         let fullRange = NSRange(normalizedText.startIndex ..< normalizedText.endIndex, in: normalizedText)
@@ -691,6 +248,25 @@ nonisolated enum SVGImageNormalizer {
         }
 
         return normalizedText
+    }
+
+    /// SwiftDraw 不支持 `ch` 单位，报告用它定位会整张图解析失败，这里按基础字号换算成像素。
+    /// `em` 由 SwiftDraw 按元素实际继承的字号计算，统一按基础字号换算反而会算错。
+    private static func replacingCharacterWidths(in value: String, chWidth: Double) -> String {
+        let source = value as NSString
+        let fullRange = NSRange(location: 0, length: source.length)
+        var output = ""
+        var offset = 0
+        for match in characterWidthLengthRegex.matches(in: value, options: [], range: fullRange) {
+            guard let number = Double(source.substring(with: match.range(at: 1))) else { continue }
+            let pixels = number * chWidth
+            guard pixels.isFinite, abs(pixels) < Double(Int.max) / 1000 else { continue }
+            output += source.substring(with: NSRange(location: offset, length: match.range.location - offset))
+            output += "\(numberString(pixels))px"
+            offset = NSMaxRange(match.range)
+        }
+        output += source.substring(from: offset)
+        return output
     }
 
     private static func baseFontSize(in svgText: String) -> Double {
@@ -716,11 +292,6 @@ nonisolated enum SVGImageNormalizer {
 
     // MARK: - Regexes
 
-    private static let nonVisualMetadataRegex = try! NSRegularExpression(
-        pattern: #"<(?:title|desc)\b[^>]*/>|<(?:title|desc)\b[^>]*>[\s\S]*?</(?:title|desc)>"#,
-        options: [.caseInsensitive]
-    )
-
     private static let downloadedImageRegex = try! NSRegularExpression(
         pattern: #"<image\b(?=[^>]*\bhref\s*=\s*(["'])\s*(?!data:)[^"']*\1)[^>]*?(?:/>|>[\s\S]*?</image\s*>)"#,
         options: [.caseInsensitive]
@@ -731,29 +302,14 @@ nonisolated enum SVGImageNormalizer {
         options: [.caseInsensitive]
     )
 
+    private static let inlineFontFaceRegex = try! NSRegularExpression(
+        pattern: #"@font-face\s*\{[^}]*data:[^}]*\}"#,
+        options: [.caseInsensitive]
+    )
+
     private static let cssCommentRegex = try! NSRegularExpression(
-        pattern: #"/\*[\s\S]*?\*/"#,
+        pattern: #"/\*[\s\S]*?\*/|<!--[\s\S]*?-->"#,
         options: []
-    )
-
-    private static let importantSuffixRegex = try! NSRegularExpression(
-        pattern: #"\s*!\s*important\s*$"#,
-        options: [.caseInsensitive]
-    )
-
-    private static let fontSizeTokenRegex = try! NSRegularExpression(
-        pattern: #"^\d+(?:\.\d+)?(?:px|pt|em|rem|ex|ch|%)$"#,
-        options: [.caseInsensitive]
-    )
-
-    private static let fontRelativeLengthRegex = try! NSRegularExpression(
-        pattern: #"(?<![A-Za-z])(-?\d+(?:\.\d+)?)(ch|em)\b"#,
-        options: [.caseInsensitive]
-    )
-
-    private static let fontSizeRegex = try! NSRegularExpression(
-        pattern: #"font-size\s*:\s*(\d+(?:\.\d+)?)px\b"#,
-        options: [.caseInsensitive]
     )
 
     private static let templateNumericExpressionRegex = try! NSRegularExpression(
@@ -766,13 +322,39 @@ nonisolated enum SVGImageNormalizer {
         options: [.caseInsensitive]
     )
 
-    private static let patternElementRegex = try! NSRegularExpression(
-        pattern: #"<pattern\b[^>]*\bid\s*=\s*['"]([^'"]+)['"][^>]*>[\s\S]*?</pattern>"#,
+    /// 注释、CDATA 和脚本整体匹配后跳过；第 1 组是样式表，第 2 组是开始标签。
+    private static let markupRegex = try! NSRegularExpression(
+        pattern: #"<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<script\b[^>]*>[\s\S]*?</script\s*>|<style\b[^>]*>([\s\S]*?)</style\s*>|(<[A-Za-z][^>]*>)"#,
         options: [.caseInsensitive]
     )
 
-    private static let rgbaAttributeRegex = try! NSRegularExpression(
-        pattern: #"\b(fill|stroke|stop-color)\s*=\s*(["'])rgba\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d?(?:\.\d+)?)\s*\)\2"#,
+    private static let attributeRegex = try! NSRegularExpression(
+        pattern: #"([A-Za-z_][\w:.-]*)\s*=\s*(["'])([\s\S]*?)\2"#,
+        options: []
+    )
+
+    private static let blockBodyRegex = try! NSRegularExpression(pattern: #"\{([^{}]*)\}"#)
+
+    private static let declarationValueRegex = try! NSRegularExpression(pattern: #"(?:^|;)\s*[-\w]+\s*:([^;]*)"#)
+
+    private static let cssLiteralRegex = try! NSRegularExpression(
+        pattern: #"url\([^)]*\)|"[^"]*"|'[^']*'"#,
+        options: [.caseInsensitive]
+    )
+
+    /// 先用以字母开头的模式判断有没有 ch：以数字开头的模式在几百 KB 的路径数字上逐位尝试，慢一到两个数量级。
+    private static let characterWidthUnitRegex = try! NSRegularExpression(
+        pattern: #"ch\b"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let characterWidthLengthRegex = try! NSRegularExpression(
+        pattern: #"(?<![A-Za-z])(-?\d+(?:\.\d+)?)ch\b"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let fontSizeRegex = try! NSRegularExpression(
+        pattern: #"font-size\s*:\s*(\d+(?:\.\d+)?)px\b"#,
         options: [.caseInsensitive]
     )
 }

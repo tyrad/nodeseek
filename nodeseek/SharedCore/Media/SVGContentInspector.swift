@@ -19,7 +19,7 @@ struct SVGContentMetadata {
     let viewBox: String?
 }
 
-enum SVGContentInspector {
+nonisolated enum SVGContentInspector {
     static func inspect(data: Data, mimeType: String? = nil) -> SVGContent? {
         guard let text = String(data: data, encoding: .utf8),
               looksLikeSVG(text, mimeType: mimeType),
@@ -32,10 +32,8 @@ enum SVGContentInspector {
     }
 
     static func looksLikeSVG(_ data: Data, mimeType: String? = nil) -> Bool {
-        guard let prefix = String(data: data.prefix(512), encoding: .utf8) else {
-            return false
-        }
-        return looksLikeSVG(prefix, mimeType: mimeType)
+        // 前 512 字节可能切在多字节字符中间，严格解码会整体失败，残缺字符替换掉即可。
+        looksLikeSVG(String(decoding: data.prefix(512), as: UTF8.self), mimeType: mimeType)
     }
 
     static func looksLikeSVG(_ text: String, mimeType: String? = nil) -> Bool {

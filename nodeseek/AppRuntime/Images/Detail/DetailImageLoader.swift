@@ -13,6 +13,12 @@ final class DetailImageLoader {
 
     private typealias OriginalDataCompletion = (DetailOriginalDataPayload) -> Void
     private typealias InlineImageCompletion = (DetailInlineImageResult) -> Void
+    private typealias SVGImageCompletion = (UIImage?) -> Void
+
+    private struct SVGRenderKey: Hashable {
+        let data: Data
+        let cacheGeneration: UInt64
+    }
 
     // MARK: - Shared Instance
 
@@ -28,6 +34,14 @@ final class DetailImageLoader {
 
     private let stateQueue = DispatchQueue(label: "com.nodeseek.app.detailimage.state")
     private let inlineImageCache = DetailImageMemoryCache<DetailInlineImageCacheKey>(totalCostLimit: 32 * 1024 * 1024)
+    // SVG 全尺寸位图最多保留一张。按原始字节取图，URL 不变但内容改动时仍会重新绘制。
+    private let svgImageCache: NSCache<NSData, UIImage> = {
+        let cache = NSCache<NSData, UIImage>()
+        cache.countLimit = 1
+        return cache
+    }()
+    private var cacheGeneration: UInt64 = 0
+    private var svgImageCallbacks: [SVGRenderKey: [SVGImageCompletion]] = [:]
     private var inlineImageCallbacks: [DetailInlineImageCacheKey: [InlineImageCompletion]] = [:]
     private var animatedAssets: [URL: DetailWeakAnimatedImageAsset] = [:]
 
@@ -88,9 +102,9 @@ final class DetailImageLoader {
     private func loadPreviewImage(_ imageURL: URL, completion: @escaping (UIImage?) -> Void) {
         loadOriginalDataPayload(for: imageURL) { [weak self] payload in
             guard let self else { return }
-            let decoded = payload.renderedSVGImage ?? ImageRenderer.image(data: payload.data, mimeType: payload.mimeType)
-            // UIImage(data:) 会推迟到首次显示时才解码，大图会卡住主线程，这里在后台先解码好。
-            let image = decoded.map { $0.preparingForDisplay() ?? $0 }
+            // SVG 已画进位图，直接复用。UIImage(data:) 的位图输入仍在后台提前解码。
+            let image = payload.renderedSVGImage ?? ImageRenderer.image(data: payload.data, mimeType: payload.mimeType)
+                .map { $0.preparingForDisplay() ?? $0 }
             self.logOptimization(
                 mode: self.optimizationModeProvider(),
                 "preview load source=\(payload.source.rawValue) fallback=\(payload.isFallback) url=\(imageURL.absoluteString) bytes=\(payload.data.count) pixelSize=\(Self.string(from: payload.pixelSize))"
@@ -207,6 +221,8 @@ final class DetailImageLoader {
     /// 清理详情图的内存缓存和 thumbnail 磁盘缓存，不清理通用原图 data 缓存。
     func clearDetailImageCache() throws {
         stateQueue.sync {
+            cacheGeneration &+= 1
+            svgImageCache.removeAllObjects()
             inlineImageCache.removeAll()
             inlineImageCallbacks.removeAll()
             animatedAssets.removeAll()
@@ -313,20 +329,50 @@ final class DetailImageLoader {
             return
         }
 
-        imageDataLoader.loadData(for: imageURL) { result in
+        let generation = stateQueue.sync { cacheGeneration }
+        imageDataLoader.loadData(for: imageURL) { [self] result in
             switch result {
             case .success(let dataPayload):
-                completion(DetailImagePayloadFactory.originalDataPayload(
-                    resolvedURL: dataPayload.resolvedURL,
-                    data: dataPayload.data,
-                    mimeType: dataPayload.mimeType,
-                    source: DetailImagePayloadFactory.loadSource(from: dataPayload.source)
-                ))
+                let complete: SVGImageCompletion = { image in
+                    completion(DetailImagePayloadFactory.originalDataPayload(
+                        resolvedURL: dataPayload.resolvedURL,
+                        data: dataPayload.data,
+                        mimeType: dataPayload.mimeType,
+                        source: DetailImagePayloadFactory.loadSource(from: dataPayload.source),
+                        renderedSVGImage: image
+                    ))
+                }
+                if ImageRenderer.shouldRenderSVG(data: dataPayload.data, mimeType: dataPayload.mimeType) {
+                    loadRenderedSVG(dataPayload, generation: generation, completion: complete)
+                } else {
+                    complete(nil)
+                }
             case .failure:
                 AppLog.error(.image, "attachment 下载失败，使用兜底图 url=\(resolvedURL.absoluteString)")
                 completion(DetailImageFallback.originalDataPayload(source: .network))
             }
         }
+    }
+
+    private func loadRenderedSVG(_ payload: ImageDataPayload, generation: UInt64, completion: @escaping SVGImageCompletion) {
+        let cacheKey = payload.data as NSData
+        let key = SVGRenderKey(data: payload.data, cacheGeneration: generation)
+        let (cachedImage, shouldRender): (UIImage?, Bool) = stateQueue.sync {
+            if let image = svgImageCache.object(forKey: cacheKey) { return (image, false) }
+            return (nil, DetailImageCallbackQueue.enqueue(completion, for: key, in: &svgImageCallbacks))
+        }
+        if let cachedImage {
+            completion(cachedImage)
+            return
+        }
+        guard shouldRender else { return }
+
+        let image = ImageRenderer.image(data: payload.data, mimeType: payload.mimeType)
+        let callbacks = stateQueue.sync {
+            if let image, generation == cacheGeneration { svgImageCache.setObject(image, forKey: cacheKey) }
+            return DetailImageCallbackQueue.take(for: key, from: &svgImageCallbacks)
+        }
+        callbacks.forEach { $0(image) }
     }
 
     // MARK: - Rules

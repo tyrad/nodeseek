@@ -161,8 +161,11 @@ nonisolated enum DirectMessageImageLoader {
 
     @MainActor
     static func photo(_ url: URL) async -> DetailPhotoBrowserPresenter.RemotePhoto? {
-        guard let data = try? await original(url), !Task.isCancelled,
-              let image = ImageRenderer.limitedImage(data: data, mimeType: nil, maxPixelSize: 2048) else {
+        guard let data = try? await original(url), !Task.isCancelled else { return nil }
+        let decoded = await Task.detached(priority: .userInitiated) {
+            ImageRenderer.limitedImage(data: data, mimeType: nil, maxPixelSize: 2048)
+        }.value
+        guard let image = decoded, !Task.isCancelled else {
             return nil
         }
         let mimeType = mimeType(of: data)

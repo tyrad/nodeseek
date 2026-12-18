@@ -144,7 +144,10 @@ final class AvatarImageLoader {
         guard let resolvedURL = ImageURLResolver.resolve(url) else { return nil }
         let parsedOptions = KingfisherParsedOptionsInfo(kingfisherOptions)
         let processor = AvatarImageProcessor(size: AvatarImageLoadingOptions.targetSize)
-        guard let thumbnail = processor.process(item: .data(data), options: parsedOptions) else {
+        let processed = await Task.detached(priority: .userInitiated) {
+            processor.process(item: .data(data), options: parsedOptions)
+        }.value
+        guard let thumbnail = processed, !Task.isCancelled else {
             return nil
         }
 
