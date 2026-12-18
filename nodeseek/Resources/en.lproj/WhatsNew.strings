@@ -24,3 +24,11 @@
 "checkInStats.subtitle" = "See how many drumsticks you earned and how often each reward appeared.";
 "bugFixes.title" = "Bug fixes";
 "bugFixes.subtitle" = "Fixed false error messages after following someone or pinning a reply.";
+"dmEmoji.title" = "Emoji in messages";
+"dmEmoji.subtitle" = "Insert emoji right from the message bar.";
+"peerUnread.title" = "Unread by recipient";
+"peerUnread.subtitle" = "See which messages the other person hasn’t read.";
+"resourceRingWidget.title" = "Resource rings widget";
+"resourceRingWidget.subtitle" = "See server resource usage at a glance on your Home Screen.";
+"svgEngine.title" = "New SVG engine";
+"svgEngine.subtitle" = "SVG images now load more reliably and scroll smoothly.";

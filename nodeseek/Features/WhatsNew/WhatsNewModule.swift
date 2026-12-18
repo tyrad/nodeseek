@@ -23,6 +23,32 @@ enum WhatsNewModule {
     /// ])
     /// ```
     static let catalog: [WhatsNew] = [
+        release("1.9.0", features: [
+            feature(
+                systemName: "face.smiling.fill",
+                tint: .systemOrange,
+                title: localized("dmEmoji.title"),
+                subtitle: localized("dmEmoji.subtitle")
+            ),
+            feature(
+                systemName: "envelope.badge.fill",
+                tint: .systemBlue,
+                title: localized("peerUnread.title"),
+                subtitle: localized("peerUnread.subtitle")
+            ),
+            feature(
+                systemName: "chart.pie.fill",
+                tint: .systemIndigo,
+                title: localized("resourceRingWidget.title"),
+                subtitle: localized("resourceRingWidget.subtitle")
+            ),
+            feature(
+                systemName: "photo.fill",
+                tint: .systemPink,
+                title: localized("svgEngine.title"),
+                subtitle: localized("svgEngine.subtitle")
+            )
+        ]),
         release("1.8.0", features: [
             feature(
                 systemName: "flame.fill",

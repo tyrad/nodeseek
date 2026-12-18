@@ -24,3 +24,11 @@
 "checkInStats.subtitle" = "查看簽到賺了多少雞腿，回顧手氣分布";
 "bugFixes.title" = "修正多項問題";
 "bugFixes.subtitle" = "修正追蹤、置頂回覆成功後誤報失敗的問題";
+"dmEmoji.title" = "私訊表情";
+"dmEmoji.subtitle" = "私訊輸入列可以直接插入表情";
+"peerUnread.title" = "對方未讀提示";
+"peerUnread.subtitle" = "私訊列表標出對方還沒看的訊息";
+"resourceRingWidget.title" = "資源圓環小工具";
+"resourceRingWidget.subtitle" = "桌面一眼看清伺服器資源佔用";
+"svgEngine.title" = "SVG 引擎升級";
+"svgEngine.subtitle" = "換用新 SVG 引擎，圖片更穩定流暢";
