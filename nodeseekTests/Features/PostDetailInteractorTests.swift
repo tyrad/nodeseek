@@ -31,7 +31,9 @@ struct PostDetailInteractorTests {
         #expect(loader.requestedAuthorIDs == [70925])
     }
 
-    @Test func openingOwnersSecondPageReadsPinnedIDsFromFirstPage() async throws {
+    /// 续页本身不带置顶标识。直接打开续页时不再额外请求第 1 页，置顶菜单只在看过第 1 页后才有。
+    @Test(arguments: [false, true])
+    func ownersLaterPageOnlyReusesPinnedIDsAlreadyLoadedFromFirstPage(visitsFirstPage: Bool) async throws {
         let post = Self.makePost()
         let html = """
         <div class="post-title"><h1>标题</h1></div>
@@ -51,12 +53,18 @@ struct PostDetailInteractorTests {
         let interactor = PostDetailInteractor(post: post, service: service, sessionStore: NodeSeekSessionStore())
         let output = SpyPostDetailInteractorOutput()
         interactor.presenter = output
+        if visitsFirstPage {
+            interactor.loadPostDetail(page: 1)
+            for _ in 0..<100 where output.loadedResponse?.detail.page != 1 { try await Task.sleep(nanoseconds: 5_000_000) }
+            #expect(output.loadedResponse?.detail.ownerPinnedCommentIDs == ["14280362"])
+        }
         interactor.loadPostDetail(page: 2)
-        for _ in 0..<100 where output.loadedResponse == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<100 where output.loadedResponse?.detail.page != 2 { try await Task.sleep(nanoseconds: 5_000_000) }
         let detail = try #require(output.loadedResponse?.detail)
         #expect(detail.page == 2 && detail.comments.first?.isPinnedCopy == false)
-        #expect(detail.ownerPinnedCommentIDs == ["14280362"])
-        #expect(await client.requestedURLs().map(\.lastPathComponent) == ["post-\(post.id)-2", "post-\(post.id)-1"])
+        #expect(detail.ownerPinnedCommentIDs == (visitsFirstPage ? ["14280362"] : nil))
+        let expectedPages = visitsFirstPage ? ["post-\(post.id)-1", "post-\(post.id)-2"] : ["post-\(post.id)-2"]
+        #expect(await client.requestedURLs().map(\.lastPathComponent) == expectedPages)
     }
 
     @Test(arguments: [true, false])

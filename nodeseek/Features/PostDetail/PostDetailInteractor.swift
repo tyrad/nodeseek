@@ -455,12 +455,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
             if page == 1 || !detail.isOwnPost {
                 ownerPinnedCommentIDs = detail.ownerPinnedCommentIDs
             } else if !detail.isRestricted {
-                // 单独打开续页时，楼主菜单也需要首页的置顶状态。
-                if ownerPinnedCommentIDs == nil,
-                   case .value(let firstPage) = try? await service.loadPostDetail(postID: postID, page: 1) {
-                    guard generation == detailLoadGeneration else { return nil }
-                    ownerPinnedCommentIDs = firstPage.ownerPinnedCommentIDs
-                }
+                // 置顶标识只在首页；续页沿用看过首页时的状态，直接打开续页不再额外请求首页，置顶菜单暂不提供。
                 detail.ownerPinnedCommentIDs = ownerPinnedCommentIDs
             }
             await sessionStore.recordSuccess()
