@@ -36,6 +36,7 @@
 "访问被拒绝，请在网页中确认登录或验证状态。" = "Access denied. Check your sign-in or verification status on the website.";
 "操作过于频繁，请稍后再试。" = "Too many requests. Try again later.";
 "提交超时，请刷新确认是否成功。" = "The request timed out. Refresh to check whether it went through.";
+"该帖已设为只读，无法回复。" = "This post is read-only. You can’t reply to it.";
 "操作结果未确认，请刷新查看。" = "The result could not be confirmed. Refresh to check.";
 "需要网页验证，请打开通知网页后重试" = "Web verification is required. Open the notifications page on the web and try again.";
 "标记已读失败，请稍后重试" = "Couldn't mark as read. Please try again later.";

@@ -129,6 +129,8 @@ final class NodeSeekCommentSubmitter {
 
     private static func message(forAutomationReason reason: String) -> String {
         switch reason {
+        case "post_read_only":
+            return NSLocalizedString("该帖已设为只读，无法回复。", comment: "回复只读帖子")
         case "editor_not_found":
             return "网页评论编辑器未找到，请稍后重试。"
         case "fill_failed":

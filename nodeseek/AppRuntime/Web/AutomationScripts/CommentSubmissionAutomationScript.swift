@@ -87,11 +87,15 @@ enum CommentSubmissionAutomationScript {
             .find((element) => !element.disabled && !element.readOnly) || null;
         };
 
+        // 只读帖仍可能提供可点击的提交按钮，但点击后不会发出评论请求。
+        const isReadOnlyButton = (button) =>
+          (button?.innerText || button?.textContent || "").trim() === "只读帖子无法修改";
+
         const findSubmitButton = () => {
           const root = document.querySelector("#editor");
           if (!root) return null;
-          return Array.from(root.querySelectorAll("button.submit.btn"))
-            .find((button) => !button.disabled) || null;
+          const buttons = Array.from(root.querySelectorAll("button.submit.btn"));
+          return buttons.find((button) => !button.disabled) || buttons.find(isReadOnlyButton) || null;
         };
 
         const waitFor = async (finder, milliseconds) => {
@@ -109,6 +113,11 @@ enum CommentSubmissionAutomationScript {
           logStep("wait_for_timeout", `attempts=${attempts} budgetMs=${milliseconds}`);
           return finder();
         };
+
+        if (isReadOnlyButton(findSubmitButton())) {
+          finish({ ok: false, reason: "post_read_only" });
+          return;
+        }
 
         logStep("editor_wait_begin", `timeoutMs=${Math.min(5000, timeoutMs)}`);
         const editor = await waitFor(findEditor, Math.min(5000, timeoutMs));
@@ -300,6 +309,12 @@ enum CommentSubmissionAutomationScript {
 
         logStep("submit_button_wait_begin", `timeoutMs=${Math.min(5000, timeoutMs)}`);
         const submitButton = await waitFor(findSubmitButton, Math.min(5000, timeoutMs));
+
+        // 编辑器异步初始化或填入内容后，按钮状态可能已经改变。
+        if (isReadOnlyButton(submitButton)) {
+          finish({ ok: false, reason: "post_read_only" });
+          return;
+        }
 
         if (!submitButton || submitButton.disabled) {
           logStep("submit_button_not_found", describeElement(submitButton));

@@ -5,11 +5,51 @@
 
 import Foundation
 import Testing
+import WebKit
 @testable import nodeseek
 
 @MainActor
 @Suite(.serialized)
 struct NodeSeekCommentSubmitterTests {
+    @Test(arguments: ["enabled", "disabled", "lockedDuringEdit"])
+    func readOnlyPostRejectsReplyWithoutClickingSubmit(scenario: String) async throws {
+        let web = WKWebView()
+        let fixture = """
+        document.body.innerHTML = '<div id="editor"><button class="submit btn">提交</button></div>';
+        const button = document.querySelector("button");
+        const lock = () => { button.textContent = "只读帖子无法修改"; };
+        if (scenario !== "lockedDuringEdit") lock();
+        button.disabled = scenario === "disabled";
+        window.clicked = false;
+        button.onclick = () => { window.clicked = true; };
+        let draft = "";
+        window.editor = { cme: () => ({
+          setValue(text) { draft = text; lock(); },
+          getValue() { return draft; }
+        }) };
+        """
+        let result = try await web.callAsyncJavaScript(
+            fixture + "\n" + CommentSubmissionAutomationScript.source,
+            arguments: ["scenario": scenario, "commentText": "回复", "timeoutMs": 300],
+            in: nil, contentWorld: .page
+        ) as? [String: Any]
+        let clicked = try await web.evaluateJavaScript("window.clicked") as? Bool
+        #expect(clicked == false)
+        #expect(result?["ok"] as? Bool == false)
+        let reason = try #require(result?["reason"] as? String)
+        #expect(reason == "post_read_only")
+        let automation = CapturingCommentAutomation(response: .init(ok: false, reason: reason))
+        let submitter = NodeSeekCommentSubmitter(automation: automation)
+        do {
+            _ = try await submitter.submitComment(
+                postID: "123", content: "回复", referer: URL(string: "https://www.nodeseek.com/post-123-1")!
+            )
+            Issue.record("只读帖子不应允许回复")
+        } catch {
+            #expect(error.localizedDescription == NSLocalizedString("该帖已设为只读，无法回复。", comment: ""))
+        }
+    }
+
     @Test(arguments: ["submit_timeout", "network_error", "invalid_response"])
     func distinguishesTimeoutFromUnknown(reason: String) async throws {
         let expected = reason == "submit_timeout"
