@@ -80,17 +80,19 @@ NS Connect 是一个开源、非官方的 NodeSeek iOS 客户端，使用 UIKit 
 
 ## 截图
 
-| 首页浏览                                                                                                    | 图文详情                                                                                                                  | 图片预览与分享                                                                                                                      |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| <a href="screenshots/home.jpg"><img src="screenshots/home.jpg" width="250" alt="NS Connect 首页浏览" /></a> | <a href="screenshots/post-detail.jpg"><img src="screenshots/post-detail.jpg" width="250" alt="NS Connect 图文详情" /></a> | <a href="screenshots/image-preview.jpg"><img src="screenshots/image-preview.jpg" width="250" alt="NS Connect 图片预览与分享" /></a> |
+<p align="center">
+  <a href="screenshots/iphone-home.jpg"><img src="screenshots/iphone-home.jpg" width="32%" alt="iPhone 浅色与深色首页" /></a>
+  <a href="screenshots/iphone-probe.jpg"><img src="screenshots/iphone-probe.jpg" width="32%" alt="iPhone 服务器探针与资源监控小组件" /></a>
+  <a href="screenshots/iphone-hot-list.jpg"><img src="screenshots/iphone-hot-list.jpg" width="32%" alt="iPhone 实时热榜、日榜、周榜与热榜小组件" /></a>
+</p>
 
-| NQ 基本信息                                                                                                              | NQ IP 质量                                                                                                      | NQ 网络质量                                                                                                                |
-| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| <a href="screenshots/nq-report.jpg"><img src="screenshots/nq-report.jpg" width="250" alt="NS Connect NQ 基本信息" /></a> | <a href="screenshots/nq-ip.jpg"><img src="screenshots/nq-ip.jpg" width="250" alt="NS Connect NQ IP 质量" /></a> | <a href="screenshots/nq-network.jpg"><img src="screenshots/nq-network.jpg" width="250" alt="NS Connect NQ 网络质量" /></a> |
+<p align="center">
+  <a href="screenshots/ipad-nq-report.jpg"><img src="screenshots/ipad-nq-report.jpg" width="32%" alt="iPad 上的 NQ 测评报告" /></a>
+  <a href="screenshots/ipad-direct-messages.jpg"><img src="screenshots/ipad-direct-messages.jpg" width="32%" alt="iPad 私信对话与表情回复" /></a>
+  <a href="screenshots/ipad-features.jpg"><img src="screenshots/ipad-features.jpg" width="32%" alt="自动签到、收藏分类、seek.li 邮箱等功能" /></a>
+</p>
 
-| 阅读与功能设置                                                                                                            | 首页分类管理                                                                                                                | 字体大小与预览                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| <a href="screenshots/settings.jpg"><img src="screenshots/settings.jpg" width="250" alt="NS Connect 阅读与功能设置" /></a> | <a href="screenshots/categories.jpg"><img src="screenshots/categories.jpg" width="250" alt="NS Connect 首页分类管理" /></a> | <a href="screenshots/text-size.jpg"><img src="screenshots/text-size.jpg" width="250" alt="NS Connect 字体大小与预览" /></a> |
+感谢 @xiaohao 提供[热榜数据](https://greasyfork.org/zh-CN/scripts/560065)。
 
 ## 许可证
 
