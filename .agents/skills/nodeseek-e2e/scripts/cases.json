@@ -414,5 +414,12 @@
       "daily"
     ],
     "setup": "只按编号单跑，需已有 sandbox-publish-edit 的沙盒主题，临时收藏操作后恢复"
+  },
+  "sandbox-reply-jump": {
+    "title": "沙盒帖第 5 页回帖后点「前往末页」提示，落到最新评论所在的底部",
+    "profiles": [
+      "daily"
+    ],
+    "setup": "回风；在沙盒帖 1102663 公开回帖一条"
   }
 }

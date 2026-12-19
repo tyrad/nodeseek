@@ -247,6 +247,8 @@ class PostDetailViewController: UIViewController {
     var pageIndicatorHideWorkItem: DispatchWorkItem?
     /// 跳页结果渲染后滚到目标页开头，而不是停在旧的滚动位置。
     var pendingPageJumpScroll = false
+    /// 前往末页时跳页结果渲染后停在页底，而不是页首。
+    var pendingPageJumpScrollsToEnd = false
     /// 用户在本页跳过页后，提示行改为说明当前起始页。
     var hasJumpedCommentPage = false
     var actionConfirmationPresenter: PostDetailActionConfirmationPresenter = { viewController, context, onConfirm in
@@ -302,8 +304,16 @@ class PostDetailViewController: UIViewController {
     }()
     var toastHideWorkItem: DispatchWorkItem?
     var isPageJumpToastVisible = false
+    /// 当前提示的点击操作；没有操作时提示只展示。
+    var toastAction: (() -> Void)?
+    /// 末页已在列表里时点了「前往末页」：回复后的末页刷新若晚于点击，刷新完成后再贴一次底。
+    var replyRefreshEndPinDeadline: Date?
     lazy var toastIconWidthConstraint = toastIconView.widthAnchor.constraint(equalToConstant: 18)
     lazy var toastLabelLeadingConstraint = toastLabel.leadingAnchor.constraint(equalTo: toastIconView.trailingAnchor, constant: 8)
+    lazy var toastChevronWidthConstraint = toastChevronView.widthAnchor.constraint(equalToConstant: 0)
+    lazy var toastLabelTrailingConstraint = toastLabel.trailingAnchor.constraint(equalTo: toastChevronView.leadingAnchor, constant: -2)
+    /// 可点击提示至少 44pt 高，保证点击区域。
+    lazy var toastMinimumHeightConstraint = toastContainerView.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
     let navigationAuthorTitleView = PostDetailNavigationAuthorTitleView()
     var isNavigationAuthorTitleVisible = false
 
@@ -607,6 +617,16 @@ class PostDetailViewController: UIViewController {
         return imageView
     }()
 
+    let toastChevronView: UIImageView = {
+        let imageView = UIImageView(image: UIImage(systemName: "chevron.forward"))
+        imageView.tintColor = .systemBackground
+        imageView.contentMode = .scaleAspectFit
+        imageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+        imageView.isHidden = true
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        return imageView
+    }()
+
     let toastLabel: UILabel = {
         let label = UILabel()
         label.font = AppTypography.font(.footnote)
@@ -801,6 +821,8 @@ class PostDetailViewController: UIViewController {
         view.addSubview(loginButton)
         toastContainerView.addSubview(toastIconView)
         toastContainerView.addSubview(toastLabel)
+        toastContainerView.addSubview(toastChevronView)
+        toastContainerView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toastTapped)))
         view.addSubview(toastContainerView)
         configureDismissKeyboardGesture()
         configureReplyEditor()
@@ -824,6 +846,10 @@ class PostDetailViewController: UIViewController {
         replyContextScrollBottomConstraint.priority = UILayoutPriority(999)
         self.replyContextBarHeightConstraint = replyContextBarHeightConstraint
         // 空间不足时先压缩正文，极矮布局再压缩表情面板和引用栏。
+        // 提示高度默认贴合文字；可点击时被最小高度撑高，文字居中。
+        let toastLabelTopConstraint = toastLabel.topAnchor.constraint(equalTo: toastContainerView.topAnchor, constant: 10)
+        toastLabelTopConstraint.priority = .defaultHigh
+        toastLabelTopConstraint.isActive = true
         replyTextHeight.priority = .defaultHigh
         replyStickerPickerHeightConstraint.priority = UILayoutPriority(990)
         replyContextBarHeightConstraint.priority = UILayoutPriority(991)
@@ -841,9 +867,10 @@ class PostDetailViewController: UIViewController {
             loginButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             loginButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -18),
 
-            toastContainerView.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-            toastContainerView.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
-            toastContainerView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            // 左右贴安全区：iPhone Duo 竖栏在侧边时，提示和箭头不能被侧栏挡住。
+            toastContainerView.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
+            toastContainerView.trailingAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24),
+            toastContainerView.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             toastContainerView.bottomAnchor.constraint(equalTo: replyBarView.topAnchor, constant: -12),
 
             toastIconView.leadingAnchor.constraint(equalTo: toastContainerView.leadingAnchor, constant: 12),
@@ -852,9 +879,14 @@ class PostDetailViewController: UIViewController {
             toastIconView.heightAnchor.constraint(equalToConstant: 18),
 
             toastLabelLeadingConstraint,
-            toastLabel.trailingAnchor.constraint(equalTo: toastContainerView.trailingAnchor, constant: -14),
-            toastLabel.topAnchor.constraint(equalTo: toastContainerView.topAnchor, constant: 10),
-            toastLabel.bottomAnchor.constraint(equalTo: toastContainerView.bottomAnchor, constant: -10),
+            toastLabelTrailingConstraint,
+            toastLabel.topAnchor.constraint(greaterThanOrEqualTo: toastContainerView.topAnchor, constant: 10),
+            toastLabel.bottomAnchor.constraint(lessThanOrEqualTo: toastContainerView.bottomAnchor, constant: -10),
+            toastLabel.centerYAnchor.constraint(equalTo: toastContainerView.centerYAnchor),
+
+            toastChevronWidthConstraint,
+            toastChevronView.trailingAnchor.constraint(equalTo: toastContainerView.trailingAnchor, constant: -12),
+            toastChevronView.centerYAnchor.constraint(equalTo: toastContainerView.centerYAnchor),
 
             replyBarView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Layout.replyBarHorizontalInset),
             replyBarView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Layout.replyBarHorizontalInset),
@@ -982,6 +1014,8 @@ class PostDetailViewController: UIViewController {
 
     func configureReplyEditor() {
         configureReplyBar()
+        // 提示放在评论栏和渐隐遮罩之上，避免底边被遮罩盖住；仍在编辑器遮罩之下。
+        view.insertSubview(toastContainerView, aboveSubview: replyBarView)
         replyTextView.delegate = self
         replyEditorBackdrop.addTarget(self, action: #selector(dismissReplyEditor), for: .touchUpInside)
         view.addSubview(replyEditorBackdrop)

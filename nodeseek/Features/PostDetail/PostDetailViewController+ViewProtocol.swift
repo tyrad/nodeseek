@@ -33,6 +33,8 @@ extension PostDetailViewController: PostDetailViewProtocol {
         replyBarView.isHidden = true
         replyBarFadeView.isHidden = true
         hideLoadingMoreComments()
+        // 重新加载期间详情会被清空，可点击提示的操作已不可靠，先收起。
+        if toastAction != nil { dismissToast() }
         if hasRenderedDetailContent {
             // 跳页已由底部提示告知进度，不再叠加居中转圈
             if !pendingPageJumpScroll { loadingIndicator.startAnimating() }
@@ -57,6 +59,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
         // 跳页请求结束却没渲染（失败或取消）时清掉待跳标记，否则续页一直被拦住。
         if pendingPageJumpScroll { pendingInitialAnchorID = nil }
         pendingPageJumpScroll = false
+        pendingPageJumpScrollsToEnd = false
         loadingIndicator.stopAnimating()
         if isPageJumpToastVisible { dismissToast() }
         collectionList.scheduleBatchFetchCheck()
@@ -65,6 +68,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
 
     func showError(message: String) {
         pendingPageJumpScroll = false
+        pendingPageJumpScrollsToEnd = false
         hideLoadingSkeleton()
         let alert = UIAlertController(title: "错误", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "确定", style: .default))
@@ -83,17 +87,58 @@ extension PostDetailViewController: PostDetailViewProtocol {
         presentToast(message: message, style: .failure)
     }
 
+    func showReplyPublishedToast(message: String, lastPageLoaded: Bool) {
+        // 末页已在列表里且离底部不到一屏：稍后的刷新就会把新评论带出来，不用跳。
+        // 只看楼主时列表里看不到自己的新评论，仍给出前往末页的入口。
+        if lastPageLoaded, authorFilter == nil,
+           collectionList.distanceToEnd <= collectionList.view.bounds.height {
+            presentToast(message: message, style: .success)
+            return
+        }
+        // 可操作的提示多留一会儿；VoiceOver 用户需要时间聚焦再激活。
+        let duration: TimeInterval = UIAccessibility.isVoiceOverRunning ? 12 : 7
+        presentToast(
+            message: NSLocalizedString("reply-published-go-last-page", tableName: "DetailPrototype", comment: ""),
+            style: .success,
+            duration: duration,
+            actionHint: NSLocalizedString("reply-published-go-last-page-hint", tableName: "DetailPrototype", comment: "")
+        ) { [weak self] in
+            self?.goToLatestReply(lastPageLoaded: lastPageLoaded)
+        }
+    }
+
     /// 跳页进行中的提示，加载结束（成功、失败或取消）时由 hideLoading 收起。
     func showPageJumpToast(page: Int) {
         let format = NSLocalizedString("reply-page-loading", tableName: "DetailPrototype", comment: "")
-        presentToast(message: String.localizedStringWithFormat(format, page), style: .progress, autoHides: false)
+        showPageJumpToast(message: String.localizedStringWithFormat(format, page))
+    }
+
+    func showPageJumpToast(message: String) {
+        presentToast(message: message, style: .progress, autoHides: false)
         isPageJumpToastVisible = true
     }
 
+    @objc
+    func toastTapped() {
+        // 只响应一次：先取走操作，避免收起动画期间重复点击。
+        guard let action = toastAction else { return }
+        toastAction = nil
+        action()
+    }
+
     /// 图标与全局 BottomToast 一致：成功绿勾、失败橙色感叹号、进行中不显示图标。
-    private func presentToast(message: String, style: BottomToast.Style, autoHides: Bool = true) {
+    private func presentToast(
+        message: String,
+        style: BottomToast.Style,
+        autoHides: Bool = true,
+        duration: TimeInterval = 2,
+        actionHint: String? = nil,
+        action: (() -> Void)? = nil
+    ) {
         toastHideWorkItem?.cancel()
         isPageJumpToastVisible = false
+        toastAction = action
+        configureToastAction(message: message, hint: actionHint, hasAction: action != nil)
         toastLabel.text = message
         // 三种提示共用一个图标视图，每次都要重设图标和颜色
         let showsIcon = style != .progress
@@ -119,13 +164,35 @@ extension PostDetailViewController: PostDetailViewProtocol {
             self?.dismissToast()
         }
         toastHideWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: workItem)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: workItem)
+    }
+
+    private func configureToastAction(message: String, hint: String?, hasAction: Bool) {
+        toastChevronView.isHidden = !hasAction
+        toastChevronWidthConstraint.constant = hasAction ? 8 : 0
+        // 有箭头时文字与箭头间留 6pt；没有时整体右边距保持 14pt
+        toastLabelTrailingConstraint.constant = hasAction ? -6 : -2
+        toastMinimumHeightConstraint.isActive = hasAction
+        // 普通提示不拦截点击，下方列表照常可点
+        toastContainerView.isUserInteractionEnabled = hasAction
+        // 可点击时整条作为一个按钮朗读，否则仍由文字自身朗读
+        toastContainerView.isAccessibilityElement = hasAction
+        toastContainerView.accessibilityLabel = hasAction ? message : nil
+        toastContainerView.accessibilityTraits = hasAction ? .button : []
+        toastContainerView.accessibilityHint = hasAction ? hint : nil
+        toastContainerView.accessibilityIdentifier = hasAction ? "post-detail-toast-action" : nil
+        if hasAction {
+            // 页码浮层也在回复栏上方，可点击提示显示期间先收起，避免挡住箭头。
+            hidePageIndicator()
+            UIAccessibility.post(notification: .announcement, argument: message)
+        }
     }
 
     func dismissToast() {
         toastHideWorkItem?.cancel()
         toastHideWorkItem = nil
         isPageJumpToastVisible = false
+        toastAction = nil
         UIView.animate(
             withDuration: 0.2,
             delay: 0,
@@ -175,7 +242,13 @@ extension PostDetailViewController: PostDetailViewProtocol {
         updateReplyButtonVisibility()
         if pendingPageJumpScroll {
             pendingPageJumpScroll = false
-            collectionList.scroll(to: currentPage == 1 ? 0 : pageCompletionScrollRow(), position: .top)
+            if pendingPageJumpScrollsToEnd {
+                pendingPageJumpScrollsToEnd = false
+                // 图片和签名加载慢于首屏正文，校准时间比首屏遮盖更长
+                collectionList.scrollToEndUntilSettled(timeout: 1.5)
+            } else {
+                collectionList.scroll(to: currentPage == 1 ? 0 : pageCompletionScrollRow(), position: .top)
+            }
         }
         consumeInitialAnchorIfNeeded()
         if authorFilter != nil { scheduleAuthorFilterAutoLoadIfNeeded(newMatchCount: authorFilterMatchedCount) }
@@ -234,6 +307,13 @@ extension PostDetailViewController: PostDetailViewProtocol {
         }
         if pinMenuChanged { collectionList.refreshReplyActions() }
         updateLoadMoreCommentsFooter()
+        // 点了「前往末页」后回复刷新才回来：新评论追加在底部，用户没拖走就再贴一次底。
+        if let deadline = replyRefreshEndPinDeadline {
+            replyRefreshEndPinDeadline = nil
+            if deadline > Date(), collectionList.distanceToEnd <= collectionList.view.bounds.height {
+                collectionList.scrollToEndUntilSettled(timeout: 1.5)
+            }
+        }
     }
 
     func updateAuthorRiskWarning(postID: String, isVisible: Bool) {
@@ -351,6 +431,8 @@ extension PostDetailViewController: UIGestureRecognizerDelegate {
         guard gestureRecognizer is UITapGestureRecognizer else { return true }
         guard let touchedView = touch.view else { return true }
         if touchedView.isDescendant(of: collectionList.view) { return false }
+        // 可点击提示由自身手势处理，空白收键盘手势不能抢走这次点击
+        if touchedView.isDescendant(of: toastContainerView) { return false }
         return touchedView.isDescendant(of: replyEditorContainer) == false
     }
 }

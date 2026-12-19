@@ -399,3 +399,45 @@ export async function withSandboxFavorites(ctx, run) {
     if (existsSync(journal)) unlinkSync(journal);
   }
 }
+
+// 在沙盒帖第 5 页（离底部超过一屏，或末页已多出一页）发一条评论，点「前往末页」提示，核对落到最新评论所在的底部。
+export async function sandboxReplyJump(ctx) {
+  const { ui, ids, click, log, agent } = ctx;
+  const page = 5;
+  const checkpoint = join(process.env.MIDSCENE_RUN_DIR, '..', 'reply-jump-' + owner.uid + '.json');
+  if (existsSync(checkpoint)) {
+    throw new Error('上次发送结果未确认，先在沙盒帖核对后删除 ' + checkpoint + ' 再重跑，避免重复回帖');
+  }
+  await ownerPost(ctx);
+  let offset = log().length;
+  simctl('openurl', process.env.SIMULATOR_ID, 'nsconnect://post/1102663-' + page);
+  await waitFor(() => log().slice(offset).includes('帖子详情加载成功，postID=1102663,'), '未加载沙盒帖第 ' + page + ' 页');
+  const reply = await waitFor(async () => (await ids('(name == "post-detail-floating-reply-button" OR name == "post-detail-reply-button") AND visible == 1'))[0], '缺少回复入口');
+  await click(reply);
+  const marker = 'NS Connect 前往末页测试 ' + randomUUID().slice(0, 8);
+  await ui.tap('post-detail-reply-text-view');
+  await ui.element('post-detail-reply-text-view', '/value', { text: marker });
+  assert.equal(await ui.value('post-detail-reply-text-view'), marker);
+  writeFileSync(checkpoint, JSON.stringify({ marker, run: process.env.MIDSCENE_RUN_DIR }), { flag: 'wx' });
+  offset = log().length;
+  await ui.tap('post-detail-reply-send-button');
+  await waitFor(() => {
+    const events = log().slice(offset);
+    assert.ok(!events.includes('Presenter 收到回复提交失败'), '站点拒绝回帖，请查看设备提示');
+    return events.includes('Presenter 收到回复提交成功');
+  }, '未能确认发送结果');
+  // 提示只停留 7 秒；带 visible 的谓词查询要遍历整页，详情页会超时，这里按标识直接定位。
+  offset = log().length;
+  const shownAt = Date.now();
+  const toast = await waitFor(async () => {
+    const { value } = await request(ui.session + '/elements', { using: 'accessibility id', value: 'post-detail-toast-action' });
+    return value[0]?.['element-6066-11e4-a52e-4f735466cecf'];
+  }, '没有出现可点击的前往末页提示');
+  console.log('找到前往末页提示，耗时 ' + (Date.now() - shownAt) + 'ms');
+  await click(toast);
+  await waitFor(() => log().slice(offset).includes('提示中点击前往末页'), '点击提示后没有前往末页');
+  await waitFor(async () => !(await ui.find('post-detail-toast-action')), '点击后提示未收起');
+  await agent.aiAssert('列表已停在最底部，可见「已经到底了」，其上方是用户「' + owner.name + '」刚发表的评论，正文为「' + marker + '」');
+  simctl('io', process.env.SIMULATOR_ID, 'screenshot', join(process.env.MIDSCENE_RUN_DIR, 'reply-jump-bottom.png'));
+  unlinkSync(checkpoint);
+}

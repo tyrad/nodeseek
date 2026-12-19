@@ -68,6 +68,13 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     private var revealCover: UIView?
     private var revealDeadline: CFTimeInterval = 0
     private var settledChecks = 0
+    /// 停在列表底部的校准截止时间；nil 表示不在校准。
+    private var endPinDeadline: CFTimeInterval?
+    private var endPinSettledChecks = 0
+    /// 每次开始或取消贴底都递增，旧的校准回调发现代数不符就停下。
+    private var endPinGeneration = 0
+    /// 后台期间不滚动，回到前台再贴底。
+    private var deferredEndPinTimeout: TimeInterval?
     var renderer = DetailFloorRenderer()
     var headerSource: DetailFloorSource?
     private lazy var data = UICollectionViewDiffableDataSource<Int, String>(collectionView: view) { [weak self] collection, path, key in
@@ -158,6 +165,9 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         DispatchQueue.main.async { [weak self] in
             self?.updateAppearance()
             self?.performDeferredScroll()
+            if let timeout = self?.deferredEndPinTimeout {
+                self?.scrollToEndUntilSettled(timeout: timeout)
+            }
         }
     }
 
@@ -806,10 +816,63 @@ private extension PostDetailCollectionList {
 }
 
 extension PostDetailCollectionList {
+    /// 当前位置离列表底部还有多远（点）。
+    var distanceToEnd: CGFloat {
+        let inset = view.adjustedContentInset
+        let endY = max(-inset.top, view.contentSize.height - view.bounds.height + inset.bottom)
+        return max(0, endY - view.contentOffset.y)
+    }
+
+    /// 滚到列表最底部，并在楼层正文、签名、图片异步撑高期间持续贴底，
+    /// 直到可见楼层高度连续稳定、超时或用户开始拖动。
+    func scrollToEndUntilSettled(timeout: TimeInterval) {
+        cancelEndPin()
+        if isAppInBackground() {
+            deferredEndPinTimeout = timeout
+            return
+        }
+        endPinDeadline = CACurrentMediaTime() + timeout
+        pinToEnd(generation: endPinGeneration)
+    }
+
+    /// 其他滚动目标（锚点、跳页、用户拖动）接管时停止贴底。
+    func cancelEndPin() {
+        endPinGeneration += 1
+        endPinDeadline = nil
+        endPinSettledChecks = 0
+        deferredEndPinTimeout = nil
+    }
+
+    private func pinToEnd(generation: Int) {
+        guard generation == endPinGeneration, let deadline = endPinDeadline else { return }
+        if isAppInBackground() {
+            let remaining = max(0.5, deadline - CACurrentMediaTime())
+            cancelEndPin()
+            deferredEndPinTimeout = remaining
+            return
+        }
+        view.layoutIfNeeded()
+        let distance = distanceToEnd
+        if distance > 0.5 {
+            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: view.contentOffset.y + distance), animated: false)
+            view.layoutIfNeeded()
+        }
+        // 刚滚动过的这一帧，新露出的楼层高度还在排队回写，不计入稳定；图片尺寸回填完才算排好。
+        let floors = view.visibleCells.compactMap { $0 as? DetailFloorListCell }
+        let settled = distance <= 0.5 && !floors.isEmpty && floors.allSatisfy(\.canReuseHeight)
+        endPinSettledChecks = settled ? endPinSettledChecks + 1 : 0
+        guard endPinSettledChecks >= 2 || CACurrentMediaTime() >= deadline else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [weak self] in self?.pinToEnd(generation: generation) }
+            return
+        }
+        endPinDeadline = nil
+    }
+
     func scrollToAnchor(at row: Int) {
         if !keys.indices.contains(row) { finishUserScroll() }
         guard keys.indices.contains(row) else { return }
         highlightedFloor?.clearAnchorHighlight()
+        cancelEndPin()
         pendingAnchorKey = keys[row]
         scroll(to: row, position: .top)
         view.layoutIfNeeded()
@@ -826,6 +889,7 @@ extension PostDetailCollectionList {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         pendingAnchorKey = nil
+        cancelEndPin()
         deferredScroll = nil
         userScrollPhase = .dragging
         if retryOnNextDrag { resetPagination() }
@@ -833,6 +897,7 @@ extension PostDetailCollectionList {
 
     func scroll(to row: Int, position: UICollectionView.ScrollPosition) {
         guard keys.indices.contains(row) else { return }
+        cancelEndPin()
         let key = keys[row]
         if isAppInBackground() {
             deferredScroll = (key, position)

@@ -77,6 +77,12 @@ extension PostDetailViewController {
             && totalCommentPages > 1
             && replyEditorContainer.isHidden
             && presentedViewController == nil
+            && toastAction == nil
+    }
+
+    func hidePageIndicator() {
+        pageIndicatorHideWorkItem?.cancel()
+        setPageIndicatorVisible(false)
     }
 
     func showPageIndicatorWhileScrolling() {
@@ -149,6 +155,28 @@ extension PostDetailViewController {
         presenter.didSelectCommentPage(page)
     }
 
+    /// 发评论后从提示前往末页：末页已在列表里就直接滚到底，否则加载末页并停在底部。
+    /// lastPageLoaded 沿用 Presenter 按站点分页判定的结果，列表分页条再确认一次。
+    func goToLatestReply(lastPageLoaded: Bool) {
+        if lastPageLoaded, pagination?.nextPage == nil, authorFilter == nil, displayMode == .content {
+            AppLog.info(.postDetail, "提示中点击前往末页: 末页已加载，直接滚到底")
+            dismissToast()
+            replyRefreshEndPinDeadline = Date().addingTimeInterval(5)
+            collectionList.scrollToEndUntilSettled(timeout: 1.5)
+            return
+        }
+        jumpToLastCommentPage()
+    }
+
+    private func jumpToLastCommentPage() {
+        AppLog.info(.postDetail, "提示中点击前往末页: visiblePage=\(visibleCommentPage), total=\(totalCommentPages)")
+        pendingInitialAnchorID = nil
+        prepareCommentPageJump()
+        pendingPageJumpScrollsToEnd = true
+        showPageJumpToast(message: NSLocalizedString("last-page-loading", tableName: "DetailPrototype", comment: ""))
+        presenter.didTapJumpToLastCommentPage()
+    }
+
     func reloadAfterCommentPin() {
         ownerPinnedCommentIDs = nil
         collectionList.refreshReplyActions()
@@ -166,6 +194,7 @@ extension PostDetailViewController {
             resetAuthorFilterAutoLoad()
         }
         hasJumpedCommentPage = true
+        pendingPageJumpScrollsToEnd = false
         // 行变了要立刻刷新，否则跳页结果回来前表格和数据源对不上。
         if clearsAuthorFilter || detailRows.count != oldRowCount {
             reloadTableData()

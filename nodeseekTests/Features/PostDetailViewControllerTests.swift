@@ -4196,6 +4196,115 @@ struct PostDetailLoginViewControllerTests {
         #expect(label.isHidden == false)
     }
 
+    @Test func replyPublishedToastJumpsToLastPageOnce() throws {
+        let presenter = SpyPostDetailPresenter()
+        let viewController = PostDetailViewController(presenter: presenter)
+
+        viewController.loadViewIfNeeded()
+        viewController.showReplyPublishedToast(message: "评论已发布，可到最后一页查看", lastPageLoaded: false)
+
+        let label = try #require(viewController.view.firstLabel(accessibilityIdentifier: "post-detail-toast-label"))
+        #expect(label.text == NSLocalizedString("reply-published-go-last-page", tableName: "DetailPrototype", comment: ""))
+        #expect(viewController.toastChevronView.isHidden == false)
+        #expect(viewController.toastContainerView.accessibilityTraits.contains(.button))
+
+        viewController.toastTapped()
+        viewController.toastTapped()
+
+        #expect(presenter.jumpToLastCommentPageCount == 1)
+        #expect(viewController.pendingPageJumpScroll)
+        #expect(viewController.pendingPageJumpScrollsToEnd)
+        #expect(label.text == NSLocalizedString("last-page-loading", tableName: "DetailPrototype", comment: ""))
+        #expect(viewController.toastChevronView.isHidden)
+        #expect(viewController.toastContainerView.isAccessibilityElement == false)
+    }
+
+    private func renderLastPage(in viewController: PostDetailViewController) async {
+        viewController.loadViewIfNeeded()
+        viewController.render(detail: PostDetail(
+            id: "703863",
+            title: "详情标题",
+            authorName: "ipv4",
+            avatarURL: nil,
+            metadataText: nil,
+            contentHTML: "<p>正文</p>",
+            comments: [
+                Comment(id: "1", authorName: "a", avatarURL: nil, floorText: "#1", createdAtText: nil, contentHTML: "<p>评论一</p>")
+            ]
+        ))
+        await waitForDetailContent(in: viewController)
+    }
+
+    /// 末页已在列表里：点击直接滚到底，不重新请求。
+    @Test func goToLatestReplyScrollsLocallyWhenLastPageLoaded() async {
+        let presenter = SpyPostDetailPresenter()
+        let viewController = PostDetailViewController(presenter: presenter)
+        await renderLastPage(in: viewController)
+
+        viewController.goToLatestReply(lastPageLoaded: true)
+
+        #expect(presenter.jumpToLastCommentPageCount == 0)
+        #expect(viewController.pendingPageJumpScroll == false)
+        #expect(viewController.replyRefreshEndPinDeadline != nil)
+    }
+
+    /// 只看楼主时列表里看不到新评论：提示带跳转，点击退出筛选并加载末页。
+    @Test func goToLatestReplyReloadsWhenAuthorFiltered() async {
+        let presenter = SpyPostDetailPresenter()
+        let viewController = PostDetailViewController(presenter: presenter)
+        await renderLastPage(in: viewController)
+        viewController.authorFilter = PostDetailAuthorFilter(authorName: "a", authorProfileURL: nil, isPoster: false)
+
+        viewController.showReplyPublishedToast(message: "评论已发布", lastPageLoaded: true)
+        #expect(viewController.toastChevronView.isHidden == false)
+        viewController.toastTapped()
+
+        #expect(presenter.jumpToLastCommentPageCount == 1)
+        #expect(viewController.authorFilter == nil)
+    }
+
+    /// 重新加载时收起可点击提示，避免点到已失效的操作。
+    @Test func showLoadingDismissesActionToast() {
+        let presenter = SpyPostDetailPresenter()
+        let viewController = PostDetailViewController(presenter: presenter)
+        viewController.loadViewIfNeeded()
+
+        viewController.showReplyPublishedToast(message: "评论已发布", lastPageLoaded: false)
+        viewController.showLoading()
+        viewController.toastTapped()
+
+        #expect(presenter.jumpToLastCommentPageCount == 0)
+    }
+
+    /// 末页已在列表里且离底部不到一屏时只提示，不带跳转。
+    @Test func replyPublishedNearLoadedEndShowsPlainToast() throws {
+        let presenter = SpyPostDetailPresenter()
+        let viewController = PostDetailViewController(presenter: presenter)
+
+        viewController.loadViewIfNeeded()
+        viewController.showReplyPublishedToast(message: "评论已发布", lastPageLoaded: true)
+        viewController.toastTapped()
+
+        let label = try #require(viewController.view.firstLabel(accessibilityIdentifier: "post-detail-toast-label"))
+        #expect(label.text == "评论已发布")
+        #expect(viewController.toastChevronView.isHidden)
+        #expect(presenter.jumpToLastCommentPageCount == 0)
+    }
+
+    @Test func plainToastHasNoAction() throws {
+        let presenter = SpyPostDetailPresenter()
+        let viewController = PostDetailViewController(presenter: presenter)
+
+        viewController.loadViewIfNeeded()
+        viewController.showReplyPublishedToast(message: "评论已发布，可到最后一页查看", lastPageLoaded: false)
+        viewController.showToast(message: "已点赞")
+        viewController.toastTapped()
+
+        #expect(presenter.jumpToLastCommentPageCount == 0)
+        #expect(viewController.toastChevronView.isHidden)
+        #expect(viewController.toastContainerView.isUserInteractionEnabled == false)
+    }
+
     private static func makeNoisyJPEGData(width: Int, height: Int, quality: CGFloat) throws -> Data {
         var seed: UInt64 = 0x1234_5678_9abc_def0
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -4260,6 +4369,10 @@ final class SpyPostDetailPresenter: PostDetailPresenterProtocol {
     }
 
     private(set) var selectedCommentPages: [Int] = []
+    private(set) var jumpToLastCommentPageCount = 0
+    func didTapJumpToLastCommentPage() {
+        jumpToLastCommentPageCount += 1
+    }
     func didSelectCommentPage(_ page: Int) {
         selectedCommentPages.append(page)
     }

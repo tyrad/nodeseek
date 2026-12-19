@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { caseTest } from './cases.mjs';
 import { agentFromWebDriverAgent } from './ios-agent.mjs';
 import { assertSidebarAccount, nativeControls, request, simctl, waitFor } from './simulator.mjs';
-import { blockSync, notificationRead, commentLikeReopen, sandboxReaction, switchAccounts, followSync, openActionPost, withSandboxFavorites, pinSync, sandboxPublishEdit } from './member-actions.mjs';
+import { blockSync, notificationRead, commentLikeReopen, sandboxReaction, switchAccounts, followSync, openActionPost, withSandboxFavorites, pinSync, sandboxPublishEdit, sandboxReplyJump } from './member-actions.mjs';
 import { selfMail, mailFlags } from './mail-actions.mjs';
 import { actionPostURL, assertSandboxHeader } from './action-post.mjs';
 import { prepareLogin } from './login-form.mjs';
@@ -1157,6 +1157,7 @@ const memberActions = {
   'comment-like-reopen': commentLikeReopen,
   'sandbox-comment-like': ctx => sandboxReaction(ctx, 'like'),
   'sandbox-comment-chicken': ctx => sandboxReaction(ctx, 'chicken'),
+  'sandbox-reply-jump': sandboxReplyJump,
 };
 if (process.env.E2E_SELECTED_CASE === 'collection-folders-sandbox') {
   daily('collection-folders-sandbox', ctx => withSandboxFavorites(ctx, collectionFolders), chineseLayout);

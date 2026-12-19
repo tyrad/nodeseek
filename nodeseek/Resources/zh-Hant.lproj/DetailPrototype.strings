@@ -94,3 +94,6 @@
 "pin-success" = "已置頂回覆";
 "unpin-success" = "已取消置頂";
 "reply-preview" = "預覽留言";
+"reply-published-go-last-page" = "留言已發佈，前往末頁";
+"reply-published-go-last-page-hint" = "跳到最後一頁底部查看";
+"last-page-loading" = "正在前往末頁";

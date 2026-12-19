@@ -247,6 +247,27 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
         reloadFromPage(targetPage, previousReloadPage: previousReloadPage)
     }
 
+    func didTapJumpToLastCommentPage() {
+        guard let currentDetail else {
+            AppLog.debug(.postDetail, "忽略前往末页: 详情尚未完成首屏加载")
+            return
+        }
+        let target = Self.lastPageCandidate(of: currentDetail, loadedPage: currentPage)
+        AppLog.info(.postDetail, "前往末页: from=\(currentPage), target=\(target)")
+        didSelectCommentPage(target)
+    }
+
+    /// 末页取站点总页数、分页条最大页码和下一页中的最大值。
+    /// 新评论刚好让末页多出一页时不再追页：停在旧末页底部，列表会照常续上新的一页。
+    private static func lastPageCandidate(of detail: PostDetail, loadedPage: Int) -> Int {
+        max(
+            detail.totalPages ?? 1,
+            detail.pagination?.items.map(\.page).max() ?? 1,
+            detail.pagination?.nextPage ?? 1,
+            loadedPage
+        )
+    }
+
     private func reloadFromPage(_ page: Int, previousReloadPage: Int? = nil) {
         view?.showLoading()
         prepareDetailReload(page, previousReloadPage: previousReloadPage)
@@ -922,10 +943,10 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
             } else {
                 toastMessage = "评论已发布"
             }
-            view?.showToast(message: toastMessage)
+            view?.showReplyPublishedToast(message: toastMessage, lastPageLoaded: true)
             scheduleCurrentPageRefreshAfterReplySubmission()
         } else {
-            view?.showToast(message: "评论已发布，可到最后一页查看")
+            view?.showReplyPublishedToast(message: "评论已发布，可到最后一页查看", lastPageLoaded: false)
         }
     }
 

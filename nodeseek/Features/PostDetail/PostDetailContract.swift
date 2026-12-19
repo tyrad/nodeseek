@@ -20,6 +20,9 @@ protocol PostDetailViewProtocol: AnyObject {
     func showProgressToast(message: String)
     /// 失败提示，带警示图标；不给默认实现，避免退回成功样式。
     func showFailureToast(message: String)
+    /// 发评论成功。lastPageLoaded 表示末页已在列表里：离底部远时提示可点击，点击后直接滚到底；
+    /// 末页没加载时点击重新加载末页。
+    func showReplyPublishedToast(message: String, lastPageLoaded: Bool)
     func setReplySubmitting(_ isSubmitting: Bool)
     func setFavoriteSubmitting(_ isSubmitting: Bool)
     func finishReplySubmission()
@@ -38,6 +41,10 @@ extension PostDetailViewProtocol {
     func showProgressToast(message: String) {
         showToast(message: message)
     }
+
+    func showReplyPublishedToast(message: String, lastPageLoaded: Bool) {
+        showToast(message: message)
+    }
 }
 
 // MARK: - Presenter Protocol (View -> Presenter)
@@ -46,6 +53,8 @@ protocol PostDetailPresenterProtocol: AnyObject {
     func refreshInitialPage()
     /// 页码面板选中某页：清空已加载评论，从该页重新加载。
     func didSelectCommentPage(_ page: Int)
+    /// 加载末页并停在底部，只请求一次。
+    func didTapJumpToLastCommentPage()
     func reloadAfterCommentPin()
     func didTapLogin()
     @discardableResult func didApproachCommentEnd() -> Bool
@@ -70,6 +79,7 @@ protocol PostDetailPresenterProtocol: AnyObject {
 extension PostDetailPresenterProtocol {
     func didTapThreadedReplies(for comment: Comment) {}
     func reloadAfterCommentPin() {}
+    func didTapJumpToLastCommentPage() {}
 }
 
 // MARK: - Interactor Input (Presenter -> Interactor)
