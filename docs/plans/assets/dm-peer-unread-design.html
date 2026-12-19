@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#e9e9ee;padding:28px;width:1720px}
+h1{font-size:22px;margin-bottom:6px}
+.sub{color:#666;font-size:14px;margin-bottom:22px}
+.row{display:flex;gap:28px;align-items:flex-start}
+.col{width:390px}
+.cap{font-size:15px;font-weight:600;margin:0 0 4px 4px}
+.capd{font-size:12.5px;color:#666;margin:0 0 10px 4px;line-height:1.5;height:38px}
+.phone{width:390px;height:700px;border-radius:44px;overflow:hidden;border:10px solid #111;position:relative;
+  --bg:#fff;--bg2:#f2f2f7;--label:#000;--l2:rgba(60,60,67,.6);--l3:rgba(60,60,67,.3);--sep:rgba(60,60,67,.29);--fill:#e5e5ea;background:var(--bg);color:var(--label)}
+.phone.dark{--bg:#000;--bg2:#1c1c1e;--label:#fff;--l2:rgba(235,235,245,.6);--l3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill:#2c2c2e}
+.status{height:50px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px 6px;font-size:15px;font-weight:600}
+.nav{height:44px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;position:relative}
+.nav .back{position:absolute;left:14px;font-weight:400;font-size:17px}
+.seg{display:flex;margin:6px 16px 8px;background:var(--fill);border-radius:9px;padding:2px;font-size:13px}
+.seg div{flex:1;text-align:center;padding:6px 0;border-radius:7px}
+.seg .on{background:var(--bg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.phone.dark .seg .on{background:#636366}
+.cell{display:flex;padding:11px 12px 11px 16px;position:relative;background:var(--bg)}
+.cell+.cell:before{content:"";position:absolute;top:0;left:68px;right:0;border-top:.5px solid var(--sep)}
+.av{width:40px;height:40px;border-radius:8px;flex:none;margin-top:2px;position:relative}
+.dot{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:4px;background:#ff3b30}
+.tx{margin-left:12px;flex:1;min-width:0}
+.nm{font-size:17px}
+.ct{font-size:15px;color:var(--l2);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm{font-size:12px;color:var(--l2);margin-top:4px;display:flex;align-items:center;gap:4px}
+.tm .peer{color:var(--l3)}
+.chev{color:var(--l3);font-size:18px;align-self:center;margin-left:6px}
+.hl{outline:2px dashed #ff9500;outline-offset:2px;border-radius:4px}
+svg.ck{width:12px;height:12px}
+/* 聊天 */
+.chat{padding:10px 14px;display:flex;flex-direction:column;gap:10px}
+.msg{display:flex;gap:8px;align-items:flex-start}
+.msg.me{flex-direction:row-reverse}
+.bub{max-width:250px;padding:9px 12px;border-radius:16px;font-size:16px;line-height:1.35;background:var(--fill)}
+.me .bub{background:var(--label);color:var(--bg)}
+.sm{width:32px;height:32px;border-radius:7px;flex:none}
+.rd{align-self:flex-end;font-size:11.5px;color:var(--l3);margin:-6px 44px 0 0}
+.tstamp{text-align:center;font-size:12px;color:var(--l2)}
+.inbar{position:absolute;bottom:0;left:0;right:0;padding:8px 12px 30px;border-top:.5px solid var(--sep);background:var(--bg2);display:flex;gap:8px}
+.inbar div{flex:1;height:36px;border-radius:18px;background:var(--bg);border:.5px solid var(--sep)}
+/* 设置 */
+.grp{background:var(--bg2);height:100%;padding-top:4px}
+.gh{font-size:13px;color:var(--l2);padding:16px 32px 6px}
+.gb{margin:0 16px;background:var(--bg);border-radius:10px;overflow:hidden}
+.phone.dark .gb{background:#1c1c1e}.phone.dark .grp{background:#000}
+.sr{display:flex;align-items:center;height:48px;padding:0 16px;position:relative;font-size:17px}
+.sr+.sr:before{content:"";position:absolute;top:0;left:54px;right:0;border-top:.5px solid var(--sep)}
+.ic{width:24px;margin-right:14px;text-align:center;font-size:17px;color:#007aff}
+.sw{margin-left:auto;width:51px;height:31px;border-radius:16px;background:#34c759;position:relative}
+.sw:after{content:"";position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:14px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+.ft{font-size:13px;color:var(--l2);padding:7px 32px 0;line-height:1.45}
+.arr{margin-left:auto;color:var(--l3)}
+.new{position:absolute;right:-6px;top:8px}
+</style></head><body>
+<h1>私信「对方未读」提示 · 设计稿</h1>
+<div class="sub">橙色虚线框是这次新增或改动的地方。示例用户和内容均为虚构。</div>
+
+<div class="row">
+  <!-- A 浅色 -->
+  <div class="col">
+    <div class="cap">方案 A（推荐）· 时间后加浅灰文字</div>
+    <div class="capd">最后一条是我发的、对方还没读时，时间后加「· 对方未读」，颜色比时间浅一档。对方读了就去掉。</div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span style="letter-spacing:2px">▂▄▆ ▭</span></div>
+      <div class="nav"><span class="back">‹</span>消息</div>
+      <div class="seg"><div>@我</div><div>回复</div><div class="on">私信</div></div>
+      <div class="cell"><div class="av" style="background:#c7b9a6"><span class="dot"></span></div><div class="tx"><div class="nm">山间小鹿</div><div class="ct">那台机器我晚点再看一下</div><div class="tm">12-18 09:12</div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#9fb3c8"></div><div class="tx"><div class="nm">北岸的风</div><div class="ct">好的，明天把配置发你</div><div class="tm">12-18 08:40<span class="peer hl">· 对方未读</span></div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#b5c9a8"></div><div class="tx"><div class="nm">Lumen</div><div class="ct">收到，谢谢</div><div class="tm">12-17 22:03</div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#d4b3c2"></div><div class="tx"><div class="nm">一只很长很长昵称的测试用户名</div><div class="ct">鸡腿已经转过去了，你查一下有没有到账，没到的话我再补</div><div class="tm">12-17 19:55<span class="peer hl">· 对方未读</span></div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#a8c4c4"></div><div class="tx"><div class="nm">晚风</div><div class="ct">哈哈好</div><div class="tm">12-16 18:20</div></div><span class="chev">›</span></div>
+    </div>
+  </div>
+
+  <!-- B 浅色 -->
+  <div class="col">
+    <div class="cap">方案 B · 时间后加小图标</div>
+    <div class="capd">用空心小勾代替文字，更不显眼。缺点是第一次看到不一定懂，读屏时朗读「对方未读」。</div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span style="letter-spacing:2px">▂▄▆ ▭</span></div>
+      <div class="nav"><span class="back">‹</span>消息</div>
+      <div class="seg"><div>@我</div><div>回复</div><div class="on">私信</div></div>
+      <div class="cell"><div class="av" style="background:#c7b9a6"><span class="dot"></span></div><div class="tx"><div class="nm">山间小鹿</div><div class="ct">那台机器我晚点再看一下</div><div class="tm">12-18 09:12</div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#9fb3c8"></div><div class="tx"><div class="nm">北岸的风</div><div class="ct">好的，明天把配置发你</div><div class="tm">12-18 08:40 <span class="hl" style="display:inline-flex"><svg class="ck" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="none" stroke="rgba(60,60,67,.3)" stroke-width="1.1"/><path d="M3.6 6.2l1.7 1.6 3.1-3.4" fill="none" stroke="rgba(60,60,67,.3)" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#b5c9a8"></div><div class="tx"><div class="nm">Lumen</div><div class="ct">收到，谢谢</div><div class="tm">12-17 22:03</div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#d4b3c2"></div><div class="tx"><div class="nm">一只很长很长昵称的测试用户名</div><div class="ct">鸡腿已经转过去了，你查一下有没有到账，没到的话我再补</div><div class="tm">12-17 19:55 <span class="hl" style="display:inline-flex"><svg class="ck" viewBox="0 0 12 12"><circle cx="6" cy="6" r="5.2" fill="none" stroke="rgba(60,60,67,.3)" stroke-width="1.1"/><path d="M3.6 6.2l1.7 1.6 3.1-3.4" fill="none" stroke="rgba(60,60,67,.3)" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#a8c4c4"></div><div class="tx"><div class="nm">晚风</div><div class="ct">哈哈好</div><div class="tm">12-16 18:20</div></div><span class="chev">›</span></div>
+    </div>
+  </div>
+
+  <!-- A 暗黑 -->
+  <div class="col">
+    <div class="cap">方案 A · 暗黑模式</div>
+    <div class="capd">用系统颜色 tertiaryLabel，暗黑模式下同样比时间浅一档，不抢正文。</div>
+    <div class="phone dark">
+      <div class="status"><span>9:41</span><span style="letter-spacing:2px">▂▄▆ ▭</span></div>
+      <div class="nav"><span class="back">‹</span>消息</div>
+      <div class="seg"><div>@我</div><div>回复</div><div class="on">私信</div></div>
+      <div class="cell"><div class="av" style="background:#6b5f50"><span class="dot"></span></div><div class="tx"><div class="nm">山间小鹿</div><div class="ct">那台机器我晚点再看一下</div><div class="tm">12-18 09:12</div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#4d5f72"></div><div class="tx"><div class="nm">北岸的风</div><div class="ct">好的，明天把配置发你</div><div class="tm">12-18 08:40<span class="peer hl">· 对方未读</span></div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#5a6e50"></div><div class="tx"><div class="nm">Lumen</div><div class="ct">收到，谢谢</div><div class="tm">12-17 22:03</div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#7a5868"></div><div class="tx"><div class="nm">一只很长很长昵称的测试用户名</div><div class="ct">鸡腿已经转过去了，你查一下有没有到账，没到的话我再补</div><div class="tm">12-17 19:55<span class="peer hl">· 对方未读</span></div></div><span class="chev">›</span></div>
+      <div class="cell"><div class="av" style="background:#4f6b6b"></div><div class="tx"><div class="nm">晚风</div><div class="ct">哈哈好</div><div class="tm">12-16 18:20</div></div><span class="chev">›</span></div>
+    </div>
+  </div>
+
+  <!-- 设置 -->
+  <div class="col">
+    <div class="cap">设置 ·「通知」分组新增开关</div>
+    <div class="capd">默认开启。关掉后私信列表不再显示「对方未读」，自己未读的红点不受影响。</div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span style="letter-spacing:2px">▂▄▆ ▭</span></div>
+      <div class="grp">
+        <div class="nav"><span class="back">‹</span>设置</div>
+        <div class="gh">功能</div>
+        <div class="gb"><div class="sr"><span class="ic"><span style="display:inline-block;width:18px;height:18px;border-radius:5px;background:#8e8e93;vertical-align:middle"></span></span>NodeImage 授权<span class="arr">›</span></div><div class="sr"><span class="ic"><span style="display:inline-block;width:18px;height:18px;border-radius:5px;background:#8e8e93;vertical-align:middle"></span></span>特别关注<span class="arr">›</span></div></div>
+        <div class="gh">通知</div>
+        <div class="gb"><div class="sr"><span class="ic"><span style="display:inline-block;width:18px;height:18px;border-radius:5px;background:#8e8e93;vertical-align:middle"></span></span>推送通知<span class="arr">›</span></div><div class="sr hl" style="outline-offset:-3px"><span class="ic"><span style="display:inline-block;width:18px;height:18px;border-radius:5px;background:#8e8e93;vertical-align:middle"></span></span>显示对方未读<span class="sw"></span></div></div>
+        <div class="ft">私信列表中，你发出的最后一条消息对方还没看时，在时间旁提示。</div>
+        <div class="gh">存储</div>
+        <div class="gb"><div class="sr"><span class="ic"><span style="display:inline-block;width:18px;height:18px;border-radius:5px;background:#8e8e93;vertical-align:middle"></span></span>缓存管理<span class="arr">›</span></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="margin-top:34px">
+  <div class="col">
+    <div class="cap">方案 C（可选，叠加在 A 上）· 聊天页</div>
+    <div class="capd">只在我发的最后一条消息下方显示「未读」，对方读了就消失。建议这次先不做。</div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span style="letter-spacing:2px">▂▄▆ ▭</span></div>
+      <div class="nav"><span class="back">‹</span>北岸的风</div>
+      <div class="chat">
+        <div class="tstamp">昨天 21:30</div>
+        <div class="msg"><div class="sm" style="background:#9fb3c8"></div><div class="bub">那个脚本你那边跑通了吗？</div></div>
+        <div class="msg me"><div class="sm" style="background:#555"></div><div class="bub">跑通了，就是日志有点多</div></div>
+        <div class="tstamp">今天 08:40</div>
+        <div class="msg me"><div class="sm" style="background:#555"></div><div class="bub">好的，明天把配置发你</div></div>
+        <div class="rd hl">未读</div>
+      </div>
+      <div class="inbar"><div></div></div>
+    </div>
+  </div>
+  <div class="col" style="width:820px;padding-top:30px;font-size:14px;line-height:1.75;color:#333">
+    <div class="cap" style="margin-left:0">规则说明</div>
+    <ul style="padding-left:18px">
+      <li><b>红点</b>只表示「别人发给我、我还没读」，保持现状。</li>
+      <li><b>对方未读</b>只看会话的最后一条：最后一条是我发的，且对方 viewed = 0 才显示。</li>
+      <li>「对方未读」不计入「全部已读」检查、Tab 角标和外部红点。</li>
+      <li>字号跟随 App 字号设置，和时间同一行。时间加提示超出宽度时，提示整体换到下一行，不截断时间。</li>
+      <li>读屏朗读：「北岸的风，好的，明天把配置发你，12-18 08:40，对方未读」。</li>
+      <li>文案补齐简中、繁中、英文：对方未读 / 對方未讀 / Not read yet。</li>
+      <li>开关存在本机，切换后私信列表立刻刷新，不重新请求。</li>
+    </ul>
+  </div>
+</div>
+</body></html>
