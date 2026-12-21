@@ -727,7 +727,7 @@ class SettingsViewController: UITableViewController {
     private func pushNotificationCell(for indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         cell.textLabel?.textColor = ReadingColors.text
-        cell.textLabel?.text = "推送通知"
+        cell.textLabel?.text = PushNotificationSettingsCopy.title
         cell.detailTextLabel?.text = PushNotificationSettingsCopy.listSummary(for: pushAuthorizationStatus)
         cell.detailTextLabel?.textColor = .secondaryLabel
         cell.imageView?.image = UIImage(systemName: "bell")

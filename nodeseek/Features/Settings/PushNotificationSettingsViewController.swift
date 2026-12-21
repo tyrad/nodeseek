@@ -1,39 +1,46 @@
 import UIKit
 import UserNotifications
 
+enum PushNotificationL10n {
+    static func text(_ key: String) -> String {
+        NSLocalizedString(key, comment: "Push notification settings")
+    }
+
+    static func format(_ key: String, _ arguments: CVarArg...) -> String {
+        String(format: text(key), locale: Locale.current, arguments: arguments)
+    }
+}
+
 enum PushNotificationSettingsCopy {
     static let nsApnsRepositoryURL = URL(string: "https://github.com/tyrad/ns-apns")!
-    static let setupSteps = """
-    1. 使用 Telegram，并已绑定官方 Bot 接收通知
-    2. 在本 App 开启推送通知
-    3. 自行私有部署 ns-apns，步骤见下方仓库文档
-    """
+    static var title: String { PushNotificationL10n.text("push.settings.title") }
+    static var setupSteps: String { PushNotificationL10n.text("push.settings.steps.body") }
 
     static func listSummary(for status: UNAuthorizationStatus) -> String {
         switch status {
         case .notDetermined:
-            return "未开启"
+            return PushNotificationL10n.text("push.settings.summary.notDetermined")
         case .denied:
-            return "系统已关闭"
+            return PushNotificationL10n.text("push.settings.summary.denied")
         case .authorized, .provisional, .ephemeral:
-            return "已开启"
+            return PushNotificationL10n.text("push.settings.summary.enabled")
         @unknown default:
-            return "未开启"
+            return PushNotificationL10n.text("push.settings.summary.notDetermined")
         }
     }
 
     static func statusText(for status: UNAuthorizationStatus) -> String {
         switch status {
         case .notDetermined:
-            return "尚未开启"
+            return PushNotificationL10n.text("push.settings.status.notDetermined")
         case .denied:
-            return "已关闭"
+            return PushNotificationL10n.text("push.settings.status.denied")
         case .authorized:
-            return "已开启"
+            return PushNotificationL10n.text("push.settings.status.authorized")
         case .provisional, .ephemeral:
-            return "临时开启"
+            return PushNotificationL10n.text("push.settings.status.provisional")
         @unknown default:
-            return "未知"
+            return PushNotificationL10n.text("push.settings.status.unknown")
         }
     }
 }
@@ -101,7 +108,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = UIColor.systemGroupedBackground
-        title = "推送通知"
+        title = PushNotificationSettingsCopy.title
         // 黑白主题：图标等跟随 tableView 着色，不用系统蓝
         tableView.tintColor = .label
         tableView.rowHeight = UITableView.automaticDimension
@@ -152,13 +159,13 @@ final class PushNotificationSettingsViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .steps:
-            return "使用步骤"
+            return PushNotificationL10n.text("push.settings.section.steps")
         case .permission:
-            return "系统权限"
+            return PushNotificationL10n.text("push.settings.section.permission")
         case .token:
-            return "Device Token"
+            return PushNotificationL10n.text("push.settings.section.token")
         case .nsApns:
-            return "ns-apns"
+            return PushNotificationL10n.text("push.settings.section.nsApns")
         case .none:
             return nil
         }
@@ -169,11 +176,11 @@ final class PushNotificationSettingsViewController: UITableViewController {
         case .steps:
             return nil
         case .permission:
-            return "不会在打开本页时弹窗，只有点「开启通知」才会向系统申请。"
+            return PushNotificationL10n.text("push.settings.footer.permission")
         case .token:
-            return "复制后粘贴到 ns-apns 设置页的 Device Token。换机或重装后需要重新获取。"
+            return PushNotificationL10n.text("push.settings.footer.token")
         case .nsApns:
-            return "本 App 不托管推送。部署完成后，把上方 Token 填进 ns-apns 设置页。"
+            return PushNotificationL10n.text("push.settings.footer.nsApns")
         case .none:
             return nil
         }
@@ -266,18 +273,18 @@ final class PushNotificationSettingsViewController: UITableViewController {
         cell.detailTextLabel?.numberOfLines = 0
         switch row {
         case .status:
-            cell.textLabel?.text = "当前状态"
+            cell.textLabel?.text = PushNotificationL10n.text("push.settings.permission.status")
             cell.detailTextLabel?.text = statusText
             cell.selectionStyle = .none
             cell.accessibilityIdentifier = "push-notification-status-cell"
         case .enable:
-            cell.textLabel?.text = "开启通知"
-            cell.detailTextLabel?.text = "允许显示横幅、声音和标记"
+            cell.textLabel?.text = PushNotificationL10n.text("push.settings.permission.enable")
+            cell.detailTextLabel?.text = PushNotificationL10n.text("push.settings.permission.enable.detail")
             cell.imageView?.image = UIImage(systemName: "bell.badge")
             cell.accessibilityIdentifier = "push-notification-enable-cell"
         case .systemSettings:
-            cell.textLabel?.text = "前往系统设置"
-            cell.detailTextLabel?.text = "通知已被关闭，需要在系统设置中重新打开"
+            cell.textLabel?.text = PushNotificationL10n.text("push.settings.permission.openSettings")
+            cell.detailTextLabel?.text = PushNotificationL10n.text("push.settings.permission.openSettings.detail")
             cell.imageView?.image = UIImage(systemName: "gear")
             cell.accessibilityIdentifier = "push-notification-system-settings-cell"
         }
@@ -292,14 +299,14 @@ final class PushNotificationSettingsViewController: UITableViewController {
         cell.detailTextLabel?.numberOfLines = 0
         switch row {
         case .value:
-            cell.textLabel?.text = "当前 Token"
+            cell.textLabel?.text = PushNotificationL10n.text("push.settings.token.current")
             if isFetchingToken && tokenStore.deviceTokenHex == nil {
-                cell.detailTextLabel?.text = "正在向系统获取，首次可能需要十几秒…"
+                cell.detailTextLabel?.text = PushNotificationL10n.text("push.settings.token.fetchingDetail")
             } else if let hex = tokenStore.deviceTokenHex {
                 cell.detailTextLabel?.text = hex
                 cell.detailTextLabel?.font = AppTypography.monospacedFont(basePointSize: 12)
             } else if let error = tokenStore.lastError {
-                cell.detailTextLabel?.text = "获取失败：\(error)"
+                cell.detailTextLabel?.text = PushNotificationL10n.format("push.settings.token.fetchFailedFormat", error)
             } else {
                 cell.detailTextLabel?.text = emptyTokenPlaceholderText()
             }
@@ -309,10 +316,12 @@ final class PushNotificationSettingsViewController: UITableViewController {
             cell.selectionStyle = .none
             cell.accessibilityIdentifier = "push-notification-token-value-cell"
         case .fetch:
-            cell.textLabel?.text = isFetchingToken ? "正在获取 Token…" : "获取 Token"
+            cell.textLabel?.text = isFetchingToken
+                ? PushNotificationL10n.text("push.settings.token.fetching")
+                : PushNotificationL10n.text("push.settings.token.fetch")
             cell.detailTextLabel?.text = isFetchingToken
-                ? "等待苹果推送服务返回，首次可能需要十几秒"
-                : "注册本机，成功后显示在上方"
+                ? PushNotificationL10n.text("push.settings.token.fetching.detail")
+                : PushNotificationL10n.text("push.settings.token.fetch.detail")
             cell.imageView?.image = UIImage(systemName: "arrow.down.circle")
             if isFetchingToken {
                 let indicator = UIActivityIndicatorView(style: .medium)
@@ -324,8 +333,10 @@ final class PushNotificationSettingsViewController: UITableViewController {
             cell.accessibilityIdentifier = "push-notification-fetch-token-cell"
         case .copy:
             let hasToken = tokenStore.deviceTokenHex != nil
-            cell.textLabel?.text = "复制 Token"
-            cell.detailTextLabel?.text = hasToken ? "复制到剪贴板" : "还没有可复制的内容"
+            cell.textLabel?.text = PushNotificationL10n.text("push.settings.token.copy")
+            cell.detailTextLabel?.text = hasToken
+                ? PushNotificationL10n.text("push.settings.token.copy.detail")
+                : PushNotificationL10n.text("push.settings.token.copy.empty")
             cell.imageView?.image = UIImage(systemName: "doc.on.doc")
             cell.selectionStyle = hasToken ? .default : .none
             cell.isUserInteractionEnabled = hasToken
@@ -363,13 +374,13 @@ final class PushNotificationSettingsViewController: UITableViewController {
     private func emptyTokenPlaceholderText() -> String {
         switch authorizationStatus {
         case .notDetermined:
-            return "还没有，请先开启通知"
+            return PushNotificationL10n.text("push.settings.token.empty.notDetermined")
         case .denied:
-            return "系统通知已关闭，请先在系统设置中开启"
+            return PushNotificationL10n.text("push.settings.token.empty.denied")
         case .authorized, .provisional, .ephemeral:
-            return "通知已开启，点击下方「获取 Token」向系统获取"
+            return PushNotificationL10n.text("push.settings.token.empty.authorized")
         @unknown default:
-            return "还没有，请先开启通知"
+            return PushNotificationL10n.text("push.settings.token.empty.notDetermined")
         }
     }
 
@@ -396,9 +407,13 @@ final class PushNotificationSettingsViewController: UITableViewController {
             authorizationStatus = .authorized
             beginFetchingToken()
         } else if let error {
-            showToast("通知权限申请失败：\(error.localizedDescription)", style: .failure, duration: 3)
+            showToast(
+                PushNotificationL10n.format("push.settings.toast.permissionFailedFormat", error.localizedDescription),
+                style: .failure,
+                duration: 3
+            )
         } else {
-            showToast("未开启通知权限，可在系统设置中重新打开", style: .info, duration: 2.5)
+            showToast(PushNotificationL10n.text("push.settings.toast.permissionDenied"), style: .info, duration: 2.5)
         }
     }
 
@@ -407,11 +422,11 @@ final class PushNotificationSettingsViewController: UITableViewController {
         case .notDetermined:
             requestAuthorizationThenRegister()
         case .denied:
-            showToast("系统通知已关闭，正在前往系统设置", style: .info)
+            showToast(PushNotificationL10n.text("push.settings.toast.openingSystemSettings"), style: .info)
             openSystemSettings()
         default:
             if isFetchingToken {
-                showToast("正在向系统获取 Token，首次可能需要十几秒，请稍候", style: .progress, duration: 4)
+                showToast(PushNotificationL10n.text("push.settings.toast.alreadyFetching"), style: .progress, duration: 4)
                 return
             }
             beginFetchingToken()
@@ -423,7 +438,11 @@ final class PushNotificationSettingsViewController: UITableViewController {
         tokenBeforeFetch = tokenStore.deviceTokenHex
         reloadTokenSection()
         dismissProgressToast()
-        progressToastView = showToast("正在获取 Token，首次可能需要十几秒…", style: .progress, duration: 15)
+        progressToastView = showToast(
+            PushNotificationL10n.text("push.settings.toast.fetching"),
+            style: .progress,
+            duration: 15
+        )
 
         fetchTimeoutWorkItem?.cancel()
         let timeoutWork = DispatchWorkItem { [weak self] in
@@ -431,7 +450,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
             self.isFetchingToken = false
             self.dismissProgressToast()
             self.reloadTokenSection()
-            self.showToast("系统暂未返回 Token，请检查网络后稍候或重试", style: .info, duration: 3.5)
+            self.showToast(PushNotificationL10n.text("push.settings.toast.timeout"), style: .info, duration: 3.5)
         }
         fetchTimeoutWorkItem = timeoutWork
         DispatchQueue.main.asyncAfter(deadline: .now() + 40, execute: timeoutWork)
@@ -461,7 +480,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
     private func copyToken() {
         guard let token = tokenStore.deviceTokenHex else { return }
         UIPasteboard.general.string = token
-        showToast("已复制 Token，去 ns-apns 设置页粘贴即可", style: .success)
+        showToast(PushNotificationL10n.text("push.settings.toast.copied"), style: .success)
     }
 
     private func openNsApnsRepository() {
@@ -483,12 +502,16 @@ final class PushNotificationSettingsViewController: UITableViewController {
 
         guard wasFetching else { return }
         if let error = tokenStore.lastError {
-            showToast("获取 Token 失败：\(error)", style: .failure, duration: 3.5)
+            showToast(
+                PushNotificationL10n.format("push.settings.toast.fetchFailedFormat", error),
+                style: .failure,
+                duration: 3.5
+            )
         } else if let hex = tokenStore.deviceTokenHex {
             if tokenBeforeFetch == hex {
-                showToast("Token 已刷新（与当前一致）", style: .info)
+                showToast(PushNotificationL10n.text("push.settings.toast.refreshedSame"), style: .info)
             } else {
-                showToast("已获取最新 Token", style: .success)
+                showToast(PushNotificationL10n.text("push.settings.toast.updated"), style: .success)
             }
         }
         tokenBeforeFetch = nil
