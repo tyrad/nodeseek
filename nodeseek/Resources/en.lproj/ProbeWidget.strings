@@ -31,6 +31,9 @@
 "一台服务器的 CPU 趋势、内存、硬盘和到期。长按可选择服务器。" = "CPU trend, memory, disk, and expiry for one server. Touch and hold to choose.";
 "示例探针" = "Sample monitor";
 "离线" = "Offline";
+"离线 %ldm" = "Offline %ldm";
+"离线 %ldh" = "Offline %ldh";
+"离线 %ldd" = "Offline %ldd";
 "离线 %ld 分钟" = "Offline %ld min";
 "离线 %ld 小时" = "Offline %ld h";
 "离线 %ld 天" = "Offline %ld d";

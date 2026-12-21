@@ -151,6 +151,7 @@ nonisolated struct ProbeWidgetDigest: Equatable, Sendable {
         let kind: Kind
         /// 右侧的状态文字：“离线 2 小时”“内存 93%”“3 天后到期”“流量 92%”“CPU 4.1%”。
         let value: String
+        var compactValue: String?
         var id: String { entryID }
     }
 
@@ -211,7 +212,10 @@ nonisolated struct ProbeWidgetDigest: Equatable, Sendable {
         // 缓存数据不判断离线和负载，免得把过时的状态当成问题；到期和流量与刷新无关，照常提示。
         if !entry.isStale {
             if entry.server.availability == .offline {
-                return item(entry, kind: .offline, value: offlineText(since: entry.server.status?.sampledAt, now: now))
+                let since = entry.server.status?.sampledAt
+                var result = item(entry, kind: .offline, value: offlineText(since: since, now: now))
+                result.compactValue = offlineText(since: since, now: now, compact: true)
+                return result
             }
             if entry.server.availability == .online, let metrics = entry.server.status?.metrics {
                 let candidates: [(String, Double?)] = [("CPU", metrics.cpuPercent), (NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), metrics.memPercent), (NSLocalizedString("硬盘", tableName: "ProbeWidget", comment: ""), metrics.diskPercent)]
@@ -239,12 +243,65 @@ nonisolated struct ProbeWidgetDigest: Equatable, Sendable {
     }
 
     /// “离线 2 小时”；不知道从什么时候开始离线时只写“离线”。
-    static func offlineText(since: Date?, now: Date) -> String {
+    static func offlineText(since: Date?, now: Date, compact: Bool = false) -> String {
         guard let since else { return NSLocalizedString("离线", tableName: "ProbeWidget", comment: "") }
         let seconds = max(0, now.timeIntervalSince(since))
-        if seconds < 3600 { return String(format: NSLocalizedString("离线 %ld 分钟", tableName: "ProbeWidget", comment: ""), max(1, Int(seconds / 60))) }
-        if seconds < 86_400 { return String(format: NSLocalizedString("离线 %ld 小时", tableName: "ProbeWidget", comment: ""), Int(seconds / 3600)) }
-        return String(format: NSLocalizedString("离线 %ld 天", tableName: "ProbeWidget", comment: ""), Int(seconds / 86_400))
+        let key: String
+        let count: Int
+        if seconds < 3600 {
+            key = compact ? "离线 %ldm" : "离线 %ld 分钟"
+            count = max(1, Int(seconds / 60))
+        } else if seconds < 86_400 {
+            key = compact ? "离线 %ldh" : "离线 %ld 小时"
+            count = Int(seconds / 3600)
+        } else {
+            key = compact ? "离线 %ldd" : "离线 %ld 天"
+            count = Int(seconds / 86_400)
+        }
+        return String(format: NSLocalizedString(key, tableName: "ProbeWidget", comment: ""), count)
+    }
+}
+
+/// 小号总览只留一行：先提示需要处理的服务器，正常时按地区汇总。
+nonisolated enum ProbeOverviewFooter: Equatable {
+    struct Region: Equatable, Identifiable {
+        let code: String?
+        let count: Int
+        var id: String? { code }
+    }
+
+    case issue(ProbeWidgetDigest.Item)
+    case expiry(ProbeWidgetDigest.Item)
+    case regions([Region])
+    case none
+
+    init(entries: [ProbeListEntry], digest: ProbeWidgetDigest, hasIncompleteStatus: Bool) {
+        if let first = digest.attention.first, first.kind == .offline || first.kind == .alert {
+            self = .issue(first)
+            return
+        }
+        if let expiry = digest.nearestExpiry, digest.nearestExpiryLevel != .normal {
+            self = .expiry(expiry)
+            return
+        }
+        self = digest.nearestExpiry.map(Self.expiry) ?? .none
+        guard !hasIncompleteStatus, digest.online == digest.total else { return }
+
+        // 相同数量按面板顺序，无法识别的地区合并到最后，不从服务器名称猜位置。
+        let groups = Dictionary(grouping: entries.enumerated()) {
+            ProbeGeo.countryCode(from: $0.element.server.node.region)
+        }
+        var regions = groups.compactMap { code, servers -> (region: Region, first: Int)? in
+            guard let code, let first = servers.first else { return nil }
+            return (Region(code: code, count: servers.count), first.offset)
+        }.sorted {
+            $0.region.count == $1.region.count ? $0.first < $1.first : $0.region.count > $1.region.count
+        }.map(\.region)
+        guard !regions.isEmpty else { return }
+        if let unknown = groups[nil] {
+            regions.append(Region(code: nil, count: unknown.count))
+        }
+        self = .regions(regions)
     }
 }
 

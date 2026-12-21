@@ -112,8 +112,10 @@ struct ProbeOverviewView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(NSLocalizedString("在线服务器", tableName: "ProbeWidget", comment: "")).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                Text(NSLocalizedString("在线服务器", tableName: "ProbeWidget", comment: ""))
+                    .font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 UpdatedTime(date: entry.data.updatedAt, cached: cached)
             }
@@ -128,18 +130,20 @@ struct ProbeOverviewView: View {
             pills.padding(.top, 8)
             Spacer(minLength: 4)
             footer
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
     @ViewBuilder
     private var pills: some View {
         if cached {
-            ProbePill(symbol: nil, text: NSLocalizedString("缓存数据", tableName: "ProbeWidget", comment: ""), tint: .secondary)
+            ProbePill(symbol: nil, text: NSLocalizedString("缓存数据", tableName: "ProbeWidget", comment: ""))
         } else if digest.offline == 0 && digest.alerts == 0 {
             if entry.data.hasIncompleteStatus {
-                ProbePill(symbol: nil, text: NSLocalizedString("部分数据不可用", tableName: "ProbeWidget", comment: ""), tint: .secondary)
+                ProbePill(symbol: nil, text: NSLocalizedString("部分数据不可用", tableName: "ProbeWidget", comment: ""))
             } else {
-                ProbePill(symbol: "checkmark", text: NSLocalizedString("全部正常", tableName: "ProbeWidget", comment: ""), tint: .secondary)
+                ProbePill(symbol: "checkmark", text: NSLocalizedString("全部正常", tableName: "ProbeWidget", comment: ""))
             }
         } else {
             HStack(spacing: 5) {
@@ -154,35 +158,87 @@ struct ProbeOverviewView: View {
         if cached {
             Text(entry.data.refreshFailureText).font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
                 .lineLimit(2).minimumScaleFactor(0.85)
-        } else if let expiry = digest.nearestExpiry {
-            HStack(spacing: 3) {
-                Image(systemName: "clock")
-                    .foregroundStyle(ProbeWidgetStyle.color(digest.nearestExpiryLevel))
-                    .widgetAccentable()
-                Text(expiry.name).foregroundStyle(.primary)
-                Text(expiry.value).foregroundStyle(.secondary)
+        } else {
+            switch ProbeOverviewFooter(entries: entry.data.entries, digest: digest, hasIncompleteStatus: entry.data.hasIncompleteStatus) {
+            case .issue(let issue):
+                HStack(spacing: 4) {
+                    if let flag = issue.flag { Text(flag) }
+                    Text(issue.name).truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(issue.compactValue ?? issue.value)
+                        .accessibilityLabel(issue.value)
+                        .foregroundStyle(issue.kind == .offline ? ProbeWidgetStyle.critical : ProbeWidgetStyle.warning)
+                        .layoutPriority(1)
+                }
+            case .expiry(let expiry):
+                HStack(spacing: 3) {
+                    Image(systemName: "clock")
+                        .foregroundStyle(ProbeWidgetStyle.color(digest.nearestExpiryLevel))
+                        .widgetAccentable()
+                    Text(expiry.name).truncationMode(.middle)
+                    Text(expiry.value).foregroundStyle(.secondary).layoutPriority(1)
+                }
+                .font(ProbeWidgetStyle.caption)
+            case .regions(let regions):
+                ViewThatFits(in: .horizontal) {
+                    regionRow(regions, limit: 3)
+                    regionRow(regions, limit: 3, compact: true)
+                    regionRow(regions, limit: 2)
+                    regionRow(regions, limit: 1)
+                }
+            case .none:
+                EmptyView()
             }
-            .font(ProbeWidgetStyle.caption)
-            .lineLimit(1)
         }
+    }
+
+    private func regionRow(_ regions: [ProbeOverviewFooter.Region], limit: Int, compact: Bool = false) -> some View {
+        HStack(spacing: compact ? 5 : (regions.count <= 2 ? 16 : 8)) {
+            ForEach(regions.prefix(limit)) { region in
+                HStack(spacing: compact ? 2 : 3) {
+                    if let code = region.code {
+                        Text(ProbeGeo.flag(for: code))
+                            .font(.system(size: compact ? 12 : 14))
+                    } else {
+                        Image(systemName: "globe").foregroundStyle(.secondary)
+                            .accessibilityLabel(NSLocalizedString("未知地区", tableName: "ProbeWidget", comment: ""))
+                    }
+                    Text(region.count, format: .number)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if regions.count > limit {
+                let remaining = regions.count - limit
+                Text("+\(remaining.formatted())").foregroundStyle(.secondary)
+                    .accessibilityLabel(String(format: NSLocalizedString("另有 %ld 个地区", tableName: "ProbeWidget", comment: ""), remaining))
+            }
+        }
+        .font(.system(size: compact ? 11 : 12, weight: .semibold).monospacedDigit())
     }
 }
 
 struct ProbePill: View {
     let symbol: String?
     let text: String
-    let tint: Color
+    var tint: Color? = nil
 
     var body: some View {
         HStack(spacing: 3) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 9, weight: .heavy)).foregroundStyle(tint).widgetAccentable()
+                Image(systemName: symbol).font(.system(size: 9, weight: .heavy)).foregroundStyle(tint ?? .secondary).widgetAccentable()
             }
             Text(text).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+            if let tint {
+                shape.fill(tint.opacity(0.16))
+            } else {
+                shape.fill(.quaternary)
+            }
+        }
     }
 }
 

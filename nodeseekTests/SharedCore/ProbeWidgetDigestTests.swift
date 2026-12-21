@@ -12,15 +12,52 @@ final class ProbeWidgetDigestTests: XCTestCase {
 
     private func entry(_ id: String, online: Bool? = true, cpu: Double = 5, mem: Int64 = 10, disk: Int64 = 10, stale: Bool = false,
                        expires: Date? = nil, trafficLimit: Int64? = nil, used: Int64 = 0, sampledAt: Date? = nil,
-                       index: Int = 0, latencies: [ProbeLatency]? = nil) -> ProbeListEntry {
+                       index: Int = 0, latencies: [ProbeLatency]? = nil, region: String? = "JP") -> ProbeListEntry {
         let plan = (expires != nil || trafficLimit != nil) ? ProbePlan(expiresAt: expires, trafficLimit: trafficLimit, trafficMode: .sum) : nil
-        let node = ProbeNode(id: id, name: id, region: "JP", group: nil, os: nil, cpuCores: 1,
+        let node = ProbeNode(id: id, name: id, region: region, group: nil, os: nil, cpuCores: 1,
                              memTotal: 100, diskTotal: 100, weight: 0, plan: plan)
         let metrics = ProbeMetrics(cpuPercent: cpu, memUsed: mem, memTotal: 100, diskUsed: disk, diskTotal: 100,
                                    trafficIn: used, trafficOut: 0)
         let status = online.map { ProbeStatus(nodeID: id, online: $0, sampledAt: sampledAt, metrics: metrics, latencies: latencies) }
         return ProbeListEntry(instanceID: instanceID, instanceName: "测试", server: ProbeServer(node: node, status: status),
                               displayName: id, isStale: stale, panelIndex: index)
+    }
+
+    private func overview(_ entries: [ProbeListEntry], incomplete: Bool = false) -> ProbeOverviewFooter {
+        ProbeOverviewFooter(entries: entries, digest: ProbeWidgetDigest(entries: entries), hasIncompleteStatus: incomplete)
+    }
+
+    func testOverviewGroupsFlagsAndCodesByCountThenPanelOrder() {
+        let entries = ["SG", "HK", "JP", "hk", "🇸🇬", "🇭🇰", "UK", "GB", "US", nil].enumerated().map {
+            entry(String($0.offset), region: $0.element)
+        }
+        XCTAssertEqual(overview(entries), .regions([
+            .init(code: "HK", count: 3), .init(code: "SG", count: 2), .init(code: "GB", count: 2),
+            .init(code: "JP", count: 1), .init(code: "US", count: 1), .init(code: nil, count: 1)
+        ]))
+    }
+
+    func testOverviewPrioritizesOfflineThenAlertThenExpiringSoon() {
+        let offline = entry("SG-02", online: false, region: "SG")
+        let alert = entry("HK-02", cpu: 97, region: "HK")
+        let expiring = entry("JP-01", expires: Date().addingTimeInterval(3 * 86_400))
+        let healthy = entry("JP-02", expires: Date().addingTimeInterval(90 * 86_400))
+        guard case .issue(let down) = overview([expiring, alert, offline]),
+              case .issue(let busy) = overview([expiring, alert]),
+              case .expiry(let expiry) = overview([healthy, expiring]) else { return XCTFail("提醒优先级错误") }
+        XCTAssertEqual(down.name, "SG-02")
+        XCTAssertEqual(down.flag, "🇸🇬")
+        XCTAssertEqual(busy.name, "HK-02")
+        XCTAssertEqual(busy.value, "CPU 97%")
+        XCTAssertEqual(expiry.name, "JP-01")
+        XCTAssertEqual(overview([healthy]), .regions([.init(code: "JP", count: 1)]))
+    }
+
+    func testOverviewDoesNotShowPartialOrUnrecognizedRegionsAsACompleteDistribution() {
+        XCTAssertEqual(overview([entry("unknown", region: nil), entry("other", region: "??")]), .none)
+        XCTAssertEqual(overview([entry("up")], incomplete: true), .none)
+        XCTAssertEqual(overview([entry("up"), entry("stale", online: false, stale: true)]), .none)
+        XCTAssertEqual(overview([entry("up"), entry("pending", online: nil)]), .none)
     }
 
     func testLatencyAndFailureLevelsUseIndependentInclusiveThresholds() {
@@ -142,6 +179,7 @@ final class ProbeWidgetDigestTests: XCTestCase {
         XCTAssertEqual(digest.alerts, 1, "80% 只是 App 里的黄色，小组件只把 ≥90% 算告警")
         XCTAssertEqual(digest.attention.map(\.name), ["down", "busy", "expiry", "traffic"])
         XCTAssertEqual(digest.attention.map(\.value), ["离线 2 小时", "内存 93%", "3 天后到期", "流量 95%"])
+        XCTAssertEqual(digest.attention.first?.compactValue, "离线 2h")
         XCTAssertEqual(digest.nearestExpiry?.name, "expiry")
         XCTAssertEqual(digest.nearestExpiryLevel, .warning)
         let board = ProbeLoadBoard(entries: entries, digest: digest, now: now, calendar: calendar)

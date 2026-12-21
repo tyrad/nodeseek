@@ -55,7 +55,7 @@ struct ProbeOverviewWidget: Widget {
                 .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         }
         .configurationDisplayName("服务器总览")
-        .description("在线数量、离线和告警，以及最近到期的服务器。")
+        .description("查看在线数量、地区分布、离线和告警，以及到期提醒。")
         .supportedFamilies([.systemSmall])
     }
 }
