@@ -275,6 +275,16 @@ enum WhatsNewModule {
         presenter.present(viewController, animated: true)
     }
 
+    /// 首次安装先看布局选择页，当前版本的介绍对新用户没有意义，记为已看过，避免下次启动再弹。
+    static func markCurrentReleasePresented(
+        currentVersion: WhatsNew.Version = .current(),
+        versionStore: WriteableWhatsNewVersionStore = UserDefaultsWhatsNewVersionStore(),
+        catalog: [WhatsNew] = catalog
+    ) {
+        guard let whatsNew = latestRelease(upTo: currentVersion, in: catalog) else { return }
+        versionStore.save(presentedVersion: whatsNew.version)
+    }
+
     /// 设置页手动查看，不受是否已展示限制。
     @MainActor
     static func makeViewController() -> UIViewController? {

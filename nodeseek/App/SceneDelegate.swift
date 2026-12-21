@@ -81,7 +81,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func presentOnboarding(from root: UIViewController, in window: UIWindow) {
         // 同一次启动只呈现一个引导；根界面已更换或已有弹窗时不抢占。
         guard window.rootViewController === root, root.presentedViewController == nil else { return }
-        if !LayoutChooserViewController.presentIfNeeded(from: root) {
+        if LayoutChooserViewController.presentIfNeeded(from: root) {
+            // 能走到布局选择的基本都是新安装，跳过本版介绍，否则杀掉重开会再弹一次。
+            WhatsNewModule.markCurrentReleasePresented()
+        } else {
             WhatsNewModule.presentIfNeeded(from: root)
         }
     }

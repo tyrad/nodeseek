@@ -38,6 +38,22 @@ struct WhatsNewModuleTests {
         #expect(whatsNew == nil)
     }
 
+    @Test func firstInstallMarksCurrentReleaseAsPresented() {
+        let store = InMemoryWhatsNewVersionStore()
+        let catalog = [
+            WhatsNewModule.release("1.2.0", features: []),
+            WhatsNewModule.release("1.1.0", features: [])
+        ]
+
+        WhatsNewModule.markCurrentReleasePresented(currentVersion: "1.2.1", versionStore: store, catalog: catalog)
+
+        // 下次启动不再弹出本版介绍。
+        #expect(WhatsNewModule.whatsNewToPresent(currentVersion: "1.2.1", versionStore: store, catalog: catalog) == nil)
+        // 以后升级到新版本仍正常弹出。
+        let next = catalog + [WhatsNewModule.release("1.3.0", features: [])]
+        #expect(WhatsNewModule.whatsNewToPresent(currentVersion: "1.3.0", versionStore: store, catalog: next)?.version == "1.3.0")
+    }
+
     @Test func patchVersionWithoutEntryFallsBackToLatestEarlierRelease() {
         let catalog = [
             WhatsNewModule.release("1.2.0", features: []),
