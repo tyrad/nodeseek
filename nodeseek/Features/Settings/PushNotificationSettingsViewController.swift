@@ -75,12 +75,17 @@ final class PushNotificationSettingsViewController: UITableViewController {
     private let application: UIApplication
     private let authorizationStatusProvider: @MainActor () async -> UNAuthorizationStatus
     private let registerRemoteNotificationsAction: @MainActor () -> Void
+    private let fetchTimeout: TimeInterval
     private var authorizationStatus: UNAuthorizationStatus = .notDetermined
+    private var isRequestingAuthorization = false
     private var isFetchingToken = false
+    private var awaitingLateFetchResult = false
     private var tokenBeforeFetch: String?
     private weak var progressToastView: UIView?
     private var fetchTimeoutWorkItem: DispatchWorkItem?
+    #if DEBUG
     private(set) var lastToastMessageForTesting: String?
+    #endif
 
     init(
         tokenStore: PushNotificationTokenStore = .shared,
@@ -89,7 +94,8 @@ final class PushNotificationSettingsViewController: UITableViewController {
         authorizationStatusProvider: @escaping @MainActor () async -> UNAuthorizationStatus = {
             await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         },
-        registerRemoteNotificationsAction: (@MainActor () -> Void)? = nil
+        registerRemoteNotificationsAction: (@MainActor () -> Void)? = nil,
+        fetchTimeout: TimeInterval = 40
     ) {
         self.tokenStore = tokenStore
         self.notificationCenter = notificationCenter
@@ -98,6 +104,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
         self.registerRemoteNotificationsAction = registerRemoteNotificationsAction ?? {
             application.registerForRemoteNotifications()
         }
+        self.fetchTimeout = fetchTimeout
         super.init(style: .insetGrouped)
     }
 
@@ -303,7 +310,12 @@ final class PushNotificationSettingsViewController: UITableViewController {
             if isFetchingToken && tokenStore.deviceTokenHex == nil {
                 cell.detailTextLabel?.text = PushNotificationL10n.text("push.settings.token.fetchingDetail")
             } else if let hex = tokenStore.deviceTokenHex {
-                cell.detailTextLabel?.text = hex
+                if let error = tokenStore.lastError {
+                    let errorText = PushNotificationL10n.format("push.settings.token.fetchFailedFormat", error)
+                    cell.detailTextLabel?.text = "\(hex)\n\(errorText)"
+                } else {
+                    cell.detailTextLabel?.text = hex
+                }
                 cell.detailTextLabel?.font = AppTypography.monospacedFont(basePointSize: 12)
             } else if let error = tokenStore.lastError {
                 cell.detailTextLabel?.text = PushNotificationL10n.format("push.settings.token.fetchFailedFormat", error)
@@ -393,6 +405,8 @@ final class PushNotificationSettingsViewController: UITableViewController {
     }
 
     private func requestAuthorizationThenRegister() {
+        guard !isRequestingAuthorization else { return }
+        isRequestingAuthorization = true
         notificationCenter.requestAuthorization(options: [.alert, .sound, .badge]) { [weak self] granted, error in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -402,6 +416,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
     }
 
     private func handleAuthorizationRequestResult(granted: Bool, error: Error?) {
+        isRequestingAuthorization = false
         refreshAuthorizationStatus()
         if granted {
             authorizationStatus = .authorized
@@ -422,7 +437,6 @@ final class PushNotificationSettingsViewController: UITableViewController {
         case .notDetermined:
             requestAuthorizationThenRegister()
         case .denied:
-            showToast(PushNotificationL10n.text("push.settings.toast.openingSystemSettings"), style: .info)
             openSystemSettings()
         default:
             if isFetchingToken {
@@ -434,26 +448,29 @@ final class PushNotificationSettingsViewController: UITableViewController {
     }
 
     private func beginFetchingToken() {
+        guard !isFetchingToken else { return }
         isFetchingToken = true
+        awaitingLateFetchResult = false
         tokenBeforeFetch = tokenStore.deviceTokenHex
         reloadTokenSection()
         dismissProgressToast()
         progressToastView = showToast(
             PushNotificationL10n.text("push.settings.toast.fetching"),
             style: .progress,
-            duration: 15
+            duration: fetchTimeout
         )
 
         fetchTimeoutWorkItem?.cancel()
         let timeoutWork = DispatchWorkItem { [weak self] in
             guard let self, self.isFetchingToken else { return }
             self.isFetchingToken = false
+            self.awaitingLateFetchResult = true
             self.dismissProgressToast()
             self.reloadTokenSection()
             self.showToast(PushNotificationL10n.text("push.settings.toast.timeout"), style: .info, duration: 3.5)
         }
         fetchTimeoutWorkItem = timeoutWork
-        DispatchQueue.main.asyncAfter(deadline: .now() + 40, execute: timeoutWork)
+        DispatchQueue.main.asyncAfter(deadline: .now() + fetchTimeout, execute: timeoutWork)
 
         registerRemoteNotificationsAction()
     }
@@ -467,7 +484,9 @@ final class PushNotificationSettingsViewController: UITableViewController {
 
     @discardableResult
     private func showToast(_ message: String, style: BottomToast.Style, duration: TimeInterval = 2) -> UIView {
+        #if DEBUG
         lastToastMessageForTesting = message
+        #endif
         return BottomToast.show(message, style: style, in: view, duration: duration)
     }
 
@@ -493,14 +512,15 @@ final class PushNotificationSettingsViewController: UITableViewController {
     }
 
     @objc private func tokenDidChange() {
-        let wasFetching = isFetchingToken
+        let shouldNotify = isFetchingToken || awaitingLateFetchResult
         isFetchingToken = false
+        awaitingLateFetchResult = false
         fetchTimeoutWorkItem?.cancel()
         fetchTimeoutWorkItem = nil
         dismissProgressToast()
         reloadTokenSection()
 
-        guard wasFetching else { return }
+        guard shouldNotify else { return }
         if let error = tokenStore.lastError {
             showToast(
                 PushNotificationL10n.format("push.settings.toast.fetchFailedFormat", error),
@@ -517,6 +537,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
         tokenBeforeFetch = nil
     }
 
+    #if DEBUG
     func applyAuthorizationStatusForTesting(_ status: UNAuthorizationStatus) {
         authorizationStatus = status
         tableView.reloadData()
@@ -529,4 +550,5 @@ final class PushNotificationSettingsViewController: UITableViewController {
     func handleAuthorizationRequestResultForTesting(granted: Bool, error: Error? = nil) {
         handleAuthorizationRequestResult(granted: granted, error: error)
     }
+    #endif
 }

@@ -165,9 +165,8 @@
 "push.settings.token.copy.empty" = "Nothing to copy yet";
 "push.settings.toast.permissionFailedFormat" = "Notification permission request failed: %@";
 "push.settings.toast.permissionDenied" = "Notifications not enabled. You can enable them in System Settings.";
-"push.settings.toast.openingSystemSettings" = "Notifications are disabled. Opening System Settings…";
-"push.settings.toast.alreadyFetching" = "Still fetching token. The first time may take a moment…";
-"push.settings.toast.fetching" = "Fetching token. The first time may take a moment…";
+"push.settings.toast.alreadyFetching" = "Still fetching token. Please wait…";
+"push.settings.toast.fetching" = "Fetching token. Please wait…";
 "push.settings.toast.timeout" = "No token returned yet. Check your network and try again.";
 "push.settings.toast.copied" = "Token copied. Paste it on the ns-apns settings page.";
 "push.settings.toast.fetchFailedFormat" = "Failed to fetch token: %@";

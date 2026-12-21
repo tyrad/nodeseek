@@ -151,7 +151,7 @@
 "push.settings.permission.openSettings" = "前往系统设置";
 "push.settings.permission.openSettings.detail" = "通知已被关闭，需要在系统设置中重新打开";
 "push.settings.token.current" = "当前 Token";
-"push.settings.token.fetchingDetail" = "正在向系统获取，首次可能需要十几秒…";
+"push.settings.token.fetchingDetail" = "正在向系统获取，首次可能需要稍等片刻…";
 "push.settings.token.fetchFailedFormat" = "获取失败：%@";
 "push.settings.token.empty.notDetermined" = "还没有，请先开启通知";
 "push.settings.token.empty.denied" = "系统通知已关闭，请先在系统设置中开启";
@@ -159,15 +159,14 @@
 "push.settings.token.fetch" = "获取 Token";
 "push.settings.token.fetching" = "正在获取 Token…";
 "push.settings.token.fetch.detail" = "注册本机，成功后显示在上方";
-"push.settings.token.fetching.detail" = "等待苹果推送服务返回，首次可能需要十几秒";
+"push.settings.token.fetching.detail" = "等待苹果推送服务返回，首次可能需要稍等片刻";
 "push.settings.token.copy" = "复制 Token";
 "push.settings.token.copy.detail" = "复制到剪贴板";
 "push.settings.token.copy.empty" = "还没有可复制的内容";
 "push.settings.toast.permissionFailedFormat" = "通知权限申请失败：%@";
 "push.settings.toast.permissionDenied" = "未开启通知权限，可在系统设置中重新打开";
-"push.settings.toast.openingSystemSettings" = "系统通知已关闭，正在前往系统设置";
-"push.settings.toast.alreadyFetching" = "正在向系统获取 Token，首次可能需要十几秒，请稍候";
-"push.settings.toast.fetching" = "正在获取 Token，首次可能需要十几秒…";
+"push.settings.toast.alreadyFetching" = "正在向系统获取 Token，请稍候";
+"push.settings.toast.fetching" = "正在获取 Token，请稍候…";
 "push.settings.toast.timeout" = "系统暂未返回 Token，请检查网络后稍候或重试";
 "push.settings.toast.copied" = "已复制 Token，去 ns-apns 设置页粘贴即可";
 "push.settings.toast.fetchFailedFormat" = "获取 Token 失败：%@";

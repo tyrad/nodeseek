@@ -138,6 +138,11 @@ struct PushNotificationSettingsViewControllerTests {
         viewController.triggerFetchTokenForTesting()
         #expect(registerCount == 1)
         #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.fetching"))
+
+        // 获取中再次点击提示仍在获取，不重复发起注册
+        viewController.triggerFetchTokenForTesting()
+        #expect(registerCount == 1)
+        #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.alreadyFetching"))
         let fetchingValueCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
             cellForRowAt: IndexPath(row: 0, section: 2)
@@ -169,12 +174,48 @@ struct PushNotificationSettingsViewControllerTests {
         store.update(deviceToken: Data([0xAB, 0xCD]))
         #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.refreshedSame"))
 
-        // 已有旧 Token 时注册失败也不吞掉错误
+        // 已有旧 Token 时注册失败也不吞掉错误，并在单元格保留失败说明
         viewController.triggerFetchTokenForTesting()
         store.updateRegistrationError(NSError(domain: "APNsTest", code: 1, userInfo: [
             NSLocalizedDescriptionKey: "网络连接失败"
         ]))
         #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.format("push.settings.toast.fetchFailedFormat", "网络连接失败"))
+        let failedValueCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 0, section: 2)
+        ))
+        let expectedError = PushNotificationL10n.format("push.settings.token.fetchFailedFormat", "网络连接失败")
+        #expect(failedValueCell.detailTextLabel?.text == "abcd\n\(expectedError)")
+    }
+
+    @Test func timeoutStopsSpinnerAndStillNotifiesLateTokenArrival() async throws {
+        let suiteName = "push-notification-timeout-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let store = PushNotificationTokenStore(defaults: defaults)
+        let viewController = PushNotificationSettingsViewController(
+            tokenStore: store,
+            authorizationStatusProvider: { .authorized },
+            registerRemoteNotificationsAction: {},
+            fetchTimeout: 0.05
+        )
+        viewController.loadViewIfNeeded()
+        viewController.applyAuthorizationStatusForTesting(.authorized)
+
+        viewController.triggerFetchTokenForTesting()
+        try await Task.sleep(nanoseconds: 120_000_000)
+
+        #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.timeout"))
+        let idleActionCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 1, section: 2)
+        ))
+        #expect(idleActionCell.textLabel?.text == PushNotificationL10n.text("push.settings.token.fetch"))
+        #expect(idleActionCell.accessoryView == nil)
+
+        // 超时后迟到的 Token 回调仍会给出成功提示
+        store.update(deviceToken: Data([0x12, 0x34]))
+        #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.updated"))
     }
 
     @Test func grantingPermissionAfterInitialLayoutUpdatesTableWithoutBatchCrash() throws {
@@ -189,6 +230,7 @@ struct PushNotificationSettingsViewControllerTests {
             registerRemoteNotificationsAction: { registerCount += 1 }
         )
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        defer { window.isHidden = true }
         window.rootViewController = viewController
         window.makeKeyAndVisible()
         viewController.view.layoutIfNeeded()
@@ -264,7 +306,6 @@ struct PushNotificationSettingsViewControllerTests {
             "push.settings.token.copy.empty",
             "push.settings.toast.permissionFailedFormat",
             "push.settings.toast.permissionDenied",
-            "push.settings.toast.openingSystemSettings",
             "push.settings.toast.alreadyFetching",
             "push.settings.toast.fetching",
             "push.settings.toast.timeout",
