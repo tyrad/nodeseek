@@ -36,6 +36,21 @@ struct ProbeScopeIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "探针")
     var probe: ProbeScopeEntity?
+
+    @Parameter(title: "延迟监测", optionsProvider: ProbePanelTaskOptions())
+    var latency: ProbeTaskEntity?
+
+    // 两个小号总览也使用这个 Intent，仅中号「需要关注」提供线路选择。
+    static var parameterSummary: some ParameterSummary {
+        When(widgetFamily: .equalTo, .systemMedium) {
+            Summary {
+                \.$probe
+                \.$latency
+            }
+        } otherwise: {
+            Summary { \.$probe }
+        }
+    }
 }
 
 // MARK: - 选服务器
@@ -92,4 +107,80 @@ struct ProbeServerIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "服务器")
     var server: ProbeServerEntity?
+
+    @Parameter(title: "延迟监测", optionsProvider: ProbeServerTaskOptions())
+    var latency: ProbeTaskEntity?
+
+    static var parameterSummary: some ParameterSummary {
+        When(\.$server, .hasAnyValue) {
+            Summary {
+                \.$server
+                \.$latency
+            }
+        } otherwise: {
+            Summary { \.$server }
+        }
+    }
+}
+
+// MARK: - 选延迟监测任务
+
+struct ProbeTaskEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "延迟监测"
+    static let defaultQuery = ProbeTaskQuery()
+    static let disabled = ProbeTaskEntity(task: nil)
+
+    let task: ProbeWidgetTask?
+    var id: String { task?.id ?? "none" }
+
+    var displayRepresentation: DisplayRepresentation {
+        guard let task else { return DisplayRepresentation(title: "不显示") }
+        let subtitle = [task.instanceName, task.type].compactMap { $0 }.joined(separator: " · ")
+        return DisplayRepresentation(title: "\(task.name)", subtitle: "\(subtitle)")
+    }
+}
+
+struct ProbeTaskQuery: EntityQuery {
+    func entities(for identifiers: [String]) async throws -> [ProbeTaskEntity] {
+        // WidgetKit 恢复已有选择时不一定提供其他参数，按完整 ID 解析。
+        await Self.options(scopes: [.panel, .server]).filter { identifiers.contains($0.id) }
+    }
+
+    enum Scope { case panel, server }
+
+    @MainActor
+    static func options(scopes: [Scope], instanceID: UUID? = nil, serverID: String? = nil) -> [ProbeTaskEntity] {
+        let store = ProbeWidgetSource.store
+        var options = [ProbeTaskEntity.disabled]
+        for instance in store.instances where instance.adapterID == "komari" || instance.adapterID == "cfsm" {
+            if let instanceID, instanceID != instance.id { continue }
+            guard let snapshot = store.snapshot(for: instance.id) else { continue }
+            let entries = ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: true)
+                .filter { serverID == nil || $0.id == serverID }
+            for scope in scopes {
+                options += ProbeWidgetTask.options(in: entries, perServer: scope == .server, catalog: snapshot.pingTasks)
+                    .map(ProbeTaskEntity.init)
+            }
+        }
+        return options
+    }
+}
+
+struct ProbePanelTaskOptions: DynamicOptionsProvider {
+    @IntentParameterDependency<ProbeScopeIntent>(\.$probe)
+    var intent
+
+    func results() async throws -> [ProbeTaskEntity] {
+        await ProbeTaskQuery.options(scopes: [.panel], instanceID: intent?.probe.id)
+    }
+}
+
+struct ProbeServerTaskOptions: DynamicOptionsProvider {
+    @IntentParameterDependency<ProbeServerIntent>(\.$server)
+    var intent
+
+    func results() async throws -> [ProbeTaskEntity] {
+        guard let server = intent?.server else { return [.disabled] }
+        return await ProbeTaskQuery.options(scopes: [.server], instanceID: server.instanceID, serverID: server.id)
+    }
 }

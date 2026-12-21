@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { join } from 'node:path';
 
-export async function startKomariFixture(directory) {
+export async function startKomariFixture(directory, { cfOnly = false } = {}) {
   const openssl = (...args) => execFileSync('openssl', args, { cwd: directory, stdio: 'ignore' });
   openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=NodeSeek Widget E2E',
     '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
@@ -45,6 +45,7 @@ export async function startKomariFixture(directory) {
     { name: 'Fleet Batch', cpu: 37, ram: 70 },
   ];
   const fleet = { id: 'fleet', key: null, cpu: 0, specs: attentionFleet, nodes: attentionFleet.map(spec => spec.name) };
+  const cfsm = { id: 'cfsm', key: null };
   const tls = { key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) };
   const servers = [];
 
@@ -59,7 +60,28 @@ export async function startKomariFixture(directory) {
     const fromWidget = /ProbeWidget/i.test(agent);
     const sampleAt = new Date().toISOString();
     let http, body;
-    switch (pathname) {
+    if (panel === cfsm) {
+      http = 200;
+      if (pathname === '/api/config') {
+        body = { version: '2.8.8 Beta3', is_public: true, turnstile_enabled: false };
+      } else if (pathname === '/api/servers') {
+        const base = { last_updated: Date.now(), cpu: 12, ram_used: 32, ram_total: 100, disk_used: 20, disk_total: 100 };
+        body = {
+          sysConfig: { custom_ct_name: 'CT-HK', custom_cu_name: 'CU-HK', node_1_name: 'Tokyo' },
+          servers: [
+            { ...base, id: 'a', name: 'HK-01', ping_mode: 'tcp', ping_ct: 28, loss_ct: 0, ping_cu: 165, loss_cu: 3,
+              ping_node_1: null, loss_node_1: 100, ping: [{ ts: Date.now() - 60000, ct: 39, cu: 171 }] },
+            { ...base, id: 'b', name: 'SG-02', ping_mode: 'icmp', ping_ct: 267, loss_ct: 25, ping_cu: null, loss_cu: 100 },
+            { ...base, id: 'c', name: 'JP-03', ping_ct: false, loss_ct: false, ping_cu: 'false' },
+          ],
+        };
+      } else if (pathname === '/api/history/all') {
+        body = [];
+      } else {
+        http = 404;
+        body = {};
+      }
+    } else switch (pathname) {
     case '/api/version':
       http = 200;
       body = { data: { version: '1.6.1-e2e' } };
@@ -83,10 +105,21 @@ export async function startKomariFixture(directory) {
             expired_at: spec?.expiresInHours === undefined ? undefined : hours(spec.expiresInHours),
           };
         }) };
+      } else if (pathname === '/api/task/ping' && panel === fleet) {
+        body = { data: [
+          { id: 1, name: 'HK Telecom', type: 'tcp', clients: [nodeId(1), nodeId(3)] },
+          { id: 2, name: '广东联通', type: 'icmp', clients: [nodeId(1), nodeId(3), nodeId(4)] },
+          { id: 3, name: 'Tokyo HTTP 健康检查线路', type: 'http', clients: [nodeId(1)] },
+        ] };
       } else if (pathname === '/api/rpc2') {
         body = { result: Object.fromEntries(panel.nodes.map((_, index) => {
           const spec = panel.specs?.[index] ?? {};
           return [nodeId(index), {
+            ping: panel === fleet && [1, 3].includes(index) ? {
+              1: { name: 'HK Telecom', latest: 165, avg: 168, loss: 0 },
+              2: { name: '广东联通', latest: index === 1 ? -1 : 28, avg: index === 1 ? 0 : 34, loss: index === 1 ? 100 : 0 },
+              ...(index === 1 ? { 3: { name: 'Tokyo HTTP 健康检查线路', latest: 265, avg: 270, loss: 0 } } : {}),
+            } : undefined,
             client: nodeId(index), online: spec.online ?? true, cpu: spec.cpu ?? panel.cpu,
             time: spec.seenHoursAgo === undefined ? sampleAt : hours(-spec.seenHoursAgo),
             ram: spec.ram ?? 23, ram_total: 100, disk: spec.disk ?? 53, disk_total: 100,
@@ -117,7 +150,8 @@ export async function startKomariFixture(directory) {
     }
   }
   try {
-    for (const panel of [alpha, beta, publicPanel, fleet]) {
+    const panels = cfOnly ? [cfsm] : [alpha, beta, publicPanel, fleet];
+    for (const panel of panels) {
       const server = createServer(tls, (request, response) => respond(panel, request, response));
       servers.push(server);
       await new Promise((resolve, reject) => {
@@ -132,7 +166,7 @@ export async function startKomariFixture(directory) {
   }
 
   return {
-    requests, alpha, beta, publicPanel, fleet, originalKey, replacementKey, secondKey,
+    requests, alpha, beta, publicPanel, fleet, cfsm, originalKey, replacementKey, secondKey,
     ca: join(directory, 'ca.crt'),
     rotate() { alpha.key = replacementKey; alpha.cpu = 88; },
     calmFleet() { fleet.specs = calmFleet; },

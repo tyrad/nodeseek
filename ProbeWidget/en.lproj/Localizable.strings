@@ -18,6 +18,8 @@
 "连不上面板" = "Can't connect";
 "暂无数据" = "No data";
 "探针" = "Monitor";
+"延迟监测" = "Latency monitor";
+"不显示" = "Off";
 "选择探针" = "Choose monitor";
 "不选时显示全部探针。" = "Leave blank to show all monitors.";
 "服务器" = "Server";

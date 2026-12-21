@@ -32,6 +32,59 @@ extension ProbeListEntry {
     nonisolated var flag: String? {
         ProbeGeo.countryCode(from: server.node.region).map(ProbeGeo.flag(for:))
     }
+
+    /// 单台的选择绑定到节点，切换节点后不沿用同名任务。
+    nonisolated func widgetLatency(selectionID: String?) -> ProbeLatency? {
+        guard let selectionID, !isStale, server.availability == .online else { return nil }
+        return server.status?.latencies?.first {
+            ProbeWidgetTask.id(instanceID: instanceID, taskID: $0.id, nodeID: server.node.id) == selectionID
+        }
+    }
+}
+
+/// 任务 ID 仅在面板内唯一。长条按面板去重，单台再绑定节点。
+nonisolated struct ProbeWidgetTask: Identifiable, Sendable {
+    let instanceID: UUID
+    let taskID: String
+    let nodeID: String?
+    let name: String
+    let type: String?
+    let instanceName: String
+    var id: String { Self.id(instanceID: instanceID, taskID: taskID, nodeID: nodeID) }
+
+    static func id(instanceID: UUID, taskID: String, nodeID: String?) -> String {
+        // Komari 的任务编号和 CF 的线路字段都不含斜杠，节点 ID 可含斜杠。
+        "\(instanceID.uuidString)/\(taskID)" + (nodeID.map { "/\($0)" } ?? "")
+    }
+
+    static func options(in entries: [ProbeListEntry], perServer: Bool,
+                        catalog: [ProbeAdapterEngine.PingTask]? = nil) -> [Self] {
+        var results: [Self] = []
+        var positions: [String: Int] = [:]
+        for entry in entries {
+            // 面板重启后可能暂时缺少整个节点的状态，已分配的任务仍可选。
+            let tasks = entry.server.status?.latencies ?? catalog?.compactMap {
+                $0.clients.contains(entry.server.node.id) ? $0.latency(sample: nil) : nil
+            } ?? []
+            for task in tasks {
+                // CF 的探测协议由各节点决定，同一线路在不同服务器上可能不同。
+                let type = perServer || task.currentRound == nil ? task.type : nil
+                let option = Self(instanceID: entry.instanceID, taskID: task.id,
+                                  nodeID: perServer ? entry.server.node.id : nil,
+                                  name: task.name, type: type, instanceName: entry.instanceName)
+                if let index = positions[option.id] {
+                    // 其他节点还在等采样时，优先采用已有读数的任务名。
+                    if task.hasReading { results[index] = option }
+                } else {
+                    positions[option.id] = results.count
+                    results.append(option)
+                }
+            }
+        }
+        guard let catalog, !catalog.isEmpty else { return results }
+        let order = Dictionary(uniqueKeysWithValues: catalog.enumerated().map { ($1.id, $0) })
+        return results.sorted { (order[$0.taskID] ?? .max) < (order[$1.taskID] ?? .max) }
+    }
 }
 
 /// 小组件点按后打开 App 的链接：nsconnect://probe 进列表，带 instance 和 node 时进这台服务器的详情。
@@ -215,6 +268,7 @@ nonisolated struct ProbeLoadBoard: Equatable, Sendable {
         /// 缓存过期时为空，界面显示“—”，不把旧数字当成现状。
         let cpu: Double?
         let memory: Double?
+        let latency: ProbeLatency?
         /// 离线时的文字，有值时不显示负载。
         let offline: String?
         let badge: Badge?
@@ -232,6 +286,7 @@ nonisolated struct ProbeLoadBoard: Equatable, Sendable {
 
     var rows: [Row] = []
     var rest: Rest?
+    var latencyName: String?
 
     /// 列表里至少有一项 CPU 或内存读数。全是离线或缓存时为 false，界面不显示图例。
     var hasMetrics: Bool {
@@ -241,7 +296,8 @@ nonisolated struct ProbeLoadBoard: Equatable, Sendable {
 
     /// 有异常时按关注列表的顺序排在前面，其余按 CPU 从高到低。
     /// 不按 CPU 和内存取较高值排：内存长期偏高的机器会一直占着前几行；内存真到 90% 会进关注列表。
-    init(entries: [ProbeListEntry], digest: ProbeWidgetDigest, now: Date = Date(), calendar: Calendar = .current, maxRows: Int = 4) {
+    init(entries: [ProbeListEntry], digest: ProbeWidgetDigest, selectionID: String? = nil,
+         now: Date = Date(), calendar: Calendar = .current, maxRows: Int = 4) {
         let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let attention = digest.attention.compactMap { item in byID[item.entryID].map { (entry: $0, item: item) } }
         let attentionIDs = Set(attention.map(\.entry.id))
@@ -257,7 +313,14 @@ nonisolated struct ProbeLoadBoard: Equatable, Sendable {
             attention.map { ($0.entry, $0.item) } + quiet.map { ($0, nil) }
 
         let shown = candidates.count <= maxRows ? candidates[...] : candidates.prefix(max(maxRows - 1, 0))
-        rows = shown.map { Self.row($0.entry, item: $0.item, now: now, calendar: calendar) }
+        // 从所有可见节点解析任务，避免任务所在的服务器排到下一行时表头消失。
+        let selected = selectionID.flatMap { id in
+            ProbeWidgetTask.options(in: entries, perServer: false).first { $0.id == id }
+        }
+        rows = shown.map { Self.row($0.entry, item: $0.item, selected: selected, now: now, calendar: calendar) }
+        if rows.contains(where: { $0.cpu != nil || $0.memory != nil || $0.latency != nil }) {
+            latencyName = selected?.name
+        }
         guard shown.count < candidates.count else { return }
         let remaining = candidates.dropFirst(shown.count)
         let live = remaining.filter { !$0.entry.isStale && $0.entry.server.availability == .online }
@@ -270,7 +333,8 @@ nonisolated struct ProbeLoadBoard: Equatable, Sendable {
         )
     }
 
-    private static func row(_ entry: ProbeListEntry, item: ProbeWidgetDigest.Item?, now: Date, calendar: Calendar) -> Row {
+    private static func row(_ entry: ProbeListEntry, item: ProbeWidgetDigest.Item?,
+                            selected: ProbeWidgetTask?, now: Date, calendar: Calendar) -> Row {
         let live = !entry.isStale && entry.server.availability == .online
         let metrics = live ? entry.server.status?.metrics : nil
         var badge: Row.Badge?
@@ -285,9 +349,13 @@ nonisolated struct ProbeLoadBoard: Equatable, Sendable {
         default:
             break
         }
+        let latency = selected.flatMap { task -> ProbeLatency? in
+            guard live, entry.instanceID == task.instanceID else { return nil }
+            return entry.server.status?.latencies?.first { $0.id == task.taskID }
+        }
         return Row(entryID: entry.id, instanceID: entry.instanceID, nodeID: entry.server.node.id,
                    name: entry.displayName, flag: entry.flag,
-                   cpu: metrics?.cpuPercent, memory: metrics?.memPercent,
+                   cpu: metrics?.cpuPercent, memory: metrics?.memPercent, latency: latency,
                    offline: item?.kind == .offline ? item?.value : nil, badge: badge)
     }
 }

@@ -84,9 +84,17 @@ final class ProbeInstanceStore {
         return try? JSONDecoder().decode(ProbeSnapshot.self, from: data)
     }
 
-    func saveSnapshot(_ snapshot: ProbeSnapshot, for id: UUID) {
-        guard instance(id: id) != nil, let data = try? JSONEncoder().encode(snapshot) else { return }
-        defaults.set(data, forKey: Key.snapshotPrefix + id.uuidString)
+    @discardableResult
+    func saveSnapshot(_ fetched: ProbeSnapshot, for id: UUID) -> ProbeSnapshot {
+        guard let instance = instance(id: id) else { return fetched }
+        var result = fetched
+        if instance.adapterID == "komari", result.pingTasks == nil, let tasks = snapshot(for: id)?.pingTasks {
+            result.inheritPingTasks(tasks)
+        }
+        if let data = try? JSONEncoder().encode(result) {
+            defaults.set(data, forKey: Key.snapshotPrefix + id.uuidString)
+        }
+        return result
     }
 
     /// nil 表示按数量自动选择。

@@ -72,6 +72,8 @@
 				AppRuntime/Storage/ProbeInstanceStore.swift,
 				AppRuntime/Storage/ProbeKeychain.swift,
 				AppRuntime/Storage/ProbeSharedStorage.swift,
+				AppRuntime/UI/ProbeLatencyStyle.swift,
+				Resources/ProbeLatency.xcassets,
 				Resources/ProbeAdapters/probe-adapter-cfsm.json,
 				Resources/ProbeAdapters/probe-adapter-komari.json,
 				Resources/ProbeAdapters/probe-adapter-monitor.json,

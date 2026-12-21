@@ -12,15 +12,117 @@ final class ProbeWidgetDigestTests: XCTestCase {
 
     private func entry(_ id: String, online: Bool? = true, cpu: Double = 5, mem: Int64 = 10, disk: Int64 = 10, stale: Bool = false,
                        expires: Date? = nil, trafficLimit: Int64? = nil, used: Int64 = 0, sampledAt: Date? = nil,
-                       index: Int = 0) -> ProbeListEntry {
+                       index: Int = 0, latencies: [ProbeLatency]? = nil) -> ProbeListEntry {
         let plan = (expires != nil || trafficLimit != nil) ? ProbePlan(expiresAt: expires, trafficLimit: trafficLimit, trafficMode: .sum) : nil
         let node = ProbeNode(id: id, name: id, region: "JP", group: nil, os: nil, cpuCores: 1,
                              memTotal: 100, diskTotal: 100, weight: 0, plan: plan)
         let metrics = ProbeMetrics(cpuPercent: cpu, memUsed: mem, memTotal: 100, diskUsed: disk, diskTotal: 100,
                                    trafficIn: used, trafficOut: 0)
-        let status = online.map { ProbeStatus(nodeID: id, online: $0, sampledAt: sampledAt, metrics: metrics) }
+        let status = online.map { ProbeStatus(nodeID: id, online: $0, sampledAt: sampledAt, metrics: metrics, latencies: latencies) }
         return ProbeListEntry(instanceID: instanceID, instanceName: "测试", server: ProbeServer(node: node, status: status),
                               displayName: id, isStale: stale, panelIndex: index)
+    }
+
+    func testLatencyAndFailureLevelsUseIndependentInclusiveThresholds() {
+        let fast = ProbeLatency(id: "1", name: "A", type: "ICMP", latest: 150, average: 150.1, failurePercent: 20.1)
+        XCTAssertEqual(fast.latestLevel, .normal)
+        XCTAssertEqual(fast.averageLevel, .warning)
+        XCTAssertEqual(fast.failureLevel, .critical)
+        let medium = ProbeLatency(id: "2", name: "B", type: "TCP", latest: 240, average: 240.1, failurePercent: 0)
+        XCTAssertEqual(medium.latestLevel, .warning)
+        XCTAssertEqual(medium.averageLevel, .critical)
+        XCTAssertEqual(medium.failureLevel, .normal)
+        let slow = ProbeLatency(id: "3", name: "C", type: "HTTP", latest: 241, average: 0, failurePercent: 20)
+        XCTAssertEqual(slow.latestLevel, .critical)
+        XCTAssertEqual(slow.averageLevel, .normal)
+        XCTAssertEqual(slow.failureLevel, .warning)
+    }
+
+    func testSingleWidgetNeedsExplicitServerTaskAndKeepsPendingSelection() throws {
+        let pending = ProbeLatency(id: "1", name: "A", type: "ICMP", latest: nil, average: nil, failurePercent: nil)
+        let fast = ProbeLatency(id: "2", name: "B", type: "TCP", latest: 0, average: 20, failurePercent: 0.1)
+        let slow = ProbeLatency(id: "3", name: "C", type: nil, latest: 170, average: 90, failurePercent: 0)
+        let failed = ProbeLatency(id: "4", name: "D", type: "HTTP", latest: nil, average: nil, failurePercent: 100)
+        XCTAssertNil(pending.latestLevel)
+        XCTAssertNil(pending.failureLevel)
+        XCTAssertEqual(fast.failureLevel, .warning)
+        XCTAssertEqual(failed.latestLevel, .critical)
+        let live = entry("a/b", latencies: [pending, fast, slow, failed])
+        let options = ProbeWidgetTask.options(in: [live], perServer: true)
+        XCTAssertEqual(options.map(\.name), ["A", "B", "C", "D"])
+        XCTAssertNil(live.widgetLatency(selectionID: nil))
+        XCTAssertNil(live.widgetLatency(selectionID: "none"))
+        XCTAssertEqual(live.widgetLatency(selectionID: options[1].id), fast)
+        XCTAssertEqual(live.widgetLatency(selectionID: options[0].id), pending)
+        XCTAssertEqual(live.widgetLatency(selectionID: options[3].id), failed)
+        XCTAssertNil(entry("a/b", stale: true, latencies: [fast]).widgetLatency(selectionID: options[1].id))
+        XCTAssertNil(entry("a/b", online: false, latencies: [fast]).widgetLatency(selectionID: options[1].id))
+        XCTAssertNil(entry("a/b", latencies: [slow]).widgetLatency(selectionID: options[1].id))
+        XCTAssertNil(entry("other", latencies: [fast]).widgetLatency(selectionID: options[1].id))
+    }
+
+    func testPanelWidgetMatchesOneTaskAcrossVisibleNodesAndNeverCrossesPanels() throws {
+        let pending = ProbeLatency(id: "1", name: "Old", type: "TCP", latest: nil, average: nil, failurePercent: nil)
+        let fast = ProbeLatency(id: "1", name: "New", type: "TCP", latest: 22, average: 30, failurePercent: 0)
+        let failed = ProbeLatency(id: "2", name: "New", type: "HTTP", latest: nil, average: nil, failurePercent: 100)
+        let one = entry("a", latencies: [pending])
+        let two = entry("b", latencies: [fast, failed])
+        let other = ProbeListEntry(instanceID: UUID(), instanceName: "Other", server: two.server,
+                                   displayName: "Other", isStale: false, panelIndex: 0)
+        let entries = [one, two, other, entry("empty")]
+        let options = ProbeWidgetTask.options(in: entries, perServer: false)
+        XCTAssertEqual(options.count, 4)
+        XCTAssertEqual(Set(options.map(\.id)).count, 4)
+        func board(_ id: String?, _ rows: [ProbeListEntry]) -> ProbeLoadBoard {
+            ProbeLoadBoard(entries: rows, digest: ProbeWidgetDigest(entries: rows), selectionID: id)
+        }
+        XCTAssertNil(board(nil, entries).latencyName)
+        XCTAssertNil(board("none", entries).latencyName)
+        let selected = board(options[0].id, entries)
+        XCTAssertEqual(selected.latencyName, "New")
+        XCTAssertEqual(selected.rows.map(\.latency), [pending, fast, nil, nil])
+        XCTAssertEqual(board(options[1].id, entries).rows.map(\.latency), [nil, failed, nil, nil])
+        XCTAssertEqual(board(options[0].id, [one]).latencyName, "Old")
+        XCTAssertNil(board(options[0].id, [other]).latencyName)
+        XCTAssertNil(board(options[1].id, [one]).latencyName)
+        XCTAssertNil(board(options[0].id, [entry("a", online: false, latencies: [fast])]).latencyName)
+    }
+
+    func testCFLineKeepsProtocolPerServerAndSharesOnlyTheLineAcrossServers() throws {
+        let tcp = ProbeLatency(id: "cu", name: "CU-HK", type: "TCP", latest: 165, average: nil,
+                               failurePercent: 3, currentRound: .success)
+        let icmp = ProbeLatency(id: "cu", name: "CU-HK", type: "ICMP", latest: nil, average: nil,
+                                failurePercent: 100, currentRound: .timeout)
+        let entries = [entry("hk", latencies: [tcp]), entry("sg", latencies: [icmp]), entry("jp")]
+        let servers = ProbeWidgetTask.options(in: entries, perServer: true)
+        XCTAssertEqual(servers.map(\.type), ["TCP", "ICMP"])
+        let selected = try XCTUnwrap(servers.first)
+        XCTAssertEqual(entries[0].widgetLatency(selectionID: selected.id), tcp)
+        XCTAssertNil(entries[1].widgetLatency(selectionID: selected.id))
+        let lines = ProbeWidgetTask.options(in: entries, perServer: false)
+        XCTAssertEqual(lines.map(\.name), ["CU-HK"])
+        XCTAssertNil(lines.first?.type)
+    }
+
+    func testTaskMenuKeepsUnreportedNodeAndExcludesHiddenAssignments() throws {
+        let one = entry("a", online: nil)
+        let hidden = entry("hidden")
+        let catalog: [ProbeAdapterEngine.PingTask] = [
+            .init(id: "2", name: "HTTP", type: "HTTP", clients: ["a"]),
+            .init(id: "1", name: "TCP", type: "TCP", clients: ["a", "hidden"]),
+            .init(id: "3", name: "Private", type: "ICMP", clients: ["hidden"])
+        ]
+        let instance = ProbeInstance(id: instanceID, name: "Test", baseURL: URL(string: "https://probe.test")!,
+                                     adapterID: "komari", hiddenNodeIDs: ["hidden"])
+        let snapshot = ProbeSnapshot(nodes: [one.server.node, hidden.server.node], statuses: [:],
+                                     fetchedAt: Date(), pingTasks: catalog)
+        let entries = ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: true)
+        let options = ProbeWidgetTask.options(in: entries, perServer: false, catalog: snapshot.pingTasks)
+        XCTAssertEqual(options.map(\.taskID), ["2", "1"])
+        XCTAssertTrue(ProbeWidgetTask.options(in: entries, perServer: true, catalog: []).isEmpty)
+        let old = ProbeSnapshot(nodes: [], statuses: [:], fetchedAt: Date())
+        let decoded = try JSONDecoder().decode(ProbeSnapshot.self, from: JSONEncoder().encode(old))
+        XCTAssertNil(decoded.pingTasks)
     }
 
     func testAttentionOrderAndCounts() throws {

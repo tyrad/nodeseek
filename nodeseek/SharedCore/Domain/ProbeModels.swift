@@ -57,6 +57,45 @@ nonisolated struct ProbeMetrics: Codable, Equatable, Sendable {
     }
 }
 
+/// Komari 返回一小时的汇总，CF 返回本轮延迟、丢包率和可选的历史抽样。
+nonisolated struct ProbeLatency: Codable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let type: String?
+    let latest: Double?
+    let average: Double?
+    let failurePercent: Double?
+
+    enum CurrentRound: String, Codable, Sendable {
+        case success, timeout
+    }
+    var currentRound: CurrentRound? = nil
+
+    var hasFailed: Bool {
+        if let currentRound { return currentRound == .timeout }
+        return failurePercent == 100
+    }
+    var hasReading: Bool { latest != nil || hasFailed }
+
+    enum Level: Equatable, Sendable {
+        case normal, warning, critical
+    }
+
+    /// 延迟和失败率各自分档，完全失败时用红色的「失败」代替延迟。
+    var latestLevel: Level? { hasFailed ? .critical : latest.map(Self.delayLevel) }
+    var averageLevel: Level? { average.map(Self.delayLevel) }
+    var failureLevel: Level? {
+        guard let failurePercent else { return nil }
+        if failurePercent > 20 { return .critical }
+        return failurePercent > 0 ? .warning : .normal
+    }
+
+    private static func delayLevel(_ milliseconds: Double) -> Level {
+        if milliseconds > 240 { return .critical }
+        return milliseconds > 150 ? .warning : .normal
+    }
+}
+
 /// 面板对某节点给出的最新状态。
 nonisolated struct ProbeStatus: Codable, Equatable, Sendable {
     let nodeID: String
@@ -65,6 +104,7 @@ nonisolated struct ProbeStatus: Codable, Equatable, Sendable {
     /// 探针采样时间；离线后保持为最后一次上报的时间。
     var sampledAt: Date?
     var metrics: ProbeMetrics
+    var latencies: [ProbeLatency]? = nil
 }
 
 /// 历史曲线上的一个点。Komari 历史记录里的内存总量为 0，内存百分比需要结合节点总量计算。

@@ -310,6 +310,11 @@
     ],
     "setup": "签名构建、AXe、临时 iPhone 17e 模拟器和本机 HTTPS 面板；无需真实账号或 Key"
   },
+  "cfsm-widget-latency": {
+    "title": "CF-Server-Monitor 展示线路延迟、丢包与超时，桌面组件按需选线",
+    "profiles": ["probe-widget"],
+    "setup": "签名构建、AXe、临时 iPhone 17e 模拟器和本地公开 HTTPS 面板"
+  },
   "komari-widget-attention": {
     "title": "中号「需要关注」逐台显示 CPU 和内存，离线、高负载、硬盘告警和快到期排在前面，机器多时汇总其余上限",
     "profiles": [

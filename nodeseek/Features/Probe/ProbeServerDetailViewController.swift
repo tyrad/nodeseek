@@ -35,6 +35,8 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
     private let diskTile = ProbeDetailTile(title: "硬盘", metric: .disk)
     private let networkTile = ProbeDetailTile(title: "网络", metric: .network)
     private let loadTile = ProbeDetailTile(title: "负载", metric: .cpu)
+    private let latencyView = ProbeLatencyDetailView()
+    private lazy var latencyCard = Self.card(latencyView)
     private let factsStack = UIStackView()
     /// 套餐：到期、价格、流量配额、虚拟化、标签、公开备注。面板都没填时整张卡隐藏。
     private let planStack = UIStackView()
@@ -118,7 +120,9 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         factsStack.distribution = .fillEqually
         planStack.axis = .vertical
         planStack.spacing = 12
-        let column = UIStackView(arrangedSubviews: [header, chartCard, topTiles, bottomTiles, Self.card(factsStack), planCard, footerLabel])
+        let column = UIStackView(arrangedSubviews: [
+            header, chartCard, topTiles, bottomTiles, latencyCard, Self.card(factsStack), planCard, footerLabel,
+        ])
         column.axis = .vertical
         column.spacing = 10
         column.setCustomSpacing(18, after: header)
@@ -127,8 +131,8 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             column.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: 8),
             column.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -24),
             column.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
@@ -172,6 +176,9 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         let node = entry.server.node
         let metrics = content.metrics
         let dimmed = content.isDimmed
+        let tasks = entry.server.status?.latencies ?? []
+        latencyView.configure(tasks, dimmed: dimmed)
+        latencyCard.isHidden = tasks.isEmpty
         titleLabel.text = content.title
         statusView.configure(availability: content.availability, isStale: entry.isStale)
         metaLabel.text = [node.os, node.cpuCores.map { "\($0) 核" }, node.group, entry.instanceName]

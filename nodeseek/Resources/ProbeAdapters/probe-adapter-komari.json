@@ -8,6 +8,7 @@
     "version": { "method": "GET", "path": "/api/version" },
     "public":  { "method": "GET", "path": "/api/public" },
     "nodes":   { "method": "GET", "path": "/api/nodes" },
+    "pingTasks": { "method": "GET", "path": "/api/task/ping" },
     "latest":  {
       "method": "POST", "path": "/api/rpc2",
       "body": { "jsonrpc": "2.0", "method": "common:getNodesLatestStatus", "id": 1 }
@@ -18,6 +19,7 @@
     }
   },
   "version": { "request": "version", "path": "$.data.version" },
+  "pingTasks": { "request": "pingTasks", "path": "$.data" },
   "preflight": [
     { "request": "public", "path": "$.data.private_site", "equals": true, "error": "privateSite" }
   ],
@@ -41,6 +43,7 @@
     "online": { "type": "bool", "path": "$.online" },
     "fields": {
       "id": "$.client",
+      "ping": "$.ping",
       "sampledAt": { "path": "$.time", "format": "iso8601" },
       "cpu": "$.cpu",
       "memUsed": "$.ram", "memTotal": "$.ram_total",

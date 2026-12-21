@@ -56,3 +56,9 @@
 "超额" = "Over";
 "另有 %ld 台需要关注" = "Also flagged: %ld";
 "其余 %ld 台都不超过" = "Other %ld at most";
+"失败" = "Failed";
+"%@ ms" = "%@ ms";
+"超时" = "Timeout";
+"电信" = "Telecom";
+"联通" = "Unicom";
+"移动" = "Mobile";

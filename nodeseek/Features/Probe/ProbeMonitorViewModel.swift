@@ -294,7 +294,8 @@ final class ProbeMonitorViewModel {
             for instance in targets {
                 group.addTask {
                     do {
-                        return (instance.id, .success(try await service.snapshot(for: instance, reloadNodes: reloadNodes)))
+                        let snapshot = try await service.snapshot(for: instance, reloadNodes: reloadNodes, includePingTasks: true)
+                        return (instance.id, .success(snapshot))
                     } catch is CancellationError {
                         return (instance.id, nil)
                     } catch {
@@ -310,10 +311,12 @@ final class ProbeMonitorViewModel {
         for (id, result) in results {
             guard store.instance(id: id) != nil, let result else { continue }
             switch result {
-            case .success(let snapshot):
-                if needsWidgetReload || states[id]?.lastError != nil { shouldReloadWidgets = true }
+            case .success(let fetched):
+                let snapshot = store.saveSnapshot(fetched, for: id)
+                if needsWidgetReload || states[id]?.lastError != nil || states[id]?.snapshot?.pingTasks != snapshot.pingTasks {
+                    shouldReloadWidgets = true
+                }
                 states[id] = InstanceState(snapshot: snapshot, lastError: nil)
-                store.saveSnapshot(snapshot, for: id)
             case .failure(let error):
                 // 请求途中切到了后台：失败是系统中断连接造成的，不算面板连不上。
                 guard generation == backgroundGeneration else { continue }

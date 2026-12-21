@@ -40,3 +40,6 @@
 "%ld 天后到期" = "Expires in %ld d";
 "今天到期" = "Expires today";
 "已过期 %ld 天" = "Expired %ld d ago";
+"电信" = "Telecom";
+"联通" = "Unicom";
+"移动" = "Mobile";

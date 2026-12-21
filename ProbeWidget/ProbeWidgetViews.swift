@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// 配色：全部黑白灰，只有状态小图标带一点低饱和的红和橙。着色模式下颜色会被系统抹掉，靠图标形状区分。
+/// 系统着色可能覆盖状态色，始终保留数值和失败文案。
 enum ProbeWidgetStyle {
     static let critical = Color("ProbeCritical")
     static let warning = Color("ProbeWarning")
@@ -201,11 +201,15 @@ struct ProbeAttentionView: View {
     }
 
     private var digest: ProbeWidgetDigest { entry.digest }
-    private var board: ProbeLoadBoard { ProbeLoadBoard(entries: entry.data.entries, digest: digest, now: entry.date) }
+    private var board: ProbeLoadBoard {
+        ProbeLoadBoard(entries: entry.data.entries, digest: digest, selectionID: entry.selectionID, now: entry.date)
+    }
 
     private var content: some View {
         GeometryReader { proxy in
-            list(board: board, meterWidth: Self.meterWidth(for: proxy.size.width))
+            let board = self.board
+            let width = Self.meterWidth(for: proxy.size.width)
+            list(board: board, meterWidth: board.latencyName == nil ? width : width - 18)
         }
     }
 
@@ -229,7 +233,8 @@ struct ProbeAttentionView: View {
             } else {
                 ForEach(board.rows) { row in
                     Link(destination: ProbeWidgetLink(instanceID: row.instanceID, nodeID: row.nodeID).url) {
-                        ProbeLoadRow(row: row, meterWidth: meterWidth).loadRowHeight(compact: compact)
+                        ProbeLoadRow(row: row, meterWidth: meterWidth, latencyName: board.latencyName)
+                            .loadRowHeight(compact: compact)
                     }
                 }
                 if let rest = board.rest {
@@ -250,6 +255,14 @@ struct ProbeAttentionView: View {
                 .minimumScaleFactor(0.8)
                 .layoutPriority(1)
             Spacer(minLength: 4)
+            if let name = board.latencyName {
+                Text(name)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: 76, alignment: .trailing)
+                    .layoutPriority(-1)
+            }
             if board.hasMetrics {
                 ProbeLoadLegend(title: "CPU", tint: ProbeLoadStyle.cpu)
                 ProbeLoadLegend(title: NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), tint: ProbeLoadStyle.memory)
@@ -347,9 +360,29 @@ private struct ProbeLoadMeter: View {
     }
 }
 
+private struct ProbeLatencyReading: View {
+    let task: ProbeLatency
+
+    var body: some View {
+        let failure = NSLocalizedString(task.currentRound == .timeout ? "超时" : "失败", tableName: "ProbeWidget", comment: "")
+        let value = task.latest.map {
+            String(format: NSLocalizedString("%@ ms", tableName: "ProbeWidget", comment: ""),
+                   $0.formatted(.number.precision(.fractionLength(0...1))))
+        } ?? (task.hasFailed ? failure : "—")
+        Text(value)
+            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+            .foregroundStyle(Color(uiColor: task.latestLevel?.color ?? .secondaryLabel))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .accessibilityLabel(task.name)
+            .accessibilityValue(task.hasReading ? value : NSLocalizedString("暂无数据", tableName: "ProbeWidget", comment: ""))
+    }
+}
+
 private struct ProbeLoadRow: View {
     let row: ProbeLoadBoard.Row
     let meterWidth: CGFloat
+    let latencyName: String?
 
     var body: some View {
         HStack(spacing: 7) {
@@ -375,6 +408,18 @@ private struct ProbeLoadRow: View {
                 // 离线时长比名字更要紧，不让长名字挤掉。
                 .fixedSize()
             } else {
+                if let latencyName {
+                    Group {
+                        if let task = row.latency {
+                            ProbeLatencyReading(task: task)
+                        } else {
+                            Text("—").font(ProbeWidgetStyle.caption).foregroundStyle(.secondary)
+                                .accessibilityLabel(latencyName)
+                                .accessibilityValue(NSLocalizedString("暂无数据", tableName: "ProbeWidget", comment: ""))
+                        }
+                    }
+                    .frame(width: 50, alignment: .trailing)
+                }
                 ProbeLoadMeter(title: "CPU", percent: row.cpu, tint: ProbeLoadStyle.cpu, width: meterWidth)
                 ProbeLoadMeter(title: NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), percent: row.memory,
                                tint: ProbeLoadStyle.memory, width: meterWidth)
@@ -481,7 +526,7 @@ struct ProbeServerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .widgetURL(ProbeWidgetLink().url)
         case let .ready(server):
-            ProbeServerContent(server: server, updatedAt: entry.updatedAt, trend: entry.trend, now: entry.date)
+            ProbeServerContent(server: server, updatedAt: entry.updatedAt, trend: entry.trend, now: entry.date, latency: entry.latency)
                 .widgetURL(ProbeWidgetLink(instanceID: server.instanceID, nodeID: server.server.node.id).url)
         }
     }
@@ -492,6 +537,7 @@ private struct ProbeServerContent: View {
     let updatedAt: Date?
     let trend: [Double]
     let now: Date
+    let latency: ProbeLatency?
 
     private var metrics: ProbeMetrics? { server.server.status?.metrics }
     private var plan: ProbePlanSummary? { ProbePlanSummary(plan: server.server.node.plan, metrics: metrics, now: now) }
@@ -501,7 +547,7 @@ private struct ProbeServerContent: View {
             HStack(spacing: 4) {
                 Text([server.flag, server.displayName].compactMap { $0 }.joined(separator: " "))
                     .font(.system(size: 14, weight: .bold))
-                    .lineLimit(1)
+                    .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 UpdatedTime(date: updatedAt, cached: server.isStale)
             }
@@ -509,30 +555,48 @@ private struct ProbeServerContent: View {
             if server.isStale || server.server.availability != .online {
                 status
             } else {
-                cpu
+                cpu(compact: latency != nil && plan?.expiry != nil)
                 ProbeMeterRow(title: NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), percent: metrics?.memPercent).padding(.top, 6)
                 ProbeMeterRow(title: NSLocalizedString("硬盘", tableName: "ProbeWidget", comment: ""), percent: metrics?.diskPercent).padding(.top, 4)
             }
             Spacer(minLength: 4)
-            footer
+            if let latency {
+                HStack(spacing: 4) {
+                    Text(latency.name)
+                        .font(ProbeWidgetStyle.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityHidden(true)
+                    Spacer(minLength: 0)
+                    ProbeLatencyReading(task: latency).layoutPriority(1)
+                }
+                if plan?.expiry != nil { footer.padding(.top, 3) }
+            } else {
+                footer
+            }
         }
     }
 
-    private var cpu: some View {
+    private func cpu(compact: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 6) {
-            VStack(alignment: .leading, spacing: 0) {
+            let layout = compact
+                ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            layout {
                 Text("CPU").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(ProbeFormat.percent(metrics?.cpuPercent)).font(.system(size: 28, weight: .heavy).monospacedDigit())
+                    Text(ProbeFormat.percent(metrics?.cpuPercent)).font(.system(size: compact ? 19 : 28, weight: .heavy).monospacedDigit())
                     Text("%").font(.system(size: 13, weight: .bold))
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             }
+            .fixedSize(horizontal: true, vertical: false)
             if trend.count >= 2 {
                 ProbeSparkline(values: trend)
                     .stroke(.primary.opacity(0.75), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                    .frame(height: 26)
+                    .frame(height: compact ? 16 : 26)
                     .padding(.bottom, 4)
             }
         }

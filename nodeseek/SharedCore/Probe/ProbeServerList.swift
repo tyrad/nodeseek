@@ -5,6 +5,25 @@ nonisolated struct ProbeSnapshot: Codable, Equatable, Sendable {
     var nodes: [ProbeNode]
     var statuses: [String: ProbeStatus]
     var fetchedAt: Date
+    /// nil 表示未取得清单，只有明确的空数组才清除旧清单。
+    var pingTasks: [ProbeAdapterEngine.PingTask]? = nil
+
+    /// 小组件只刷新状态。沿用上次的任务归属、类型和顺序，不沿用旧读数。
+    mutating func inheritPingTasks(_ tasks: [ProbeAdapterEngine.PingTask]) {
+        pingTasks = tasks
+        guard !tasks.isEmpty else { return }
+        for id in statuses.keys {
+            let samples = statuses[id]?.latencies ?? []
+            let byID = Dictionary(uniqueKeysWithValues: samples.map { ($0.id, $0) })
+            var readings = tasks.compactMap { task -> ProbeLatency? in
+                guard task.clients.contains(id) || byID[task.id] != nil else { return nil }
+                return task.latency(sample: byID[task.id])
+            }
+            let known = Set(readings.map(\.id))
+            readings += samples.filter { !known.contains($0.id) }
+            statuses[id]?.latencies = readings.isEmpty ? nil : readings
+        }
+    }
 }
 
 /// 列表里的一台服务器，带上所属探针和显示名称。

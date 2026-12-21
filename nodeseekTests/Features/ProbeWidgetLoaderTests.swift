@@ -13,7 +13,8 @@ final class ProbeWidgetLoaderTests: XCTestCase {
             ProbeConnectionInfo(version: nil, nodes: [])
         }
 
-        func snapshot(for instance: ProbeInstance, reloadNodes: Bool) async throws -> ProbeSnapshot {
+        func snapshot(for instance: ProbeInstance, reloadNodes: Bool, includePingTasks: Bool) async throws -> ProbeSnapshot {
+            XCTAssertFalse(includePingTasks, "小组件和快捷指令无需请求延迟任务清单")
             requested.append(instance.id)
             return try (results[instance.id] ?? .failure(.unreachable)).get()
         }
@@ -73,6 +74,46 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         XCTAssertEqual(data.entries.map(\.displayName), ["new"])
         XCTAssertEqual(data.updatedAt, now)
         XCTAssertEqual(store.snapshot(for: home.id)?.nodes.first?.id, "new", "新数据写回共享存储，App 打开时也能用")
+    }
+
+    func testWidgetRefreshPreservesCatalogButNotOldReadings() async throws {
+        let store = makeStore(), service = CountingService()
+        var home = instance("home")
+        store.upsert(home)
+        var previous = snapshot("a", at: now)
+        previous.pingTasks = [
+            .init(id: "2", name: "New", type: "TCP", clients: ["a"]),
+            .init(id: "1", name: "DNS", type: "ICMP", clients: ["a"]),
+            .init(id: "4", name: "Other", type: "HTTP", clients: ["hidden"])
+        ]
+        previous.statuses["a"]?.latencies = [
+            ProbeLatency(id: "2", name: "Old", type: "TCP", latest: 10, average: 12, failurePercent: 0)
+        ]
+        store.saveSnapshot(previous, for: home.id)
+        var refreshed = snapshot("a", at: now)
+        refreshed.statuses["a"]?.latencies = [
+            ProbeLatency(id: "1", name: "Renamed", type: nil, latest: 45, average: 40, failurePercent: 0),
+            ProbeLatency(id: "3", name: "Added", type: nil, latest: 20, average: 22, failurePercent: 0)
+        ]
+        service.results[home.id] = .success(refreshed)
+        let data = await ProbeWidgetLoader.load(store: store, service: service, now: now, refreshKomari: true)
+        let saved = try XCTUnwrap(store.snapshot(for: home.id))
+        XCTAssertEqual(saved.pingTasks, previous.pingTasks)
+        let tasks = try XCTUnwrap(saved.statuses["a"]?.latencies)
+        XCTAssertEqual(data.entries.first?.server.status?.latencies, tasks)
+        XCTAssertEqual(tasks.map(\.name), ["New", "Renamed", "Added"])
+        XCTAssertEqual(tasks.map(\.type), ["TCP", "ICMP", nil])
+        XCTAssertEqual(tasks.map(\.latest), [nil, 45, 20])
+
+        var cleared = snapshot("a", at: now)
+        cleared.pingTasks = []
+        store.saveSnapshot(cleared, for: home.id)
+        XCTAssertEqual(store.snapshot(for: home.id)?.pingTasks, [])
+        XCTAssertNil(store.saveSnapshot(snapshot("a", at: now), for: home.id).statuses["a"]?.latencies)
+        store.saveSnapshot(previous, for: home.id)
+        home.baseURL = URL(string: "https://changed.example.com")!
+        store.upsert(home)
+        XCTAssertNil(store.saveSnapshot(refreshed, for: home.id).pingTasks)
     }
 
     func testFailureFallsBackToCacheMarkedStale() async {

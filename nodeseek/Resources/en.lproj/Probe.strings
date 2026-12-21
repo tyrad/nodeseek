@@ -8,3 +8,17 @@
 "还没有添加探针" = "No monitors yet";
 "添加探针" = "Add monitor";
 "probe.empty.description" = "Add a dashboard URL to check server status and load. Public dashboards need no sign-in.";
+"延迟监测" = "Latency";
+"近 1 小时 · ms" = "Last hour · ms";
+"任务" = "Task";
+"最近成功" = "Last success";
+"平均" = "Avg.";
+"失败率" = "Failure rate";
+"失败" = "Failed";
+"待采样" = "Pending";
+"%@ ms" = "%@ ms";
+"线路" = "Route";
+"本次延迟" = "Current";
+"抽样均值" = "Sample avg";
+"丢包率" = "Loss";
+"超时" = "Timeout";

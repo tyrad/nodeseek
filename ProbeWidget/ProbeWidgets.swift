@@ -18,6 +18,7 @@ struct ProbeDigestEntry: TimelineEntry {
     let date: Date
     let data: ProbeWidgetData
     let digest: ProbeWidgetDigest
+    var selectionID: String? = nil
 }
 
 struct ProbeDigestProvider: AppIntentTimelineProvider {
@@ -40,7 +41,10 @@ struct ProbeDigestProvider: AppIntentTimelineProvider {
     private func entry(for configuration: ProbeScopeIntent, refreshKomari: Bool) async -> ProbeDigestEntry {
         let now = Date()
         let data = await ProbeWidgetSource.load(instanceID: configuration.probe?.id, now: now, refreshKomari: refreshKomari)
-        return ProbeDigestEntry(date: now, data: data, digest: ProbeWidgetDigest(entries: data.entries, now: now))
+        let task = configuration.latency?.task
+        let matches = configuration.probe == nil || configuration.probe?.id == task?.instanceID
+        return ProbeDigestEntry(date: now, data: data, digest: ProbeWidgetDigest(entries: data.entries, now: now),
+                                selectionID: matches ? task?.id : nil)
     }
 }
 
@@ -95,6 +99,7 @@ struct ProbeServerEntry: TimelineEntry {
     let state: State
     let updatedAt: Date?
     let trend: [Double]
+    var latency: ProbeLatency? = nil
 }
 
 struct ProbeServerProvider: AppIntentTimelineProvider {
@@ -131,7 +136,9 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
         let trend = withTrend && !entry.isStale
             ? await ProbeWidgetSource.cpuTrend(instanceID: entry.instanceID, nodeID: entry.server.node.id)
             : []
-        return ProbeServerEntry(date: now, state: .ready(entry), updatedAt: data.updatedAt, trend: trend)
+        let latency = picked == nil ? nil : entry.widgetLatency(selectionID: configuration.latency?.task?.id)
+        return ProbeServerEntry(date: now, state: .ready(entry), updatedAt: data.updatedAt, trend: trend,
+                                latency: latency)
     }
 }
 

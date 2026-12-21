@@ -209,6 +209,10 @@ NODE_OPTIONS='--test-name-pattern=游客进入通知|切换技术分类' make e2
 
 桌面小组件的文字不在无障碍树里，用例用 [widget-ocr.swift](scripts/widget-ocr.swift)（Vision）识别截图中的小组件区域，逐行比对文字和顺序，并按文字色相核对红色和橙色。截图 `widget-attention-*.png` 保留在报告目录；失败信息会列出识别到的每一行。
 
+## CF-Server-Monitor 延迟
+
+运行 `make e2e-case CASE=cfsm-widget-latency`，设备和工具要求同上。用例接入本机 HTTPS 样例面板，检查列表卡片、详情页和「需要关注」小组件。小组件默认关闭延迟，选中 CU-HK 后，三台服务器分别显示 165 ms、超时和占位符。报告中的 `cf-*.png` 记录界面，`cf-requests.json` 记录请求路径。
+
 ## 无人值守验收
 
 1. 记录脚本打印的设备和本轮 `.build/midscene/<运行目录>`。用退出码和 `junit.xml` 核对结果。若提前中断，查看对应的 `app.log`、`wda.log` 或安装依赖时的 `npm.log`，报告中写明哪些用例还没执行。

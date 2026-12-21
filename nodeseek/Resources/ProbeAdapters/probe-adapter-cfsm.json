@@ -36,6 +36,16 @@
   "status": {
     "request": "servers",
     "items": "$.servers[*]",
+    "latencySlots": [
+      { "id": "ct", "nameKey": "custom_ct_name", "fallback": "电信" },
+      { "id": "cu", "nameKey": "custom_cu_name", "fallback": "联通" },
+      { "id": "cm", "nameKey": "custom_cm_name", "fallback": "移动" },
+      { "id": "bd", "nameKey": "custom_bd_name", "fallback": "BGP" },
+      { "id": "node_1", "nameKey": "node_1_name", "fallback": "Node 1" },
+      { "id": "node_2", "nameKey": "node_2_name", "fallback": "Node 2" },
+      { "id": "node_3", "nameKey": "node_3_name", "fallback": "Node 3" },
+      { "id": "node_4", "nameKey": "node_4_name", "fallback": "Node 4" }
+    ],
     "online": { "type": "freshness", "path": "$.last_updated", "format": "unixMillis", "seconds": 300 },
     "fields": {
       "id": "$.id",

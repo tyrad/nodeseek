@@ -14,6 +14,52 @@ final class ProbeAdapterEngineTests: XCTestCase {
 
     // MARK: - Komari 内置配置
 
+    func testLatencyMatchesTasksByIDAndKeepsPanelOrder() throws {
+        let engine = try komari()
+        let list: [[String: Any]] = [
+            ["id": 3, "name": "DNS", "type": "icmp", "clients": [hk]],
+            ["id": 1, "name": "web", "type": "http", "clients": [hk]],
+            ["id": 2, "name": "web", "type": "tcp", "clients": [hk]],
+            ["id": 4, "name": "other", "type": "tcp", "clients": [sg], "default_on": true],
+        ]
+        let tasks = try XCTUnwrap(engine.pingTasks(from: ["data": list]))
+        XCTAssertNil(engine.pingTasks(from: ["data": "invalid"]))
+        XCTAssertNil(engine.pingTasks(from: ["data": [["bad": 1]]]))
+        XCTAssertEqual(engine.pingTasks(from: ["data": []])?.count, 0)
+        let ping: [String: Any] = [
+            "1": ["name": "web", "latest": -1, "avg": 0, "loss": 100],
+            "3": ["name": "DNS", "latest": 0, "avg": 2, "loss": 1.7],
+            "7": ["name": "new", "latest": 19, "avg": 20, "loss": 0],
+            "9": "bad record",
+        ]
+        let response: [String: Any] = ["result": [hk: ["client": hk, "ping": ping], sg: ["client": sg]]]
+        let statuses = try engine.statuses(from: response, pingTasks: tasks)
+        let readings = try XCTUnwrap(statuses[hk]?.latencies)
+        XCTAssertEqual(readings.map(\.id), ["3", "1", "2", "7"])
+        XCTAssertEqual(readings.map(\.type), ["ICMP", "HTTP", "TCP", nil])
+        XCTAssertEqual(readings[0].latest, 0)
+        XCTAssertEqual(readings[0].failurePercent, 1.7)
+        XCTAssertTrue(readings[1].hasFailed)
+        XCTAssertNil(readings[1].latest)
+        XCTAssertNil(readings[1].average)
+        XCTAssertNil(readings[2].latest)
+        XCTAssertFalse(readings[2].hasFailed)
+        XCTAssertEqual(readings[3].latest, 19)
+        XCTAssertEqual(statuses[sg]?.latencies?.map(\.id), ["4"])
+        let fallback = try engine.statuses(from: response)
+        XCTAssertEqual(fallback[hk]?.latencies?.map(\.id), ["1", "3", "7"])
+        XCTAssertNil(fallback[sg]?.latencies)
+    }
+
+    func testLatencyIsOptionalForOtherAdaptersAndOldSnapshots() throws {
+        XCTAssertNil(try monitor().spec.pingTasks)
+        XCTAssertNil(try cfsm().spec.pingTasks)
+        let old = Data(#"{"nodeID":"n","online":true,"metrics":{"cpuPercent":35}}"#.utf8)
+        let status = try JSONDecoder().decode(ProbeStatus.self, from: old)
+        XCTAssertNil(status.latencies)
+        XCTAssertEqual(status.metrics.cpuPercent, 35)
+    }
+
     func testKomariSendsAPIKeyOnlyAsBearerHeader() throws {
         let engine = try komari()
         let key = "fixture-komari-key"
@@ -42,6 +88,7 @@ final class ProbeAdapterEngineTests: XCTestCase {
         let statuses = try engine.statuses(from: json(engine, "komari-latest-status"))
         XCTAssertEqual(Set(statuses.keys), [hk, sg])
         let status = try XCTUnwrap(statuses[hk])
+        XCTAssertNil(status.latencies)
         XCTAssertTrue(status.online)
         XCTAssertNotNil(status.sampledAt, "纳秒精度的时间也要能解析")
         XCTAssertNotNil(status.metrics.cpuPercent)
@@ -338,6 +385,57 @@ final class ProbeAdapterEngineTests: XCTestCase {
         XCTAssertNil(nodes.last?.region, "还没上报的机器地区为空")
     }
 
+    func testCFSMLatenciesUsePanelNamesAndOnlyAverageValidSamples() throws {
+        let engine = try cfsm()
+        let server: [String: Any] = [
+            "id": "a", "ping_mode": "icmp", "ping_ct": "150", "loss_ct": "0",
+            "ping_cu": NSNull(), "loss_cu": 100, "ping_cm": 240.5, "loss_cm": 4,
+            "ping_bd": 45, "loss_bd": 0, "ping_node_1": "18", "ping_node_2": 152,
+            "ping_node_3": 72, "ping_node_4": 300, "loss_node_4": "20",
+            "ping": [["ts": 10, "ct": 40, "cu": 55], ["ts": 20, "ct": 60, "cu": NSNull()],
+                     ["ts": 30, "ct": 0], ["ts": 40, "ct": false], ["ts": 50, "ct": NSNull()]],
+        ]
+        let response: [String: Any] = [
+            "servers": [server],
+            "sysConfig": ["custom_ct_name": "广州电信", "custom_cu_name": "广东联通", "node_4_name": "香港"]
+        ]
+        let status = try XCTUnwrap(engine.statuses(from: response)["a"])
+        let readings = try XCTUnwrap(status.latencies)
+        XCTAssertEqual(readings.map(\.id), ["ct", "cu", "cm", "bd", "node_1", "node_2", "node_3", "node_4"])
+        XCTAssertTrue(readings.allSatisfy { $0.type == "ICMP" })
+        XCTAssertEqual(readings[0].name, "广州电信")
+        XCTAssertEqual(readings[0].latestLevel, .normal)
+        XCTAssertEqual(readings[0].failurePercent, 0)
+        XCTAssertEqual(readings[0].average, 50)
+        XCTAssertEqual(readings[1].name, "广东联通")
+        XCTAssertNil(readings[1].latest)
+        XCTAssertEqual(readings[1].currentRound, .timeout)
+        XCTAssertEqual(readings[1].average, 55)
+        XCTAssertEqual(readings[1].latestLevel, .critical)
+        XCTAssertEqual(readings[2].latestLevel, .critical)
+        XCTAssertEqual(readings[2].failureLevel, .warning)
+        XCTAssertNil(readings[2].average)
+        XCTAssertEqual(readings[7].name, "香港")
+        XCTAssertEqual(readings[7].failurePercent, 20)
+        XCTAssertEqual(try JSONDecoder().decode(ProbeStatus.self, from: JSONEncoder().encode(status)), status)
+    }
+
+    func testCFSMDisabledOrMissingSlotsDoNotCreateReadingsFromHistory() throws {
+        let disabled: [String: Any] = [
+            "id": "x", "ping_ct": false, "ping_cu": "false", "ping_cm": NSNull(), "loss_cm": NSNull(),
+            "ping_bd": 0, "ping_node_1": -1, "ping_node_2": "nan", "ping_node_3": true,
+            "ping": [["ct": 20, "cu": 20, "cm": 20]]
+        ]
+        let status = try XCTUnwrap(cfsm().statuses(from: ["servers": [disabled]])["x"])
+        XCTAssertNil(status.latencies)
+        let server: [String: Any] = ["id": "y", "ping_mode": "tcp", "ping_cm": "82", "loss_cm": false]
+        let item = try XCTUnwrap(cfsm().statuses(from: ["servers": [server]])["y"]?.latencies?.first)
+        XCTAssertEqual(item.type, "TCP")
+        XCTAssertNil(item.failurePercent)
+        XCTAssertNil(item.average)
+        XCTAssertEqual(item.currentRound, .success)
+    }
+
     func testCFSMStatusUsesLastUpdatedWithinFiveMinutes() throws {
         let engine = try cfsm()
         let now = Date(timeIntervalSince1970: 1_800_000_040)
@@ -345,6 +443,9 @@ final class ProbeAdapterEngineTests: XCTestCase {
 
         let hk = try XCTUnwrap(statuses["11111111-1111-4111-8111-111111111111"])
         XCTAssertTrue(hk.online, "40 秒前上报")
+        XCTAssertEqual(hk.latencies?.map(\.id), ["ct"])
+        XCTAssertEqual(hk.latencies?.first?.latest, 40)
+        XCTAssertNil(hk.latencies?.first?.failurePercent)
         XCTAssertEqual(try XCTUnwrap(hk.sampledAt).timeIntervalSince1970, 1_800_000_000, accuracy: 0.001)
         XCTAssertEqual(try XCTUnwrap(hk.metrics.cpuPercent), 1.25, accuracy: 0.001)
         XCTAssertEqual(hk.metrics.memUsed, 300 * 1_048_576)

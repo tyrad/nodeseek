@@ -64,7 +64,8 @@ enum ProbeWidgetLoader {
             for instance in needsFetch {
                 group.addTask {
                     do {
-                        return (instance.id, .success(try await service.snapshot(for: instance, reloadNodes: true)))
+                        let snapshot = try await service.snapshot(for: instance, reloadNodes: true, includePingTasks: false)
+                        return (instance.id, .success(snapshot))
                     } catch {
                         return (instance.id, .failure(error))
                     }
@@ -86,8 +87,7 @@ enum ProbeWidgetLoader {
             let useStaleCache: Bool
             switch results[instance.id] {
             case .success(let fetched):
-                store.saveSnapshot(fetched, for: instance.id)
-                snapshot = fetched
+                snapshot = store.saveSnapshot(fetched, for: instance.id)
                 useStaleCache = false
             case .failure(let error):
                 // 请求期间 App 可能刚写入新快照。短暂断网时沿用 5 分钟内的数据，鉴权失败仍需明确提示。

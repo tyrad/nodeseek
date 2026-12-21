@@ -9,7 +9,7 @@ final class ProbeInstanceEditorViewControllerTests: XCTestCase {
         func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo {
             ProbeConnectionInfo(version: "1.6.1", nodes: nodes)
         }
-        func snapshot(for instance: ProbeInstance, reloadNodes: Bool) async throws -> ProbeSnapshot {
+        func snapshot(for instance: ProbeInstance, reloadNodes: Bool, includePingTasks: Bool) async throws -> ProbeSnapshot {
             ProbeSnapshot(nodes: nodes, statuses: [:], fetchedAt: Date())
         }
         func history(for instance: ProbeInstance, nodeID: String, hours: Int) async throws -> [ProbeHistoryPoint] { [] }
@@ -167,7 +167,7 @@ final class ProbeInstanceEditorViewControllerTests: XCTestCase {
             )
         }
 
-        func snapshot(for instance: ProbeInstance, reloadNodes: Bool) async throws -> ProbeSnapshot {
+        func snapshot(for instance: ProbeInstance, reloadNodes: Bool, includePingTasks: Bool) async throws -> ProbeSnapshot {
             ProbeSnapshot(nodes: [], statuses: [:], fetchedAt: Date())
         }
 

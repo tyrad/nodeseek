@@ -17,7 +17,8 @@ final class ProbeMonitorViewModelTests: XCTestCase {
 
         var byInstance: [UUID: Result<ProbeSnapshot, ProbeFetchError>] = [:]
 
-        func snapshot(for instance: ProbeInstance, reloadNodes: Bool) async throws -> ProbeSnapshot {
+        func snapshot(for instance: ProbeInstance, reloadNodes: Bool, includePingTasks: Bool) async throws -> ProbeSnapshot {
+            XCTAssertTrue(includePingTasks)
             if let specific = byInstance[instance.id] { return try specific.get() }
             return try result.get()
         }
@@ -322,6 +323,105 @@ final class ProbeMonitorViewModelTests: XCTestCase {
         viewModel.reloadInstances()
         XCTAssertNil(viewModel.selectedInstanceID)
         XCTAssertTrue(viewModel.cards.isEmpty)
+    }
+
+    func testLatencySummaryResizesAndClearsWhenCardIsReused() throws {
+        let tasks = ["广东电信", "公共 DNS", "官网首页", "备用"].enumerated().map { index, name in
+            ProbeLatency(id: String(index), name: name, type: "TCP", latest: 122, average: 125, failurePercent: 0)
+        }
+        let summary = ProbeLatencySummaryView()
+        summary.configure(tasks, dimmed: false)
+        for width in [450, 220, 450] {
+            summary.frame = CGRect(x: 0, y: 0, width: width, height: 20)
+            summary.layoutIfNeeded()
+            let suffix = try XCTUnwrap(summary.arrangedSubviews.last as? UILabel)
+            XCTAssertEqual(suffix.text, width == 450 ? "+1" : "+3")
+            XCTAssertEqual(summary.visibleReadings.count, width == 450 ? 4 : 2)
+            XCTAssertEqual(summary.visibleReadings.last, suffix.text)
+        }
+        summary.configure([], dimmed: false)
+        XCTAssertTrue(summary.isHidden)
+        XCTAssertTrue(summary.visibleReadings.isEmpty)
+    }
+
+    func testLatencyCardCountsAndReadsOnlyMeasuredTasks() throws {
+        let pending = ProbeLatency(id: "1", name: "东京中转", type: "TCP", latest: nil, average: nil, failurePercent: nil)
+        let reading = ProbeLatency(id: "2", name: "广东电信", type: "TCP", latest: 22, average: 24, failurePercent: 0)
+        let failure = ProbeLatency(id: "3", name: "备用站", type: "HTTP", latest: nil, average: nil, failurePercent: 100)
+        let instance = ProbeInstance(name: "Test", baseURL: URL(string: "https://probe.test")!, adapterID: "komari")
+        let cell = ProbeServerCardCell(style: .default, reuseIdentifier: nil)
+        cell.frame = CGRect(x: 0, y: 0, width: 400, height: 245)
+        let summary = try XCTUnwrap(cell.view(matchingIdentifier: "probe-latency-summary") as? ProbeLatencySummaryView)
+        func show(_ tasks: [ProbeLatency], online: Bool = true) throws {
+            var sample = snapshot(at: now, ids: ["a"], online: online)
+            sample.statuses["a"]?.latencies = tasks
+            let entry = try XCTUnwrap(ProbeListEntry.entries(instance: instance, snapshot: sample, isStale: false).first)
+            cell.configure(ProbeRowContent(entry: entry, trend: nil))
+            cell.layoutIfNeeded()
+        }
+
+        try show([pending, reading])
+        XCTAssertEqual(summary.visibleReadings, ["广东电信 \(reading.latestWithUnit)"])
+        let liveValue = try XCTUnwrap(summary.allSubviews.compactMap { $0 as? UILabel }.first { $0.text == reading.latestWithUnit })
+        XCTAssertEqual(liveValue.textColor, try XCTUnwrap(UIColor(named: "ProbeLatencyGreen")))
+        XCTAssertTrue(cell.accessibilityLabel?.contains(reading.name) == true)
+        XCTAssertFalse(cell.accessibilityLabel?.contains(pending.name) == true)
+        try show([pending, failure])
+        let failedValue = try XCTUnwrap(summary.allSubviews.compactMap { $0 as? UILabel }.first { $0.text == failure.latestText })
+        XCTAssertEqual(failedValue.textColor, try XCTUnwrap(UIColor(named: "ProbeLatencyRed")))
+        try show([pending, failure], online: false)
+        XCTAssertTrue(cell.accessibilityLabel?.contains(failure.name) == true)
+        let value = try XCTUnwrap(summary.allSubviews.compactMap { $0 as? UILabel }.first { $0.text == failure.latestText })
+        XCTAssertEqual(value.textColor, .secondaryLabel)
+        try show([pending])
+        XCTAssertTrue(summary.isHidden)
+        XCTAssertFalse(cell.accessibilityLabel?.contains(pending.name) == true)
+        XCTAssertFalse(cell.accessibilityLabel?.contains(failure.name) == true)
+    }
+
+    func testCFSMDetailUsesCurrentRoundLabelsAndHidesUnavailableAverage() {
+        let view = ProbeLatencyDetailView()
+        let timedOut = ProbeLatency(id: "cu", name: "香港", type: "TCP", latest: nil, average: nil,
+                                    failurePercent: 100, currentRound: .timeout)
+        func labels() -> [String] { view.allSubviews.compactMap { ($0 as? UILabel)?.text } }
+        func text(_ key: String) -> String { NSLocalizedString(key, tableName: "Probe", comment: "") }
+        view.configure([timedOut], dimmed: false)
+        XCTAssertTrue(labels().contains(text("超时")))
+        XCTAssertTrue(labels().contains(text("丢包率")))
+        XCTAssertFalse(labels().contains(text("抽样均值")))
+        XCTAssertFalse(labels().contains(text("近 1 小时 · ms")))
+        view.configure([timedOut, ProbeLatency(id: "ct", name: "电信", type: "TCP", latest: 32, average: 38,
+                                               failurePercent: 0, currentRound: .success)], dimmed: false)
+        XCTAssertTrue(labels().contains(text("抽样均值")))
+        XCTAssertTrue(labels().contains("38"))
+    }
+
+    func testLatencyDetailUsesCachedTasksAndHidesWhenRemoved() async throws {
+        let store = makeStore()
+        let instance = ProbeInstance(name: "Test", baseURL: URL(string: "https://probe.test")!, adapterID: "komari")
+        store.upsert(instance)
+        let empty = snapshot(at: now, ids: ["a"])
+        var sample = empty
+        sample.statuses["a"]?.latencies = [
+            ProbeLatency(id: "1", name: "广东电信", type: "TCP", latest: 22, average: 24, failurePercent: 0),
+            ProbeLatency(id: "2", name: "公共 DNS", type: "ICMP", latest: 26, average: 29, failurePercent: 1.7),
+            ProbeLatency(id: "3", name: "备用站点健康检查", type: "HTTP", latest: nil, average: nil, failurePercent: 100),
+            ProbeLatency(id: "4", name: "东京中转", type: nil, latest: nil, average: nil, failurePercent: nil),
+        ]
+        store.saveSnapshot(sample, for: instance.id)
+        let model = ProbeMonitorViewModel(store: store, service: StubService(result: .success(empty)), now: { self.now })
+        let entry = try XCTUnwrap(model.entries.first)
+        let page = ProbeServerDetailViewController(entryID: entry.id, viewModel: model)
+        page.loadViewIfNeeded()
+        let detail = try XCTUnwrap(page.view.view(matchingIdentifier: "probe-latency-detail"))
+        XCTAssertEqual(detail.superview?.isHidden, false)
+        let texts = detail.allSubviews.compactMap { ($0 as? UILabel)?.text }
+        XCTAssertTrue(["ICMP", "TCP", "HTTP"].allSatisfy(texts.contains))
+        XCTAssertFalse(texts.contains("-1"))
+        XCTAssertTrue(texts.contains(NSLocalizedString("失败", tableName: "Probe", bundle: .main, comment: "")))
+        XCTAssertTrue(texts.contains(NSLocalizedString("待采样", tableName: "Probe", bundle: .main, comment: "")))
+        await model.refresh()
+        XCTAssertEqual(detail.superview?.isHidden, true)
     }
 
     func testManageMenusOfferEditAndDelete() throws {

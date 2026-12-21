@@ -42,7 +42,7 @@ struct ProbeConnectionInfo: Sendable {
 
 protocol ProbeFetching: Sendable {
     func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo
-    func snapshot(for instance: ProbeInstance, reloadNodes: Bool) async throws -> ProbeSnapshot
+    func snapshot(for instance: ProbeInstance, reloadNodes: Bool, includePingTasks: Bool) async throws -> ProbeSnapshot
     func history(for instance: ProbeInstance, nodeID: String, hours: Int) async throws -> [ProbeHistoryPoint]
     /// 探针被修改或删除后清掉内存缓存。
     func forget(instanceID: UUID) async
@@ -58,8 +58,8 @@ extension ProbeFetching {
 actor ProbeService: ProbeFetching {
     static let shared = ProbeService(apiKeyForInstance: { try ProbeKeychain.shared.apiKey(for: $0) })
 
-    /// 节点列表变化不频繁，缓存一段时间，刷新时只请求最新状态。
-    private static let nodesTTL: TimeInterval = 600
+    /// 节点和监测任务清单分别缓存，只有成功加载才续期。
+    private nonisolated static let nodesTTL: TimeInterval = 600
     /// 趋势数据按分钟聚合，短时间内重复请求没有意义。
     private static let historyTTL: TimeInterval = 120
     /// 响应体上限，防止异常响应占用过多内存。
@@ -77,10 +77,18 @@ actor ProbeService: ProbeFetching {
         let hours: Int
     }
 
+    private struct PingTaskCache {
+        let requestID = UUID()
+        let endpoint: Endpoint
+        var tasks: [ProbeAdapterEngine.PingTask]?
+        var validUntil = Date.distantPast
+    }
+
     private let registry: ProbeAdapterRegistry
     private let session: URLSession
     private let apiKeyForInstance: @Sendable (ProbeInstance) throws -> String?
     private var nodeCache: [UUID: (endpoint: Endpoint, nodes: [ProbeNode], at: Date)] = [:]
+    private var pingCache: [UUID: PingTaskCache] = [:]
     private var historyCache: [HistoryRequest: (endpoint: Endpoint, points: [ProbeHistoryPoint], at: Date)] = [:]
     private var historyTasks: [HistoryRequest: (id: UUID, endpoint: Endpoint, task: Task<[ProbeHistoryPoint], Error>)] = [:]
 
@@ -121,24 +129,59 @@ actor ProbeService: ProbeFetching {
                 // 面板设置仍是私有，让节点和状态请求验证本次凭据。
             }
         }
-        let nodes = try engine.nodes(from: await load(engine.spec.nodes.request, engine: engine, baseURL: baseURL, apiKey: apiKey))
-        _ = try engine.statuses(from: await load(engine.spec.status.request, engine: engine, baseURL: baseURL, apiKey: apiKey))
+        let nodeObject = try await load(engine.spec.nodes.request, engine: engine, baseURL: baseURL, apiKey: apiKey)
+        let nodes = try engine.nodes(from: nodeObject)
+        let statusObject = engine.spec.status.request == engine.spec.nodes.request
+            ? nodeObject : try await load(engine.spec.status.request, engine: engine, baseURL: baseURL, apiKey: apiKey)
+        _ = try engine.statuses(from: statusObject)
         return ProbeConnectionInfo(version: version, nodes: nodes)
     }
 
-    func snapshot(for instance: ProbeInstance, reloadNodes: Bool) async throws -> ProbeSnapshot {
+    func snapshot(for instance: ProbeInstance, reloadNodes: Bool, includePingTasks: Bool = true) async throws -> ProbeSnapshot {
         let engine = try engine(instance.adapterID)
         let endpoint = try endpoint(for: instance, engine: engine)
+        // 节点和状态来自同一接口时，只用一份响应，保证线路、节点和读数一致。
+        if engine.spec.nodes.request == engine.spec.status.request {
+            let object = try await load(engine.spec.status.request, engine: engine, baseURL: endpoint.baseURL, apiKey: endpoint.apiKey)
+            try Task.checkCancellation()
+            return try ProbeSnapshot(nodes: engine.nodes(from: object), statuses: engine.statuses(from: object), fetchedAt: Date())
+        }
+        async let tasks = pingTasks(for: instance.id, engine: engine, endpoint: endpoint,
+                                    allowRequest: includePingTasks, reload: reloadNodes)
         let nodes: [ProbeNode]
         if !reloadNodes, let cached = nodeCache[instance.id], cached.endpoint == endpoint,
            Date().timeIntervalSince(cached.at) < Self.nodesTTL {
             nodes = cached.nodes
         } else {
             nodes = try engine.nodes(from: await load(engine.spec.nodes.request, engine: engine, baseURL: endpoint.baseURL, apiKey: endpoint.apiKey))
+            try Task.checkCancellation()
             nodeCache[instance.id] = (endpoint, nodes, Date())
         }
         let statusObject = try await load(engine.spec.status.request, engine: engine, baseURL: endpoint.baseURL, apiKey: endpoint.apiKey)
-        return ProbeSnapshot(nodes: nodes, statuses: try engine.statuses(from: statusObject), fetchedAt: Date())
+        let pingTasks = await tasks
+        try Task.checkCancellation()
+        let statuses = try engine.statuses(from: statusObject, pingTasks: pingTasks ?? [])
+        return ProbeSnapshot(nodes: nodes, statuses: statuses, fetchedAt: Date(), pingTasks: pingTasks)
+    }
+
+    private func pingTasks(for id: UUID, engine: ProbeAdapterEngine, endpoint: Endpoint,
+                           allowRequest: Bool, reload: Bool) async -> [ProbeAdapterEngine.PingTask]? {
+        guard allowRequest, let source = engine.spec.pingTasks else { return nil }
+        let cached = pingCache[id].flatMap { $0.endpoint == endpoint ? $0 : nil }
+        if !reload, let cached, cached.validUntil > Date() { return cached.tasks }
+
+        // 失败时保留同一面板上次的清单，下次刷新重试。只有成功读到空数组才清空任务。
+        var entry = PingTaskCache(endpoint: endpoint, tasks: cached?.tasks)
+        pingCache[id] = entry
+        guard let object = try? await load(source.request, engine: engine, baseURL: endpoint.baseURL,
+                                           apiKey: endpoint.apiKey, timeout: 3),
+              let tasks = engine.pingTasks(from: object) else { return entry.tasks }
+        if !Task.isCancelled, pingCache[id]?.requestID == entry.requestID {
+            entry.tasks = tasks
+            entry.validUntil = Date().addingTimeInterval(Self.nodesTTL)
+            pingCache[id] = entry
+        }
+        return tasks
     }
 
     func history(for instance: ProbeInstance, nodeID: String, hours: Int) async throws -> [ProbeHistoryPoint] {
@@ -169,6 +212,7 @@ actor ProbeService: ProbeFetching {
 
     func forget(instanceID: UUID) {
         nodeCache[instanceID] = nil
+        pingCache[instanceID] = nil
         historyCache = historyCache.filter { $0.key.instanceID != instanceID }
         for key in historyTasks.keys.filter({ $0.instanceID == instanceID }) {
             historyTasks.removeValue(forKey: key)?.task.cancel()
@@ -199,10 +243,12 @@ actor ProbeService: ProbeFetching {
     }
 
     private func load(_ name: String, engine: ProbeAdapterEngine, baseURL: URL, apiKey: String?,
-                      nodeID: String? = nil, hours: Int? = nil) async throws -> Any {
-        let request: URLRequest
+                      nodeID: String? = nil, hours: Int? = nil,
+                      timeout: TimeInterval = ProbeAdapterEngine.requestTimeout) async throws -> Any {
+        var request: URLRequest
         do {
             request = try engine.request(name, baseURL: baseURL, nodeID: nodeID, hours: hours, token: apiKey)
+            request.timeoutInterval = timeout
         } catch {
             throw ProbeFetchError.unsupported
         }

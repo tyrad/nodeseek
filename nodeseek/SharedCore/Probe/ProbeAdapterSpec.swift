@@ -17,6 +17,7 @@ nonisolated struct ProbeAdapterSpec: Decodable, Equatable, Sendable {
     let preflight: [Check]?
     let nodes: Collection
     let status: StatusMapping
+    let pingTasks: ValueSource?
     let history: Collection?
     let errors: [ErrorRule]?
 
@@ -76,6 +77,14 @@ nonisolated struct ProbeAdapterSpec: Decodable, Equatable, Sendable {
         let items: String
         let fields: [String: FieldMapping]
         let online: OnlineRule
+        let latencySlots: [LatencySlot]?
+    }
+
+    /// 使用 ping_<id> / loss_<id> 的面板。显示名称可由面板管理员修改。
+    nonisolated struct LatencySlot: Decodable, Equatable, Sendable {
+        let id: String
+        let nameKey: String
+        let fallback: String
     }
 
     nonisolated enum OnlineRule: Decodable, Equatable, Sendable {
