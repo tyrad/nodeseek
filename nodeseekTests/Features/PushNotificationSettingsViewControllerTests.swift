@@ -109,6 +109,108 @@ struct PushNotificationSettingsViewControllerTests {
         #expect(settingsCell.detailTextLabel?.text == "通知已被关闭，需要在系统设置中重新打开")
     }
 
+    @Test func authorizedWithoutTokenDoesNotPromptToEnableNotifications() throws {
+        let viewController = makeViewController(authorizationStatus: .authorized)
+        viewController.loadViewIfNeeded()
+        viewController.applyAuthorizationStatusForTesting(.authorized)
+
+        let tokenCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 0, section: 2)
+        ))
+        #expect(tokenCell.detailTextLabel?.text == "通知已开启，点击下方「获取 Token」向系统获取")
+    }
+
+    @Test func fetchingTokenShowsProgressAndToastsForNewSameAndError() throws {
+        let suiteName = "push-notification-fetch-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let store = PushNotificationTokenStore(defaults: defaults)
+        var registerCount = 0
+        let viewController = PushNotificationSettingsViewController(
+            tokenStore: store,
+            authorizationStatusProvider: { .authorized },
+            registerRemoteNotificationsAction: { registerCount += 1 }
+        )
+        viewController.loadViewIfNeeded()
+        viewController.applyAuthorizationStatusForTesting(.authorized)
+
+        viewController.triggerFetchTokenForTesting()
+        #expect(registerCount == 1)
+        #expect(viewController.lastToastMessageForTesting == "正在获取 Token，首次可能需要十几秒…")
+        let fetchingValueCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 0, section: 2)
+        ))
+        let fetchingActionCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 1, section: 2)
+        ))
+        #expect(fetchingValueCell.detailTextLabel?.text == "正在向系统获取，首次可能需要十几秒…")
+        #expect(fetchingActionCell.textLabel?.text == "正在获取 Token…")
+        #expect(fetchingActionCell.accessoryView is UIActivityIndicatorView)
+
+        store.update(deviceToken: Data([0xAB, 0xCD]))
+        #expect(viewController.lastToastMessageForTesting == "已获取最新 Token")
+        let loadedValueCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 0, section: 2)
+        ))
+        let idleActionCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 1, section: 2)
+        ))
+        #expect(loadedValueCell.detailTextLabel?.text == "abcd")
+        #expect(idleActionCell.textLabel?.text == "获取 Token")
+        #expect(idleActionCell.accessoryView == nil)
+
+        // 刷新返回相同 Token 时给出明确提示
+        viewController.triggerFetchTokenForTesting()
+        store.update(deviceToken: Data([0xAB, 0xCD]))
+        #expect(viewController.lastToastMessageForTesting == "Token 已刷新（与当前一致）")
+
+        // 已有旧 Token 时注册失败也不吞掉错误
+        viewController.triggerFetchTokenForTesting()
+        store.updateRegistrationError(NSError(domain: "APNsTest", code: 1, userInfo: [
+            NSLocalizedDescriptionKey: "网络连接失败"
+        ]))
+        #expect(viewController.lastToastMessageForTesting == "获取 Token 失败：网络连接失败")
+    }
+
+    @Test func grantingPermissionAfterInitialLayoutUpdatesTableWithoutBatchCrash() throws {
+        let suiteName = "push-notification-grant-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        let store = PushNotificationTokenStore(defaults: defaults)
+        var registerCount = 0
+        let viewController = PushNotificationSettingsViewController(
+            tokenStore: store,
+            authorizationStatusProvider: { .authorized },
+            registerRemoteNotificationsAction: { registerCount += 1 }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = viewController
+        window.makeKeyAndVisible()
+        viewController.view.layoutIfNeeded()
+        #expect(viewController.tableView.numberOfRows(inSection: 1) == 2)
+
+        viewController.handleAuthorizationRequestResultForTesting(granted: true)
+        viewController.view.layoutIfNeeded()
+
+        #expect(registerCount == 1)
+        #expect(viewController.tableView.numberOfRows(inSection: 1) == 1)
+        let statusCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 0, section: 1)
+        ))
+        let fetchCell = try #require(viewController.tableView.dataSource?.tableView(
+            viewController.tableView,
+            cellForRowAt: IndexPath(row: 1, section: 2)
+        ))
+        #expect(statusCell.detailTextLabel?.text == "已开启")
+        #expect(fetchCell.textLabel?.text == "正在获取 Token…")
+    }
+
     @Test func copyMappingUsesShortStatusForListAndDetail() {
         #expect(PushNotificationSettingsCopy.listSummary(for: .notDetermined) == "未开启")
         #expect(PushNotificationSettingsCopy.listSummary(for: .denied) == "系统已关闭")
