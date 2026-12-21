@@ -338,7 +338,7 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
     }
 }
 
-private final class DetailPhotoCell: JXZoomImageCell {
+final class DetailPhotoCell: JXZoomImageCell {
     static let identifier = "DetailPhotoCell"
     var onLongPress: ((UIView, CGPoint) -> Void)?
     var loadTask: Task<Void, Never>?
@@ -358,5 +358,89 @@ private final class DetailPhotoCell: JXZoomImageCell {
     @objc private func imagePressed(_ gesture: UILongPressGestureRecognizer) {
         guard gesture.state == .began else { return }
         onLongPress?(imageView, gesture.location(in: imageView))
+    }
+
+    // 原图可能在已放大时才到，库此时不重排，借布局时机一并刷新放大上限。
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateMaximumZoomScale()
+    }
+
+    override func adjustImageViewFrame() {
+        super.adjustImageViewFrame()
+        updateMaximumZoomScale()
+    }
+
+    /// 库固定最多放大 3 倍，宽幅测评图仍看不清字。按原图分辨率放宽上限。
+    private func updateMaximumZoomScale() {
+        let range = DetailPhotoDoubleTapZoom.maximumScaleRange
+        guard let image = imageView.image else {
+            scrollView.maximumZoomScale = range.lowerBound
+            return
+        }
+        // imageView.bounds 不含缩放变换，是未放大时的显示宽度。
+        let limit = DetailPhotoDoubleTapZoom.maximumScale(
+            imagePixelWidth: image.size.width * image.scale,
+            displayWidth: imageView.bounds.width
+        )
+        // 不低于当前倍数，避免把已放大的内容弹回；捏合超出上限回弹时也不跟着抬高。
+        let current = min(scrollView.zoomScale, scrollView.maximumZoomScale)
+        scrollView.maximumZoomScale = max(limit, current)
+    }
+
+    /// 库的双击在未缩放时只在「完整显示」和「铺满屏幕」间切换。
+    /// 比例接近屏幕的图两者几乎一样大，双击像没反应；比屏幕宽的图铺满高度也只放大一点，测评图的字仍偏小。
+    /// 这两类改为以点击处为中心放大到便于阅读的倍数，长图仍按库的方式铺满宽度。
+    override func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+        let isInitialScale = abs(scrollView.zoomScale - scrollView.minimumZoomScale) < 0.01
+        guard isInitialScale else {
+            super.handleDoubleTap(gesture)
+            return
+        }
+        // 库会先切换铺满状态再检查图片，图未到时双击会让原图到达后直接铺满裁切，这里直接忽略。
+        guard let imageSize = imageView.image?.size, imageSize.width > 0, imageSize.height > 0 else { return }
+        guard DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: imageSize, containerSize: scrollView.bounds.size) else {
+            super.handleDoubleTap(gesture)
+            // 长图在完整显示和铺满宽度间切换后显示宽度变了，上限随之更新。
+            updateMaximumZoomScale()
+            return
+        }
+        // imageView 与缩放容器同尺寸，在它上面取的点可直接用作缩放坐标。
+        let rect = DetailPhotoDoubleTapZoom.zoomRect(
+            center: gesture.location(in: imageView),
+            containerSize: scrollView.bounds.size,
+            scale: min(DetailPhotoDoubleTapZoom.scale, scrollView.maximumZoomScale)
+        )
+        scrollView.zoom(to: rect, animated: true)
+    }
+}
+
+enum DetailPhotoDoubleTapZoom {
+    /// 测评报告图完整显示时字约 7pt，放大 2.5 倍接近正文字号。
+    static let scale: CGFloat = 2.5
+    /// 长图铺满宽度比完整显示大不到这个倍数时，切换效果不明显。
+    static let minimumFillGain: CGFloat = 1.5
+    static let maximumScaleRange: ClosedRange<CGFloat> = 4...8
+
+    /// 能放大到原图一个像素占一个点（字号接近电脑上原样查看），小图至少 4 倍，超大图不超过 8 倍。
+    static func maximumScale(imagePixelWidth: CGFloat, displayWidth: CGFloat) -> CGFloat {
+        guard imagePixelWidth > 0, displayWidth > 0 else { return maximumScaleRange.lowerBound }
+        let native = imagePixelWidth / displayWidth
+        return min(max(native, maximumScaleRange.lowerBound), maximumScaleRange.upperBound)
+    }
+
+    static func needsPointZoom(imageSize: CGSize, containerSize: CGSize) -> Bool {
+        guard imageSize.width > 0, imageSize.height > 0,
+              containerSize.width > 0, containerSize.height > 0 else { return false }
+        let widthScale = containerSize.width / imageSize.width
+        let heightScale = containerSize.height / imageSize.height
+        // 宽度先占满说明图比屏幕宽，铺满只会按高度放大，不利于看字。
+        if widthScale <= heightScale { return true }
+        return widthScale / heightScale < minimumFillGain
+    }
+
+    static func zoomRect(center: CGPoint, containerSize: CGSize, scale: CGFloat) -> CGRect {
+        let size = CGSize(width: containerSize.width / scale, height: containerSize.height / scale)
+        return CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
     }
 }

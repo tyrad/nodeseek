@@ -19,6 +19,80 @@ final class DetailPhotoTransitionTests: XCTestCase {
         XCTAssertEqual(fade?.transitionDuration(using: nil), DetailPhotoTransitionTiming.duration)
     }
 
+    func testDoubleTapZoomRules() {
+        let screen = CGSize(width: 393, height: 852)
+        // 同比例截图：完整显示和铺满一样大，需要改为按点放大。
+        XCTAssertTrue(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 1179, height: 2556), containerSize: screen))
+        // 比例略有差别的截图也一样。
+        XCTAssertTrue(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 1080, height: 1920), containerSize: screen))
+        // 比屏幕宽的测评图和横图也按点放大，铺满高度放大不够。
+        XCTAssertTrue(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 1640, height: 2058), containerSize: screen))
+        XCTAssertTrue(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 1920, height: 1080), containerSize: screen))
+        // 长图铺满宽度后明显变大，保留库的切换方式。
+        XCTAssertFalse(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 1080, height: 4000), containerSize: screen))
+        XCTAssertFalse(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: .zero, containerSize: screen))
+        XCTAssertFalse(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 100, height: 100), containerSize: .zero))
+        // 铺满宽度恰好放大 1.5 倍时已足够明显，交给库切换。
+        let boundaryHeight = 852 * 1.5
+        XCTAssertFalse(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 393, height: boundaryHeight), containerSize: screen))
+        XCTAssertTrue(DetailPhotoDoubleTapZoom.needsPointZoom(imageSize: CGSize(width: 393, height: boundaryHeight - 10), containerSize: screen))
+
+        XCTAssertEqual(DetailPhotoDoubleTapZoom.maximumScale(imagePixelWidth: 600, displayWidth: 393), 4)
+        XCTAssertEqual(DetailPhotoDoubleTapZoom.maximumScale(imagePixelWidth: 2000, displayWidth: 400), 5, accuracy: 0.001)
+        XCTAssertEqual(DetailPhotoDoubleTapZoom.maximumScale(imagePixelWidth: 8000, displayWidth: 393), 8)
+        XCTAssertEqual(DetailPhotoDoubleTapZoom.maximumScale(imagePixelWidth: 0, displayWidth: 393), 4)
+        XCTAssertEqual(DetailPhotoDoubleTapZoom.maximumScale(imagePixelWidth: 2000, displayWidth: 0), 4)
+
+        let rect = DetailPhotoDoubleTapZoom.zoomRect(center: CGPoint(x: 100, y: 200), containerSize: screen, scale: 2)
+        XCTAssertEqual(rect.size.width, screen.width / 2, accuracy: 0.001)
+        XCTAssertEqual(rect.size.height, screen.height / 2, accuracy: 0.001)
+        XCTAssertEqual(rect.midX, 100, accuracy: 0.001)
+        XCTAssertEqual(rect.midY, 200, accuracy: 0.001)
+    }
+
+    func testDoubleTapBeforeImageLoadsDoesNotFillAfterwards() {
+        let cell = DetailPhotoCell(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        cell.layoutIfNeeded()
+
+        cell.handleDoubleTap(UITapGestureRecognizer())
+        cell.imageView.image = solidImage(CGSize(width: 1640, height: 2058))
+        cell.layoutIfNeeded()
+
+        // 应按完整显示排版：宽度占满屏幕，高度按比例缩小，而不是铺满高度。
+        XCTAssertEqual(cell.imageView.bounds.width, 393, accuracy: 0.5)
+        XCTAssertEqual(cell.imageView.bounds.height, 393 * 2058 / 1640, accuracy: 0.5)
+        XCTAssertEqual(cell.scrollView.zoomScale, 1, accuracy: 0.001)
+    }
+
+    func testMaximumZoomFollowsOriginalArrivingWhileZoomed() {
+        let cell = DetailPhotoCell(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        cell.imageView.image = solidImage(CGSize(width: 400, height: 500))
+        cell.layoutIfNeeded()
+        XCTAssertEqual(cell.scrollView.maximumZoomScale, 4, accuracy: 0.001)
+
+        cell.scrollView.setZoomScale(2.5, animated: false)
+        // 缩略图放大后清晰原图才到，上限要按原图分辨率放宽，且不影响当前倍数。
+        cell.imageView.image = solidImage(CGSize(width: 2358, height: 2948))
+        cell.setNeedsLayout()
+        cell.layoutIfNeeded()
+
+        XCTAssertEqual(cell.scrollView.zoomScale, 2.5, accuracy: 0.001)
+        XCTAssertEqual(cell.scrollView.maximumZoomScale, 6, accuracy: 0.01)
+
+        cell.imageView.image = nil
+        cell.prepareForReuse()
+        XCTAssertEqual(cell.scrollView.maximumZoomScale, 4, accuracy: 0.001)
+    }
+
+    private func solidImage(_ size: CGSize) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.gray.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+    }
+
     func testZoomViewKeepsDetailImageDimmedAndDropsStyleWhenOpening() {
         let source = fixture(
             url: URL(string: "https://www.nodeseek.com/a.png")!,
