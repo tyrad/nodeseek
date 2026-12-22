@@ -59,10 +59,10 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         // 黑白主题：选中用文字色，未选中用次级文字色
         tabBar.tintColor = .label
         tabBar.unselectedItemTintColor = .secondaryLabel
-        applyVerticalTabBarTint()
+        updateTabBarAppearance()
         if #available(iOS 27.1, *) {
             registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
-                self.applyVerticalTabBarTint()
+                self.updateTabBarAppearance()
             }
         }
         observeNotificationUnreadCount()
@@ -80,12 +80,19 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
 
     /// 竖排 Tab 栏（iPhone Duo 外屏等）不认 tabBar.tintColor，选中项会变成默认蓝色，只能从根视图继承。
     /// 根视图着色会传给各页面默认着色的控件，所以只在竖排时设置。
-    private func applyVerticalTabBarTint() {
+    private func updateTabBarAppearance() {
         var usesVerticalBar = false
         if #available(iOS 27.1, *) {
             usesVerticalBar = traitCollection.verticalBarEdge != .unspecified
         }
         view.tintColor = usesVerticalBar ? .label : nil
+        if #available(iOS 26.0, *), traitCollection.userInterfaceIdiom == .phone {
+            if !usesVerticalBar, selectedViewController is PostListViewController {
+                tabBarMinimizeBehavior = layoutSettings.minimizesHomeTabBar ? .onScrollDown : .never
+            } else {
+                tabBarMinimizeBehavior = .automatic
+            }
+        }
     }
 
     @objc private func mailBadgeSettingChanged() {
@@ -101,14 +108,14 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        updateTabBarAppearance()
         syncNavigationItemWithSelectedTab()
     }
 
     func select(_ item: MainTabItem) {
         guard let index = tabItems.firstIndex(of: item) else { return }
         selectedIndex = index
-        syncNavigationItemWithSelectedTab()
-        syncNavigationBarVisibility()
+        syncBarsAfterTabSelection()
     }
 
     func applyNotificationUnreadCount(_ unreadCount: NodeSeekNotificationUnreadCount) {
@@ -154,8 +161,7 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         if let selectedItem, let index = items.firstIndex(of: selectedItem) {
             selectedIndex = index
         }
-        syncNavigationItemWithSelectedTab()
-        syncNavigationBarVisibility()
+        syncBarsAfterTabSelection()
         if let latestUnreadCount {
             applyNotificationUnreadCount(latestUnreadCount)
         }
@@ -173,6 +179,11 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        syncBarsAfterTabSelection()
+    }
+
+    private func syncBarsAfterTabSelection() {
+        if isViewLoaded { updateTabBarAppearance() }
         syncNavigationItemWithSelectedTab()
         syncNavigationBarVisibility()
     }

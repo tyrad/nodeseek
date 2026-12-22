@@ -112,6 +112,7 @@ final class AppNavigationLayoutSettings {
         static let layout = "appNavigationLayout.layout"
         static let hasConfirmedChoice = "appNavigationLayout.hasConfirmedChoice"
         static let tabItems = "appNavigationLayout.tabItems"
+        static let minimizesHomeTabBar = "appNavigationLayout.minimizesHomeTabBar"
     }
 
     private let userDefaults: UserDefaults
@@ -152,6 +153,11 @@ final class AppNavigationLayoutSettings {
         guard normalized != tabItems else { return }
         userDefaults.set(normalized.map(\.rawValue), forKey: Keys.tabItems)
         NotificationCenter.default.post(name: Self.tabItemsDidChangeNotification, object: self)
+    }
+
+    var minimizesHomeTabBar: Bool {
+        get { userDefaults.bool(forKey: Keys.minimizesHomeTabBar) }
+        set { userDefaults.set(newValue, forKey: Keys.minimizesHomeTabBar) }
     }
 
     func markChoiceConfirmed() {

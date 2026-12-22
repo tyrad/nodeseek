@@ -389,6 +389,12 @@ class PostListViewController: UIViewController {
         case .tabs:
             tabStrip.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 12).isActive = true
             installComposeButton()
+            if #available(iOS 26.0, *), traitCollection.userInterfaceIdiom == .phone {
+                // 点击分类时选中项会先变化，等实际页面出现后再让底栏跟踪它的纵向列表。
+                pageContainerViewController.onListAppear = { [weak self] list in
+                    self?.setContentScrollView(list, for: .bottom)
+                }
+            }
             if #available(iOS 27.1, *) {
                 registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (self: Self, _) in
                     self.applyComposeEntryPlacement()

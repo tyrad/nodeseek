@@ -20,6 +20,7 @@ final class LayoutChooserViewController: UIViewController {
     private var cards: [AppNavigationLayout: LayoutOptionCard] = [:]
     private let footnoteLabel = UILabel()
     private let tabItemsRow = TabItemsSummaryRow()
+    private let minimizeRow = UIStackView()
     private let tabItemsFootnoteLabel = UILabel()
     private var scrollBottomToViewConstraint: NSLayoutConstraint?
     private var scrollBottomToConfirmConstraint: NSLayoutConstraint?
@@ -143,6 +144,11 @@ final class LayoutChooserViewController: UIViewController {
             contentStack.setCustomSpacing(24, after: cardStack)
             contentStack.addArrangedSubview(tabItemsRow)
             contentStack.setCustomSpacing(8, after: tabItemsRow)
+            if #available(iOS 26.0, *), traitCollection.userInterfaceIdiom == .phone {
+                setupMinimizeRow()
+                contentStack.addArrangedSubview(minimizeRow)
+                contentStack.setCustomSpacing(8, after: minimizeRow)
+            }
             contentStack.addArrangedSubview(tabItemsFootnoteLabel)
         }
 
@@ -151,8 +157,8 @@ final class LayoutChooserViewController: UIViewController {
 
         let topInset: CGFloat = mode == .upgradePrompt ? 28 : 12
         var constraints = [
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
 
             contentStack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: 20),
@@ -200,6 +206,37 @@ final class LayoutChooserViewController: UIViewController {
         NSLayoutConstraint.activate(constraints)
     }
 
+    private func setupMinimizeRow() {
+        let label = UILabel()
+        label.text = NSLocalizedString("layout.minimizeHomeTabBar", comment: "")
+        label.font = AppTypography.font(.body)
+        label.textColor = ReadingColors.text
+        label.numberOfLines = 0
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        label.isAccessibilityElement = false
+
+        let toggle = UISwitch()
+        toggle.setContentCompressionResistancePriority(.required, for: .horizontal)
+        toggle.setContentHuggingPriority(.required, for: .horizontal)
+        toggle.isOn = settings.minimizesHomeTabBar
+        toggle.accessibilityIdentifier = "layout-minimize-home-tab-bar"
+        toggle.accessibilityLabel = label.text
+        toggle.addAction(UIAction { [weak self] action in
+            guard let toggle = action.sender as? UISwitch else { return }
+            self?.settings.minimizesHomeTabBar = toggle.isOn
+        }, for: .valueChanged)
+
+        minimizeRow.alignment = .center
+        minimizeRow.spacing = 12
+        minimizeRow.isLayoutMarginsRelativeArrangement = true
+        minimizeRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 14)
+        minimizeRow.backgroundColor = .secondarySystemGroupedBackground
+        minimizeRow.layer.cornerRadius = 12
+        minimizeRow.layer.cornerCurve = .continuous
+        minimizeRow.addArrangedSubview(label)
+        minimizeRow.addArrangedSubview(toggle)
+    }
+
     private func applySelection() {
         for (layout, card) in cards {
             card.isSelected = layout == selectedLayout
@@ -218,6 +255,7 @@ final class LayoutChooserViewController: UIViewController {
     private func applySettingsSelection() {
         let showsTabItems = selectedLayout == .tabs
         tabItemsRow.isHidden = !showsTabItems
+        minimizeRow.isHidden = !showsTabItems
         tabItemsFootnoteLabel.isHidden = !showsTabItems
 
         let needsConfirm = selectedLayout != settings.layout

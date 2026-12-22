@@ -19,6 +19,7 @@ protocol PostPageContainerViewControllerDelegate: AnyObject {
 final class PostPageContainerViewController: UIViewController {
 
     weak var eventDelegate: PostPageContainerViewControllerDelegate?
+    var onListAppear: ((UIScrollView) -> Void)?
     /// 当前分类列表的纵向滚动，用于首页悬浮按钮跟随滚动显隐。
     var onListScroll: ((UIScrollView) -> Void)?
 
@@ -71,6 +72,10 @@ final class PostPageContainerViewController: UIViewController {
                     delegate: self
                 )
                 newHosts[category] = host
+                host.onListAppear = { [weak self, weak host] list in
+                    guard let self, currentCategory == category, hostViewControllers[category] === host else { return }
+                    onListAppear?(list)
+                }
                 host.onListScroll = { [weak self] scrollView in
                     self?.onListScroll?(scrollView)
                 }

@@ -42,6 +42,7 @@ final class PostListView: UIView {
     private let compactsViewCount: Bool
 
     private let tableView = UITableView(frame: .zero, style: .plain)
+    var scrollView: UIScrollView { tableView }
     private let refreshControl = UIRefreshControl()
     private var displayMode: DisplayMode = .content
     private var items: [PostListItem] = []

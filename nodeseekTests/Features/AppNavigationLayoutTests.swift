@@ -81,6 +81,46 @@ struct AppNavigationLayoutTests {
         #expect(settings.hasConfirmedChoice)
     }
 
+    @Test func homeTabBarMinimizationIsOptInAndOnlyAppliesToHome() throws {
+        guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppNavigationLayoutSettings(userDefaults: defaults)
+        let tabs = MainTabBarController(layoutSettings: settings)
+        tabs.loadViewIfNeeded()
+        if #available(iOS 27.1, *), tabs.traitCollection.verticalBarEdge != .unspecified {
+            #expect(tabs.tabBarMinimizeBehavior == .automatic)
+            return
+        }
+        let chooser = LayoutChooserViewController(mode: .settings, settings: settings)
+        let toggle = try #require(chooser.view.layoutTestView(identifier: "layout-minimize-home-tab-bar") as? UISwitch)
+        #expect(!toggle.isOn)
+        #expect(tabs.tabBarMinimizeBehavior == .never)
+
+        let row = try #require(toggle.superview)
+        let reading = try #require(chooser.view.layoutTestView(identifier: "layout-option-reading") as? LayoutOptionCard)
+        let multiTab = try #require(chooser.view.layoutTestView(identifier: "layout-option-tabs") as? LayoutOptionCard)
+        reading.sendActions(for: .touchUpInside)
+        #expect(row.isHidden)
+        multiTab.sendActions(for: .touchUpInside)
+        #expect(!row.isHidden)
+
+        tabs.select(.me)
+        toggle.isOn = true
+        toggle.sendActions(for: .valueChanged)
+        #expect(AppNavigationLayoutSettings(userDefaults: defaults).minimizesHomeTabBar)
+        tabs.select(.home)
+        #expect(tabs.tabBarMinimizeBehavior == .onScrollDown)
+        tabs.select(.me)
+        #expect(tabs.tabBarMinimizeBehavior == .automatic)
+
+        toggle.isOn = false
+        toggle.sendActions(for: .valueChanged)
+        tabs.select(.home)
+        #expect(tabs.tabBarMinimizeBehavior == .never)
+    }
+
     @Test func settingsChooserConfirmButtonDoesNotCoverContentOnSmallScreen() throws {
         let settings = makeSettings()
         settings.setLayout(.reading)

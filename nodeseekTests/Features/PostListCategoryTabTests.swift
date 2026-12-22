@@ -173,6 +173,36 @@ struct PostListCategoryTabTests {
         #expect(presenter.selectedCategories.isEmpty)
     }
 
+    @Test func bottomBarTracksOnlyTheVisibleCategoryAfterRapidTaps() async throws {
+        guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return }
+        let list = makePostListViewController(presenter: SpyPostListPresenter(), layout: .tabs)
+        list.loadViewIfNeeded()
+        list.renderCategories([.all, .daily, .tech], selected: .all)
+        let pages = list.pageContainerViewController
+        let all = try #require(pages.hostViewControllers[.all])
+        let tech = try #require(pages.hostViewControllers[.tech])
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = list
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+
+        try await waitForPostList { list.contentScrollView(for: .bottom) != nil }
+        let original = try #require(list.contentScrollView(for: .bottom) as? UITableView)
+        #expect(original.isDescendant(of: all.view))
+        pages.pager.select(.daily)
+        pages.pager.select(.tech)
+        try await waitForPostList(timeoutNanoseconds: 2_000_000_000) { !pages.pager.isTransitioning }
+        #expect(pages.currentCategory == .tech)
+        let current = try #require(list.contentScrollView(for: .bottom) as? UITableView)
+        #expect(current.isDescendant(of: tech.view))
+
+        // 旧页面迟到的回调不能把底栏切回之前的列表。
+        all.onListAppear?(original)
+        #expect(list.contentScrollView(for: .bottom) === current)
+    }
+
     @Test func rapidCategoryTapsFinishOnLastSelectedPage() async throws {
         let list = makePostListViewController(presenter: SpyPostListPresenter())
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
