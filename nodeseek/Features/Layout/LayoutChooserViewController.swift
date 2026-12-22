@@ -30,7 +30,7 @@ final class LayoutChooserViewController: UIViewController {
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule
-        configuration.title = "确认切换"
+        configuration.title = AppL10n.text("确认切换")
         configuration.setTitleFont(AppTypography.font(basePointSize: 17, weight: .semibold))
         let button = UIButton(configuration: configuration)
         button.accessibilityIdentifier = "layout-chooser-confirm-button"
@@ -50,7 +50,7 @@ final class LayoutChooserViewController: UIViewController {
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule
-        configuration.title = "开始使用"
+        configuration.title = AppL10n.text("开始使用")
         configuration.setTitleFont(AppTypography.font(basePointSize: 17, weight: .semibold))
         let button = UIButton(configuration: configuration)
         button.accessibilityIdentifier = "layout-chooser-start-button"
@@ -63,7 +63,7 @@ final class LayoutChooserViewController: UIViewController {
         self.settings = settings ?? .shared
         self.selectedLayout = self.settings.layout
         super.init(nibName: nil, bundle: nil)
-        title = "界面布局"
+        title = AppL10n.text("界面布局")
         if mode == .upgradePrompt {
             modalPresentationStyle = .fullScreen
             // 必须做出选择，不允许下滑关掉
@@ -88,18 +88,18 @@ final class LayoutChooserViewController: UIViewController {
         if mode == .upgradePrompt {
             navigationController?.setNavigationBarHidden(true, animated: animated)
         }
-        tabItemsRow.setSummary(settings.tabItems.map(\.title).joined(separator: "、"))
+        tabItemsRow.setSummary(settings.tabItems.map(\.title).joined(separator: AppL10n.text("、")))
     }
 
     private func setupUI() {
         let titleLabel = UILabel()
-        titleLabel.text = "选择浏览方式"
+        titleLabel.text = AppL10n.text("选择浏览方式")
         titleLabel.font = AppTypography.font(basePointSize: 30, weight: .bold)
         titleLabel.textColor = ReadingColors.text
         titleLabel.textAlignment = .center
 
         let subtitleLabel = UILabel()
-        subtitleLabel.text = "两种布局功能完全一样，\n以后可在设置里随时切换"
+        subtitleLabel.text = AppL10n.text("两种布局功能完全一样，\n以后可在设置里随时切换")
         subtitleLabel.font = AppTypography.font(basePointSize: 15)
         subtitleLabel.textColor = .secondaryLabel
         subtitleLabel.textAlignment = .center
@@ -129,7 +129,7 @@ final class LayoutChooserViewController: UIViewController {
             contentStack.addArrangedSubview(subtitleLabel)
             contentStack.setCustomSpacing(24, after: subtitleLabel)
         case .settings:
-            subtitleLabel.text = "选好后点“确认切换”，登录状态不受影响"
+            subtitleLabel.text = AppL10n.text("选好后点“确认切换”，登录状态不受影响")
             subtitleLabel.font = AppTypography.font(.footnote)
             contentStack.addArrangedSubview(subtitleLabel)
             contentStack.setCustomSpacing(16, after: subtitleLabel)
@@ -137,7 +137,7 @@ final class LayoutChooserViewController: UIViewController {
         contentStack.addArrangedSubview(cardStack)
         if mode == .settings {
             tabItemsRow.addTarget(self, action: #selector(tabItemsRowTapped), for: .touchUpInside)
-            tabItemsFootnoteLabel.text = "底部栏的调整会立即保存，切回阅读模式也会保留。"
+            tabItemsFootnoteLabel.text = AppL10n.text("底部栏的调整会立即保存，切回阅读模式也会保留。")
             tabItemsFootnoteLabel.font = AppTypography.font(.footnote)
             tabItemsFootnoteLabel.textColor = .secondaryLabel
             tabItemsFootnoteLabel.numberOfLines = 0
@@ -170,7 +170,7 @@ final class LayoutChooserViewController: UIViewController {
         switch mode {
         case .upgradePrompt:
             startButton.addTarget(self, action: #selector(startTapped), for: .touchUpInside)
-            footnoteLabel.text = "设置 › 阅读 › 界面布局 可再修改"
+            footnoteLabel.text = AppL10n.text("设置 › 显示 › 界面布局 可再修改")
             footnoteLabel.font = AppTypography.font(.footnote)
             footnoteLabel.textColor = .secondaryLabel
             footnoteLabel.textAlignment = .center
@@ -247,8 +247,8 @@ final class LayoutChooserViewController: UIViewController {
         }
         // 多 Tab 模式多一步自定义底部栏
         let isTabs = selectedLayout == .tabs
-        startButton.configuration?.title = isTabs ? "下一步" : "开始使用"
-        footnoteLabel.text = isTabs ? "下一步可自定义底部栏，也可直接跳过" : "设置 › 阅读 › 界面布局 可再修改"
+        startButton.configuration?.title = isTabs ? AppL10n.text("下一步") : AppL10n.text("开始使用")
+        footnoteLabel.text = isTabs ? AppL10n.text("下一步可自定义底部栏，也可直接跳过") : AppL10n.text("设置 › 显示 › 界面布局 可再修改")
     }
 
     /// 设置页：选中多 Tab 才显示底部栏行；选中项与当前布局不同时才显示“确认切换”。
@@ -450,7 +450,7 @@ final class TabItemsSummaryRow: UIControl {
         layer.cornerCurve = .continuous
 
         let titleLabel = UILabel()
-        titleLabel.text = "底部栏"
+        titleLabel.text = AppL10n.text("底部栏")
         titleLabel.font = AppTypography.font(.body)
         titleLabel.textColor = ReadingColors.text
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -494,6 +494,6 @@ final class TabItemsSummaryRow: UIControl {
 
     func setSummary(_ summary: String) {
         valueLabel.text = summary
-        accessibilityLabel = "底部栏，\(summary)"
+        accessibilityLabel = AppL10n.format("底部栏，%@", summary)
     }
 }

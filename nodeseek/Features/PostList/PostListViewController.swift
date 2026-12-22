@@ -148,7 +148,7 @@ class PostListViewController: UIViewController {
         button.tintColor = .label
         button.backgroundColor = .clear
         button.accessibilityIdentifier = "post-list-top-search-button"
-        button.accessibilityLabel = "搜索"
+        button.accessibilityLabel = AppL10n.text("搜索")
         button.isHidden = true
         button.configurationUpdateHandler = { updateButton in
             updateButton.alpha = updateButton.isHighlighted ? 0.72 : 1.0
@@ -588,7 +588,7 @@ class PostListViewController: UIViewController {
 
     func applyNotificationUnreadBadge(isVisible: Bool) {
         compactTopButtonUnreadBadgeView.isHidden = !isVisible
-        compactTopButton.accessibilityValue = isVisible ? "有未读通知" : nil
+        compactTopButton.accessibilityValue = isVisible ? AppL10n.text("有未读通知") : nil
     }
 
     private func applySearchEntryVisibility(animated: Bool) {
@@ -649,7 +649,7 @@ class PostListViewController: UIViewController {
             if navigationItem.rightBarButtonItem == nil {
                 // 图标和标题都给：竖排用图标，溢出菜单用标题。
                 let item = UIBarButtonItem(
-                    title: "发帖",
+                    title: AppL10n.text("发帖"),
                     image: UIImage(systemName: "square.and.pencil"),
                     primaryAction: UIAction { [weak self] _ in self?.composeButtonTapped() }
                 )

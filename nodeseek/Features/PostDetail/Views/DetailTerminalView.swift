@@ -25,15 +25,15 @@ final class DetailTerminalView: UIView {
         DetailImageDimmingView.install(on: imageView)
         imageView.accessibilityIdentifier = "detail-terminal-image"
         openButton.accessibilityIdentifier = "detail-terminal-open-report"
-        openButton.accessibilityLabel = "放大图片"
+        openButton.accessibilityLabel = AppL10n.text("放大图片")
         openButton.isEnabled = false
         openButton.addTarget(self, action: #selector(openReport), for: .touchUpInside)
         statusLabel.font = AppTypography.font(.caption1)
         statusLabel.textColor = .secondaryLabel
         statusLabel.numberOfLines = 2
         statusLabel.isAccessibilityElement = false
-        statusLabel.text = "正在生成报告图片…"
-        retryButton.setTitle("重试", for: .normal)
+        statusLabel.text = AppL10n.text("正在生成报告图片…")
+        retryButton.setTitle(AppL10n.text("重试"), for: .normal)
         retryButton.isHidden = true
         retryButton.addTarget(self, action: #selector(retry), for: .touchUpInside)
         [imageView, statusLabel, spinner, openButton, retryButton].forEach(addSubview)
@@ -101,7 +101,7 @@ final class DetailTerminalView: UIView {
     @objc private func retry() {
         failed = false
         retryButton.isHidden = true
-        statusLabel.text = "正在生成报告图片…"
+        statusLabel.text = AppL10n.text("正在生成报告图片…")
         startIfNeeded()
     }
 

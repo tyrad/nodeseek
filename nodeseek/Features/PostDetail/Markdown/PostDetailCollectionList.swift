@@ -332,7 +332,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             author = header.authorName
             badges = header.authorBadgeTexts
             showsRiskWarning = page.authorRiskWarningPostID == header.postID
-            time = header.metadataText
+            time = header.metadataText.map(PostListCategory.localizingCategories(in:))
             signature = header.signatureHTML
         case .comment(let index):
             let value = page.comments[index]

@@ -75,7 +75,7 @@ extension AppRouter: PushNotificationNavigating {
             )
             push(detail)
         case .checkin:
-            push(UserInfoWebViewController(profileURL: NodeSeekSite.boardURL, title: "签到"))
+            push(UserInfoWebViewController(profileURL: NodeSeekSite.boardURL, title: AppL10n.text("签到")))
         case let .webPage(url, title):
             push(UserProfileRouter.makeViewController(profileURL: url, title: title))
         case let .directMessage(peerID, name):

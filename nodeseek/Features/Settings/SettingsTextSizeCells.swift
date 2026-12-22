@@ -12,7 +12,7 @@ final class SettingsTextSizeAdjustmentCell: UITableViewCell {
 
     private let titleLabel: UILabel = {
         let label = UILabel()
-        label.text = "字体大小"
+        label.text = AppL10n.text("字体大小")
         label.font = AppTypography.font(exactPointSize: 17, weight: .regular)
         label.textColor = ReadingColors.text
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -174,7 +174,7 @@ final class SettingsTextSizePreviewCell: UITableViewCell {
         listAvatarView.layer.cornerRadius = PostListCellStyle.Avatar.cornerRadius
         listAvatarView.translatesAutoresizingMaskIntoConstraints = false
 
-        listTitleLabel.text = "节点列表字体调整预览，标题可自然换行"
+        listTitleLabel.text = AppL10n.text("节点列表字体调整预览，标题可自然换行")
         listTitleLabel.textColor = ReadingColors.text
         listTitleLabel.numberOfLines = 0
         listTitleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -225,12 +225,12 @@ final class SettingsTextSizePreviewCell: UITableViewCell {
         headerStack.spacing = 3
         headerStack.translatesAutoresizingMaskIntoConstraints = false
 
-        commentBodyLabel.text = "评论正文跟随同一套 App 内字号，预览会随滑块实时变化。"
+        commentBodyLabel.text = AppL10n.text("评论正文跟随同一套 App 内字号，预览会随滑块实时变化。")
         commentBodyLabel.textColor = ReadingColors.text
         commentBodyLabel.numberOfLines = 0
         commentBodyLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        commentActionLabel.text = "点赞  加鸡腿  回复"
+        commentActionLabel.text = AppL10n.text("点赞  加鸡腿  回复")
         commentActionLabel.textColor = .secondaryLabel
         commentActionLabel.numberOfLines = 0
         commentActionLabel.translatesAutoresizingMaskIntoConstraints = false

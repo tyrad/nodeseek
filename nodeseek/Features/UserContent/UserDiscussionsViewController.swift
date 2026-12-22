@@ -31,7 +31,7 @@ final class UserDiscussionsViewController: UIViewController {
     /// 不传 uid 时取当前账号，供侧边栏「我的」入口使用
     init(
         uid: Int? = nil,
-        title: String = "帖子",
+        title: String = AppL10n.text("帖子"),
         client: NodeSeekUserContentClient? = nil,
         currentAccountStore: CurrentAccountStore = .shared
     ) {
@@ -279,6 +279,6 @@ enum UserContentViewError: LocalizedError {
     case missingUID
 
     var errorDescription: String? {
-        "未获取到账号 UID，请重新登录后再试"
+        AppL10n.text("未获取到账号 UID，请重新登录后再试")
     }
 }

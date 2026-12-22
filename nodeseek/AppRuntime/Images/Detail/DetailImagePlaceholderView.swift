@@ -18,7 +18,7 @@ final class DetailImagePlaceholderView: UIView {
         accessibilityIdentifier = "detail-image-placeholder"
         iconView.tintColor = .secondaryLabel
         iconView.contentMode = .scaleAspectFit
-        label.text = "图片加载失败"
+        label.text = AppL10n.text("图片加载失败")
         label.font = AppTypography.font(exactPointSize: 13)
         label.textColor = .secondaryLabel
         addSubview(iconView)
@@ -30,7 +30,7 @@ final class DetailImagePlaceholderView: UIView {
 
     func showFailure(_ failed: Bool) {
         hasFailed = failed
-        accessibilityLabel = failed ? "图片加载失败" : "图片加载中"
+        accessibilityLabel = failed ? AppL10n.text("图片加载失败") : AppL10n.text("图片加载中")
         setNeedsLayout()
     }
 

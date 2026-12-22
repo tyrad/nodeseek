@@ -292,18 +292,18 @@ enum NodeSeekNotificationClientError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidData:
-            return "通知数据读取失败，请稍后刷新。"
+            return AppL10n.text("通知数据读取失败，请稍后刷新。")
         case .sessionExpired, .httpStatus(401):
             return NSLocalizedString("登录状态已失效，请重新登录。", comment: "")
         case .httpStatus(let status):
             switch status {
-            case 403: return "暂时无法访问通知，请在网页中确认访问状态。"
-            case 429: return "操作过于频繁，请稍后再试。"
-            case 500...599: return "通知服务暂时不可用，请稍后再试。"
-            default: return "通知请求失败，请稍后重试。"
+            case 403: return AppL10n.text("暂时无法访问通知，请在网页中确认访问状态。")
+            case 429: return AppL10n.text("操作过于频繁，请稍后再试。")
+            case 500...599: return AppL10n.text("通知服务暂时不可用，请稍后再试。")
+            default: return AppL10n.text("通知请求失败，请稍后重试。")
             }
         case .unsuccessfulResponse(let message):
-            return (message?.isEmpty == false ? message : nil) ?? "通知操作失败，请稍后重试。"
+            return (message?.isEmpty == false ? message : nil) ?? AppL10n.text("通知操作失败，请稍后重试。")
         }
     }
 }

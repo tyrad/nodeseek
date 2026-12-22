@@ -30,7 +30,7 @@ struct PostDetailAuthorFilter: Equatable {
     }
 
     var bannerText: String {
-        isPoster ? "只看楼主的回复" : "只看 \(authorName) 的回复"
+        isPoster ? AppL10n.text("只看楼主的回复") : AppL10n.format("只看 %@ 的回复", authorName)
     }
 
     func matches(_ comment: Comment) -> Bool {

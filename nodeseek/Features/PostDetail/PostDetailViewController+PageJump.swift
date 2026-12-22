@@ -96,8 +96,8 @@ extension PostDetailViewController {
         let title = "\(page) / \(total)"
         if pageIndicatorButton.configuration?.title != title {
             pageIndicatorButton.configuration?.title = title
-            pageIndicatorButton.accessibilityLabel = "第 \(page) 页，共 \(total) 页"
-            pageIndicatorButton.accessibilityHint = "打开页码面板跳页"
+            pageIndicatorButton.accessibilityLabel = AppL10n.format("第 %1$@ 页，共 %2$@ 页", page, total)
+            pageIndicatorButton.accessibilityHint = AppL10n.text("打开页码面板跳页")
         }
         setPageIndicatorVisible(true)
     }

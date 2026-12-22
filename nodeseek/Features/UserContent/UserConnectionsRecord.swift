@@ -4,8 +4,8 @@ nonisolated enum UserConnectionKind: String, CaseIterable, Sendable {
     case following = "follow"
     case followers = "fans"
 
-    var title: String { self == .following ? "关注" : "被关注" }
-    var emptyText: String { self == .following ? "还没有关注任何人" : "暂无被关注用户" }
+    var title: String { self == .following ? AppL10n.text("关注") : AppL10n.text("被关注") }
+    var emptyText: String { self == .following ? AppL10n.text("还没有关注任何人") : AppL10n.text("暂无被关注用户") }
 }
 
 nonisolated struct UserConnectionRecord: Decodable, Equatable, Sendable {
@@ -76,7 +76,7 @@ final class UserConnectionsViewModel {
             state.hasLoaded = true
         } catch {
             guard generations[kind] == token, !Task.isCancelled else { return }
-            state.errorMessage = "\(kind.title)列表加载失败"
+            state.errorMessage = AppL10n.format("%@列表加载失败", kind.title)
         }
         state.isLoading = false
         states[kind] = state

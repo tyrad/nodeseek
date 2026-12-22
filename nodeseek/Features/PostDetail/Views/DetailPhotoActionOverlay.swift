@@ -23,7 +23,7 @@ final class DetailPhotoActionOverlay: UIView, JXPhotoBrowserOverlay {
         configuration.cornerStyle = .capsule
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
         button.configuration = configuration
-        button.accessibilityLabel = "图片操作"
+        button.accessibilityLabel = AppL10n.text("图片操作")
         button.accessibilityIdentifier = "detail-photo-action-button"
         button.addTarget(self, action: #selector(buttonTapped), for: .touchUpInside)
         button.translatesAutoresizingMaskIntoConstraints = false

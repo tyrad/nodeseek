@@ -70,8 +70,8 @@ extension PostDetailViewController: PostDetailViewProtocol {
         pendingPageJumpScroll = false
         pendingPageJumpScrollsToEnd = false
         hideLoadingSkeleton()
-        let alert = UIAlertController(title: "错误", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "确定", style: .default))
+        let alert = UIAlertController(title: AppL10n.text("错误"), message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("确定"), style: .default))
         present(alert, animated: true)
     }
 
@@ -210,7 +210,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
 
     func setFavoriteSubmitting(_ isSubmitting: Bool) {
         guard isSubmitting else { return }
-        showProgressToast(message: "正在处理")
+        showProgressToast(message: AppL10n.text("正在处理"))
     }
 
     func render(detail: PostDetail) {
@@ -361,13 +361,13 @@ extension PostDetailViewController: PostDetailViewProtocol {
         var configuration = inlineReplySendButton.configuration ?? UIButton.Configuration.plain()
         configuration.showsActivityIndicator = isSubmitting
         configuration.image = nil
-        configuration.title = isSubmitting ? nil : "发送"
+        configuration.title = isSubmitting ? nil : AppL10n.text("发送")
         configuration.baseForegroundColor = PostDetailReplySendButtonStyle.foregroundColor
         configuration.background.backgroundColor = PostDetailReplySendButtonStyle.backgroundColor
         configuration.setTitleFont(PostDetailReplySendButtonStyle.font)
         configuration.activityIndicatorColorTransformer = PostDetailReplySendButtonStyle.activityIndicatorColorTransformer
         inlineReplySendButton.configuration = configuration
-        inlineReplySendButton.accessibilityLabel = isSubmitting ? "正在发送评论" : "发送"
+        inlineReplySendButton.accessibilityLabel = isSubmitting ? AppL10n.text("正在发送评论") : AppL10n.text("发送")
         replyTextView.isEditable = !isSubmitting
         updateReplyEditorSize()
         inlineReplySendButton.isEnabled = true
@@ -391,7 +391,7 @@ extension PostDetailViewController: PostDetailViewProtocol {
         let existing = currentHeaderContent
         let headerContent = PostDetailHeaderContent(
             postID: existing?.postID ?? "login-required",
-            title: existing?.title ?? "需要登录",
+            title: existing?.title ?? AppL10n.text("需要登录"),
             authorName: existing?.authorName ?? "NodeSeek",
             avatarURL: existing?.avatarURL,
             metadataText: existing?.metadataText,

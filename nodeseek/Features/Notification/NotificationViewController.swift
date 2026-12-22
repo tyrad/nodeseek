@@ -65,7 +65,7 @@ final class NotificationViewController: UIViewController {
         self.directMessages = directMessages
         self.peerReadSettings = peerReadSettings
         super.init(nibName: nil, bundle: nil)
-        title = "通知"
+        title = AppL10n.text("通知")
     }
 
     required init?(coder: NSCoder) {
@@ -217,7 +217,7 @@ final class NotificationViewController: UIViewController {
             target: self,
             action: #selector(openInBrowserTapped)
         )
-        browserButton.accessibilityLabel = "在浏览器打开"
+        browserButton.accessibilityLabel = AppL10n.text("在浏览器打开")
         self.browserButton = browserButton
 
         let markAllButton = UIBarButtonItem(
@@ -360,7 +360,7 @@ final class NotificationViewController: UIViewController {
                 showLoginRequired(showToast: false)
             } catch {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
-                showError(UserFacingError.message(for: error, fallback: "通知加载失败，请稍后刷新。"), tab: tab, token: token)
+                showError(UserFacingError.message(for: error, fallback: AppL10n.text("通知加载失败，请稍后刷新。")), tab: tab, token: token)
             }
         }
     }
@@ -555,7 +555,7 @@ final class NotificationViewController: UIViewController {
             let failures = failedTabs.filter { !cleared.contains($0.tab) }.map { failure in
                 String.localizedStringWithFormat(
                     NSLocalizedString("notification.markAll.failure", comment: ""),
-                    NSLocalizedString(failure.tab.title, comment: "通知分类"),
+                    failure.tab.title,
                     NotificationMarkViewedFailureMessage.toast(for: failure.error)
                 )
             }
@@ -684,7 +684,7 @@ final class NotificationViewController: UIViewController {
                     confirmedReadIDs[tab, default: []].formUnion(submitIDs)
                     submitIDs.forEach { markRecordLocally(id: $0, tab: tab) }
                     AppLog.info(.service, "\(NotificationReadTrace.label) 本地已读 records=\(submitIDs), after={\(unreadCount.debugSummary)}")
-                    if showFailure { BottomToast.show("已标为已读", in: view) }
+                    if showFailure { BottomToast.show(AppL10n.text("已标为已读"), in: view) }
                     refreshUnreadCountAfterReadStateChange()
                 } catch NodeSeekNotificationClientError.sessionExpired {
                     showLoginRequired()
@@ -696,7 +696,7 @@ final class NotificationViewController: UIViewController {
                         // 整个分类已无未读，这几条必然已读，按成功处理。
                         confirmedReadIDs[tab, default: []].formUnion(submitIDs)
                         submitIDs.forEach { markRecordLocally(id: $0, tab: tab) }
-                        if showFailure { BottomToast.show("已标为已读", in: view) }
+                        if showFailure { BottomToast.show(AppL10n.text("已标为已读"), in: view) }
                         markCurrentAccountNotificationStateStale()
                         return
                     }
@@ -947,7 +947,7 @@ private final class NotificationLoginPromptView: UIStackView {
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 34, weight: .regular)
         iconView.tintColor = .tertiaryLabel
 
-        titleLabel.text = "登录后查看通知"
+        titleLabel.text = AppL10n.text("登录后查看通知")
         titleLabel.textColor = ReadingColors.text
 
         messageLabel.textColor = .secondaryLabel
@@ -955,7 +955,7 @@ private final class NotificationLoginPromptView: UIStackView {
         messageLabel.numberOfLines = 0
 
         var configuration = UIButton.Configuration.filled()
-        configuration.title = "登录"
+        configuration.title = AppL10n.text("登录")
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule

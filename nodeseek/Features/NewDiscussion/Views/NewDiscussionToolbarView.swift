@@ -32,13 +32,13 @@ final class NewDiscussionToolbarView: UIView {
 
         var accessibilityLabel: String {
             switch self {
-            case .keyboard: return "文字键盘"
-            case .photo: return "插入图片"
-            case .sticker: return "表情"
-            case .format: return "格式"
-            case .link: return "插入链接"
-            case .preview: return "预览"
-            case .dismissKeyboard: return "收起键盘"
+            case .keyboard: return AppL10n.text("文字键盘")
+            case .photo: return AppL10n.text("插入图片")
+            case .sticker: return AppL10n.text("表情")
+            case .format: return AppL10n.text("格式")
+            case .link: return AppL10n.text("插入链接")
+            case .preview: return AppL10n.text("预览")
+            case .dismissKeyboard: return AppL10n.text("收起键盘")
             }
         }
     }
@@ -131,7 +131,7 @@ final class NewDiscussionToolbarView: UIView {
     /// 预览是动作而不是格式，用带文字的小胶囊和左边的图标区分开。
     private func makePreviewButton() -> UIButton {
         var configuration = UIButton.Configuration.plain()
-        configuration.title = "预览"
+        configuration.title = AppL10n.text("预览")
         configuration.image = UIImage(systemName: Item.preview.symbolName)
         configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
         configuration.imagePadding = 4

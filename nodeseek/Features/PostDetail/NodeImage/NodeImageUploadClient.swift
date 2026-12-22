@@ -92,11 +92,11 @@ enum NodeImageUploadError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "NodeImage 返回异常。"
+            return AppL10n.text("NodeImage 返回异常。")
         case .uploadFailed(let message):
             return message
         case .missingImageURL:
-            return "NodeImage 未返回图片链接。"
+            return AppL10n.text("NodeImage 未返回图片链接。")
         }
     }
 }
@@ -133,7 +133,7 @@ struct NodeImageUploadClient: NodeImageUploading {
         }
         guard (200..<300).contains(httpResponse.statusCode) else {
             let message = NodeImageUploadResponseParser.errorMessage(from: responseData)
-                ?? "NodeImage 上传失败，状态码 \(httpResponse.statusCode)。"
+                ?? AppL10n.format("NodeImage 上传失败，状态码 %@。", httpResponse.statusCode)
             throw NodeImageUploadError.uploadFailed(message)
         }
 

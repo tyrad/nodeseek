@@ -14,7 +14,7 @@ final class NewDiscussionWebViewController: BaseWebViewController {
     private var hasPresentedLoginRequiredHint = false
 
     override var moreMenuAccessibilityLabel: String {
-        "发帖页更多操作"
+        AppL10n.text("发帖页更多操作")
     }
 
     init(
@@ -23,7 +23,7 @@ final class NewDiscussionWebViewController: BaseWebViewController {
     ) {
         super.init(
             initialURL: targetURL,
-            pageTitle: "发帖",
+            pageTitle: AppL10n.text("发帖"),
             automaticallyLoadsPage: automaticallyLoadsPage
         )
     }
@@ -55,9 +55,9 @@ final class NewDiscussionWebViewController: BaseWebViewController {
         hasPresentedLoginRequiredHint = true
         AppLog.warning(.webView, "发帖页准备展示登录提示: message=\(message)")
 
-        let alert = UIAlertController(title: "需要登录", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "去登录", style: .default) { [weak self] _ in
+        let alert = UIAlertController(title: AppL10n.text("需要登录"), message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("去登录"), style: .default) { [weak self] _ in
             let loginViewController = LoginWebViewController()
             if let navigationController = self?.navigationController {
                 navigationController.pushViewController(loginViewController, animated: true)
@@ -150,6 +150,6 @@ final class NewDiscussionWebViewController: BaseWebViewController {
     static func loginRequiredMessage(statusCode: Int?, responseText: String) -> String? {
         guard statusCode == 404 else { return nil }
         guard responseText.uppercased().contains("USER NOT FOUND") else { return nil }
-        return "用户可能还未登录，请先登录。"
+        return AppL10n.text("用户可能还未登录，请先登录。")
     }
 }

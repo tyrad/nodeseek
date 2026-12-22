@@ -67,19 +67,19 @@ final class NodeSeekVoteAPIClient: NodeSeekVoteServing {
             guard (200..<300).contains(response.statusCode) else {
                 if response.statusCode == 401 { throw VoteAuthenticationError.loginRequired }
                 let message = (try? JSONDecoder().decode(NodeSeekVoteResponse.self, from: data))?.message
-                throw NodeSeekVoteError(message: message ?? "无法读取投票，请稍后重新进入页面。")
+                throw NodeSeekVoteError(message: message ?? AppL10n.text("无法读取投票，请稍后重新进入页面。"))
             }
             result = data
         }
         try Task.checkCancellation()
         let decoded = try JSONDecoder().decode(NodeSeekVoteResponse.self, from: result)
         guard decoded.success else {
-            throw NodeSeekVoteError(message: decoded.message ?? "无法读取投票，请稍后重新进入页面。")
+            throw NodeSeekVoteError(message: decoded.message ?? AppL10n.text("无法读取投票，请稍后重新进入页面。"))
         }
         guard let vote = decoded.vote, vote.id == id, !vote.items.isEmpty,
               Set(vote.items.map(\.vote_item_id)).count == vote.items.count,
               vote.items.allSatisfy({ $0.vote_item_id > 0 && ($0.count ?? 0) >= 0 }) else {
-            throw NodeSeekVoteError(message: "投票数据不完整，请稍后重新进入页面。")
+            throw NodeSeekVoteError(message: AppL10n.text("投票数据不完整，请稍后重新进入页面。"))
         }
         AppLog.info(.service, "投票读取完成: id=\(id), elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
         return vote
@@ -133,7 +133,7 @@ final class NodeSeekVoteAPIClient: NodeSeekVoteServing {
         }
         guard result["ok"] as? Bool == true,
               let body = result["body"] as? String, let data = body.data(using: .utf8) else {
-            throw NodeSeekVoteError(message: result["message"] as? String ?? "投票请求失败，请检查登录状态后重新进入页面。")
+            throw NodeSeekVoteError(message: result["message"] as? String ?? AppL10n.text("投票请求失败，请检查登录状态后重新进入页面。"))
         }
         return data
     }

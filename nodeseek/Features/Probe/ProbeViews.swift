@@ -278,17 +278,17 @@ final class ProbeStatusView: UIView {
             return
         case (_, .online):
             color = .systemGreen
-            label.text = showsText ? "在线" : nil
+            label.text = showsText ? AppL10n.text("在线") : nil
             label.textColor = .secondaryLabel
         case (_, .offline):
             color = .systemRed
-            label.text = showsText ? "离线" : nil
+            label.text = showsText ? AppL10n.text("离线") : nil
             label.textColor = .systemRed
         }
         isHidden = false
         dot.backgroundColor = color
         halo.backgroundColor = color.withAlphaComponent(0.22)
-        accessibilityLabel = availability == .online ? "在线" : "离线"
+        accessibilityLabel = availability == .online ? AppL10n.text("在线") : AppL10n.text("离线")
         isAccessibilityElement = true
     }
 }
@@ -372,8 +372,8 @@ final class ProbeFilterChipsView: UIView {
 
     private func updateSortButton() {
         sortButton.configuration = makeSortConfiguration(showsTitle: sortShowsTitle)
-        sortButton.accessibilityLabel = "排序：\(sort.title)"
-        sortButton.menu = UIMenu(title: "排序", children: ProbeListSort.allCases.map { option in
+        sortButton.accessibilityLabel = AppL10n.format("排序：%@", sort.title)
+        sortButton.menu = UIMenu(title: AppL10n.text("排序"), children: ProbeListSort.allCases.map { option in
             UIAction(title: option.title, state: option == sort ? .on : .off) { [weak self] _ in self?.onSort?(option) }
         })
     }

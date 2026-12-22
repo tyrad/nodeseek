@@ -46,6 +46,18 @@ nonisolated enum PostListCategory: String, CaseIterable, Codable, Sendable {
     ]
 
     var title: String {
+        NSLocalizedString(siteTitle, tableName: "Search", comment: "")
+    }
+
+    /// 把网站文字里的板块名换成界面语言，识别不了的原样返回；支持「时间 · 板块」这样的组合。
+    static func localizingCategories(in siteText: String) -> String {
+        siteText.components(separatedBy: " · ").map { part in
+            allCases.first { $0.siteTitle == part }?.title ?? part
+        }.joined(separator: " · ")
+    }
+
+    /// 网站上的板块原名，用来和页面文字匹配，不随界面语言变化。
+    var siteTitle: String {
         switch self {
         case .all: return "全部"
         case .award: return "推荐阅读"

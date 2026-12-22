@@ -15,7 +15,7 @@ final class NodeSeekWebViewController: BaseWebViewController {
     init(url: URL, automaticallyLoadsPage: Bool = true) {
         super.init(
             initialURL: url,
-            pageTitle: "网页",
+            pageTitle: AppL10n.text("网页"),
             automaticallyLoadsPage: automaticallyLoadsPage
         )
     }

@@ -70,14 +70,14 @@ final class PostListSideMenuViewController: UIViewController {
         imageView.layer.cornerRadius = SideMenuLayout.avatarSize / 2
         imageView.isUserInteractionEnabled = true
         imageView.accessibilityIdentifier = "post-list-side-menu-avatar"
-        imageView.accessibilityLabel = "用户头像"
+        imageView.accessibilityLabel = AppL10n.text("用户头像")
         imageView.translatesAutoresizingMaskIntoConstraints = false
         return imageView
     }()
 
     private let nameLabel: UILabel = {
         let label = UILabel()
-        label.text = "未登录"
+        label.text = AppL10n.text("未登录")
         label.textColor = ReadingColors.text
         label.numberOfLines = 1
         label.lineBreakMode = .byTruncatingTail
@@ -88,7 +88,7 @@ final class PostListSideMenuViewController: UIViewController {
 
     private let statsLabel: UILabel = {
         let label = UILabel()
-        label.text = "登录后同步账号信息"
+        label.text = AppL10n.text("登录后同步账号信息")
         label.textColor = .secondaryLabel
         label.numberOfLines = 2
         label.lineBreakMode = .byTruncatingTail
@@ -101,7 +101,7 @@ final class PostListSideMenuViewController: UIViewController {
         let button = UIButton(type: .custom)
         button.backgroundColor = .clear
         button.accessibilityIdentifier = "post-list-side-menu-account-header-button"
-        button.accessibilityLabel = "登录账号"
+        button.accessibilityLabel = AppL10n.text("登录账号")
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
@@ -123,31 +123,31 @@ final class PostListSideMenuViewController: UIViewController {
     }()
 
     private let postsEntryButton: UIButton = {
-        let button = PostListSideMenuViewController.makeExtensionEntryButton(label: "帖子", systemImageName: "list.bullet")
+        let button = PostListSideMenuViewController.makeExtensionEntryButton(label: AppL10n.text("帖子"), systemImageName: "list.bullet")
         button.accessibilityIdentifier = "post-list-side-menu-extension-posts-button"
         return button
     }()
 
     private let commentsEntryButton: UIButton = {
-        let button = PostListSideMenuViewController.makeExtensionEntryButton(label: "评论", systemImageName: "bubble.left")
+        let button = PostListSideMenuViewController.makeExtensionEntryButton(label: AppL10n.text("评论"), systemImageName: "bubble.left")
         button.accessibilityIdentifier = "post-list-side-menu-extension-comments-button"
         return button
     }()
 
     private let favoritesEntryButton: UIButton = {
-        let button = PostListSideMenuViewController.makeExtensionEntryButton(label: "收藏", systemImageName: "bookmark")
+        let button = PostListSideMenuViewController.makeExtensionEntryButton(label: AppL10n.text("收藏"), systemImageName: "bookmark")
         button.accessibilityIdentifier = "post-list-side-menu-extension-favorites-button"
         return button
     }()
 
     private let settingsButton: UIButton = {
-        let button = PostListSideMenuViewController.makeMenuButton(title: "设置", systemImageName: "gearshape")
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("设置"), systemImageName: "gearshape")
         button.accessibilityIdentifier = "post-list-side-menu-settings-button"
         return button
     }()
 
     private let probeButton: UIButton = {
-        let button = PostListSideMenuViewController.makeMenuButton(title: "探针", systemImageName: "server.rack")
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("探针"), systemImageName: "server.rack")
         button.accessibilityIdentifier = "post-list-side-menu-probe-button"
         return button
     }()
@@ -159,7 +159,7 @@ final class PostListSideMenuViewController: UIViewController {
     }()
 
     private let recentVisitedButton: UIButton = {
-        let button = PostListSideMenuViewController.makeMenuButton(title: "最近浏览", systemImageName: "clock.arrow.circlepath")
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("最近浏览"), systemImageName: "clock.arrow.circlepath")
         button.accessibilityIdentifier = "post-list-side-menu-recent-visited-button"
         return button
     }()
@@ -171,25 +171,25 @@ final class PostListSideMenuViewController: UIViewController {
     }()
 
     private let searchButton: UIButton = {
-        let button = PostListSideMenuViewController.makeMenuButton(title: "搜一搜", systemImageName: "magnifyingglass")
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("搜一搜"), systemImageName: "magnifyingglass")
         button.accessibilityIdentifier = "post-list-side-menu-search-button"
         return button
     }()
 
     private let newDiscussionButton: UIButton = {
-        let button = PostListSideMenuViewController.makeMenuButton(title: "发帖", systemImageName: "square.and.pencil")
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("发帖"), systemImageName: "square.and.pencil")
         button.accessibilityIdentifier = "post-list-side-menu-new-discussion-button"
         return button
     }()
 
     private let checkInButton: UIButton = {
-        let button = PostListSideMenuViewController.makeMenuButton(title: "签到", systemImageName: "checkmark.seal")
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("签到"), systemImageName: "checkmark.seal")
         button.accessibilityIdentifier = "post-list-side-menu-check-in-button"
         return button
     }()
 
     private let notificationButton: UIButton = {
-        let button = PostListSideMenuViewController.makeMenuButton(title: "通知", systemImageName: "bell")
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("通知"), systemImageName: "bell")
         button.accessibilityIdentifier = "post-list-side-menu-notification-button"
         return button
     }()
@@ -247,7 +247,7 @@ final class PostListSideMenuViewController: UIViewController {
         let iconColor: UIColor = badge == nil ? .label : .systemRed
         configuration?.imageColorTransformer = UIConfigurationColorTransformer { _ in iconColor }
         mailButton.configuration = configuration
-        mailButton.accessibilityValue = badge.map { "\($0) 封未读" }
+        mailButton.accessibilityValue = badge.map { AppL10n.format("%@ 封未读", $0) }
     }
 
     /// 侧栏常驻首页，从侧栏进入设置改字号后返回需立即生效。
@@ -326,11 +326,11 @@ final class PostListSideMenuViewController: UIViewController {
     }
 
     private func renderAccount(_ account: AccountResponse) {
-        nameLabel.text = account.isLoggedIn ? account.displayName : "未登录"
+        nameLabel.text = account.isLoggedIn ? account.displayName : AppL10n.text("未登录")
         statsLabel.text = account.isLoggedIn
             ? account.stats.prefix(3).joined(separator: " · ")
-            : "登录后同步账号信息"
-        accountHeaderButton.accessibilityLabel = account.isLoggedIn ? "账号信息" : "登录账号"
+            : AppL10n.text("登录后同步账号信息")
+        accountHeaderButton.accessibilityLabel = account.isLoggedIn ? AppL10n.text("账号信息") : AppL10n.text("登录账号")
         accountHeaderButton.isEnabled = !account.isLoggedIn || account.profileURL != nil
         switchAccountButton.isHidden = !AccountSwitchIconButton.shouldShow(
             isLoggedIn: account.isLoggedIn,

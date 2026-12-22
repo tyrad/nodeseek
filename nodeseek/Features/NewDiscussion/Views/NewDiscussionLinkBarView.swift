@@ -26,7 +26,7 @@ final class NewDiscussionLinkBarView: UIView {
 
     /// 已有名称时直接去填地址。
     func begin(name: String, url: String, isEditing: Bool) {
-        titleLabel.text = isEditing ? "编辑链接" : "插入链接"
+        titleLabel.text = isEditing ? AppL10n.text("编辑链接") : AppL10n.text("插入链接")
         nameField.text = name
         urlField.text = url
         updateConfirmState(isEditing: isEditing)
@@ -54,7 +54,7 @@ final class NewDiscussionLinkBarView: UIView {
         titleLabel.font = AppTypography.font(.subheadline).withBoldTrait()
 
         var cancelConfiguration = UIButton.Configuration.plain()
-        cancelConfiguration.title = "取消"
+        cancelConfiguration.title = AppL10n.text("取消")
         cancelConfiguration.baseForegroundColor = .secondaryLabel
         cancelConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
         let cancelButton = UIButton(configuration: cancelConfiguration)
@@ -72,9 +72,9 @@ final class NewDiscussionLinkBarView: UIView {
         header.alignment = .center
         header.spacing = 4
 
-        configure(nameField, label: "名称", placeholder: "可不填，默认显示地址")
+        configure(nameField, label: AppL10n.text("名称"), placeholder: AppL10n.text("可不填，默认显示地址"))
         nameField.returnKeyType = .next
-        configure(urlField, label: "地址", placeholder: "https://")
+        configure(urlField, label: AppL10n.text("地址"), placeholder: "https://")
         urlField.keyboardType = .URL
         urlField.autocapitalizationType = .none
         urlField.autocorrectionType = .no
@@ -142,7 +142,7 @@ final class NewDiscussionLinkBarView: UIView {
         if let isEditing { isEditingExisting = isEditing }
         var configuration = confirmButton.configuration
         configuration?.attributedTitle = AttributedString(
-            isEditingExisting ? "保存" : "插入",
+            isEditingExisting ? AppL10n.text("保存") : AppL10n.text("插入"),
             attributes: AttributeContainer([.font: AppTypography.font(.subheadline).withBoldTrait()])
         )
         confirmButton.configuration = configuration

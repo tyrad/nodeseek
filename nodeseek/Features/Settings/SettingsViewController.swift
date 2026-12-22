@@ -35,8 +35,8 @@ struct SettingsBuildInfo: Equatable {
     init(bundle: Bundle = .main) {
         let info = bundle.infoDictionary ?? [:]
         self.init(
-            appVersion: Self.stringValue(info["CFBundleShortVersionString"]) ?? "未知",
-            buildNumber: Self.stringValue(info["CFBundleVersion"]) ?? "未知",
+            appVersion: Self.stringValue(info["CFBundleShortVersionString"]) ?? AppL10n.text("未知"),
+            buildNumber: Self.stringValue(info["CFBundleVersion"]) ?? AppL10n.text("未知"),
             gitSHA: Self.stringValue(info["Build Git SHA"]),
             workflowName: Self.stringValue(info["Build Workflow"]),
             githubRunID: Self.stringValue(info["Build GitHub Run ID"]),
@@ -46,7 +46,7 @@ struct SettingsBuildInfo: Equatable {
 
     var shortGitSHA: String {
         guard let gitSHA, gitSHA.isEmpty == false else {
-            return "未注入"
+            return AppL10n.text("未注入")
         }
         return String(gitSHA.prefix(7))
     }
@@ -60,7 +60,7 @@ struct SettingsBuildInfo: Equatable {
         case let (_, runID?) where !runID.isEmpty:
             return "Run #\(runID)"
         default:
-            return "本地构建"
+            return AppL10n.text("本地构建")
         }
     }
 
@@ -797,11 +797,11 @@ final class SettingsAboutViewController: UITableViewController {
         cell.detailTextLabel?.numberOfLines = usesSubtitle ? 2 : 1
         switch row {
         case .appVersion:
-            cell.textLabel?.text = "版本"
+            cell.textLabel?.text = AppL10n.text("版本")
             cell.detailTextLabel?.text = buildInfo.appVersion
             cell.accessibilityIdentifier = "settings-version-cell"
         case .whatsNew:
-            cell.textLabel?.text = "新功能"
+            cell.textLabel?.text = AppL10n.text("新功能")
             cell.accessoryType = .disclosureIndicator
             cell.selectionStyle = .default
             cell.accessibilityIdentifier = "settings-whats-new-cell"
@@ -814,7 +814,7 @@ final class SettingsAboutViewController: UITableViewController {
             cell.detailTextLabel?.text = buildInfo.shortGitSHA
             cell.accessibilityIdentifier = "settings-git-sha-cell"
         case .repository:
-            cell.textLabel?.text = "仓库"
+            cell.textLabel?.text = AppL10n.text("仓库")
             cell.detailTextLabel?.text = repositoryURL.absoluteString
             cell.accessoryType = .disclosureIndicator
             cell.selectionStyle = .default
@@ -827,7 +827,7 @@ final class SettingsAboutViewController: UITableViewController {
             cell.accessibilityIdentifier = "settings-workflow-cell"
         case .githubURL:
             cell.textLabel?.text = "GitHub"
-            cell.detailTextLabel?.text = buildInfo.githubRunURL?.absoluteString ?? "未注入"
+            cell.detailTextLabel?.text = buildInfo.githubRunURL?.absoluteString ?? AppL10n.text("未注入")
             cell.accessibilityIdentifier = "settings-github-run-url-cell"
         case .none:
             break

@@ -116,7 +116,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     func loadPostDetail(page: Int) {
         guard let post else {
-            presenter?.didFailLoadPostDetail(error: "缺少帖子信息，无法加载详情。")
+            presenter?.didFailLoadPostDetail(error: AppL10n.text("缺少帖子信息，无法加载详情。"))
             return
         }
 
@@ -145,7 +145,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                     presenter?.didCancelLoadPostDetail()
                 } else {
                     AppLog.error(.postDetail, "帖子详情加载失败，postID=\(post.id): \(error.localizedDescription)")
-                    presenter?.didFailLoadPostDetail(error: UserFacingError.message(for: error, fallback: "帖子加载失败，请稍后刷新。"))
+                    presenter?.didFailLoadPostDetail(error: UserFacingError.message(for: error, fallback: AppL10n.text("帖子加载失败，请稍后刷新。")))
                 }
             }
         }
@@ -189,13 +189,13 @@ class PostDetailInteractor: PostDetailInteractorInput {
         let trimmedContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmedContent.isEmpty == false else {
             AppLog.warning(.postDetail, "Interactor 中止提交回复: 内容为空, elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
-            presenter?.didFailSubmitReply(error: "回复内容不能为空。")
+            presenter?.didFailSubmitReply(error: AppL10n.text("回复内容不能为空。"))
             return
         }
 
         guard let post else {
             AppLog.error(.postDetail, "Interactor 中止提交回复: 缺少帖子信息, elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
-            presenter?.didFailSubmitReply(error: "缺少帖子信息，无法发表评论。")
+            presenter?.didFailSubmitReply(error: AppL10n.text("缺少帖子信息，无法发表评论。"))
             return
         }
 
@@ -222,7 +222,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 AppLog.error(.postDetail, "Interactor 回复提交失败: postID=\(post.id), error=\(error.localizedDescription), elapsedMs=\(AppLog.elapsedMilliseconds(since: taskStartedAt))")
                 await MainActor.run {
-                    presenter?.didFailSubmitReply(error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                    presenter?.didFailSubmitReply(error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                 }
             }
         }
@@ -238,7 +238,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     func addPostLike() {
         guard let post else {
-            presenter?.didFailAddPostLike(error: "缺少帖子信息，无法点赞。")
+            presenter?.didFailAddPostLike(error: AppL10n.text("缺少帖子信息，无法点赞。"))
             return
         }
 
@@ -255,7 +255,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 AppLog.error(.postDetail, "点赞帖子失败，postID=\(post.id): \(error.localizedDescription)")
                 await MainActor.run {
-                    presenter?.didFailAddPostLike(error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                    presenter?.didFailAddPostLike(error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                 }
             }
         }
@@ -263,7 +263,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     func addCommentLike(commentID: String) {
         guard let post else {
-            presenter?.didFailAddCommentLike(commentID: commentID, error: "缺少帖子信息，无法点赞。")
+            presenter?.didFailAddCommentLike(commentID: commentID, error: AppL10n.text("缺少帖子信息，无法点赞。"))
             return
         }
 
@@ -280,7 +280,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 AppLog.error(.postDetail, "点赞评论失败，commentID=\(commentID): \(error.localizedDescription)")
                 await MainActor.run {
-                    presenter?.didFailAddCommentLike(commentID: commentID, error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                    presenter?.didFailAddCommentLike(commentID: commentID, error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                 }
             }
         }
@@ -288,7 +288,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     func addPostChickenLeg() {
         guard let post else {
-            presenter?.didFailAddPostChickenLeg(error: "缺少帖子信息，无法投放鸡腿。")
+            presenter?.didFailAddPostChickenLeg(error: AppL10n.text("缺少帖子信息，无法投放鸡腿。"))
             return
         }
 
@@ -305,7 +305,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 AppLog.error(.postDetail, "给帖子投放鸡腿失败，postID=\(post.id): \(error.localizedDescription)")
                 await MainActor.run {
-                    presenter?.didFailAddPostChickenLeg(error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                    presenter?.didFailAddPostChickenLeg(error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                 }
             }
         }
@@ -313,7 +313,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     func addCommentChickenLeg(commentID: String) {
         guard let post else {
-            presenter?.didFailAddCommentChickenLeg(commentID: commentID, error: "缺少帖子信息，无法投放鸡腿。")
+            presenter?.didFailAddCommentChickenLeg(commentID: commentID, error: AppL10n.text("缺少帖子信息，无法投放鸡腿。"))
             return
         }
 
@@ -330,7 +330,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 AppLog.error(.postDetail, "给评论投放鸡腿失败，commentID=\(commentID): \(error.localizedDescription)")
                 await MainActor.run {
-                    presenter?.didFailAddCommentChickenLeg(commentID: commentID, error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                    presenter?.didFailAddCommentChickenLeg(commentID: commentID, error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                 }
             }
         }
@@ -338,7 +338,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     func addPostOppose() {
         guard let post else {
-            presenter?.didFailAddPostOppose(error: "缺少帖子信息，无法反对。")
+            presenter?.didFailAddPostOppose(error: AppL10n.text("缺少帖子信息，无法反对。"))
             return
         }
 
@@ -355,7 +355,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 AppLog.error(.postDetail, "反对帖子失败，postID=\(post.id): \(error.localizedDescription)")
                 await MainActor.run {
-                    presenter?.didFailAddPostOppose(error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                    presenter?.didFailAddPostOppose(error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                 }
             }
         }
@@ -363,7 +363,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     func addCommentOppose(commentID: String) {
         guard let post else {
-            presenter?.didFailAddCommentOppose(commentID: commentID, error: "缺少帖子信息，无法反对。")
+            presenter?.didFailAddCommentOppose(commentID: commentID, error: AppL10n.text("缺少帖子信息，无法反对。"))
             return
         }
 
@@ -380,7 +380,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 guard !Task.isCancelled, !UserFacingError.isCancellation(error) else { return }
                 AppLog.error(.postDetail, "反对评论失败，commentID=\(commentID): \(error.localizedDescription)")
                 await MainActor.run {
-                    presenter?.didFailAddCommentOppose(commentID: commentID, error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                    presenter?.didFailAddCommentOppose(commentID: commentID, error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                 }
             }
         }
@@ -388,7 +388,7 @@ class PostDetailInteractor: PostDetailInteractorInput {
 
     private func submitFavorite(action: FavoriteAction) {
         guard let post else {
-            let message = "缺少帖子信息，无法收藏。"
+            let message = AppL10n.text("缺少帖子信息，无法收藏。")
             switch action {
             case .add:
                 presenter?.didFailAddFavorite(error: message)
@@ -432,9 +432,9 @@ class PostDetailInteractor: PostDetailInteractorInput {
                 await MainActor.run {
                     switch action {
                     case .add:
-                        presenter?.didFailAddFavorite(error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                        presenter?.didFailAddFavorite(error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                     case .remove:
-                        presenter?.didFailRemoveFavorite(error: UserFacingError.message(for: error, fallback: "操作未完成，请刷新页面确认后再试。"))
+                        presenter?.didFailRemoveFavorite(error: UserFacingError.message(for: error, fallback: AppL10n.text("操作未完成，请刷新页面确认后再试。")))
                     }
                 }
             }

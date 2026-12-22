@@ -37,26 +37,26 @@ final class NewDiscussionFormatPanelView: UIInputView {
         backgroundColor = .secondarySystemBackground
         heightConstraint.isActive = true
 
-        let paragraphButton = makeButton(title: "正文", snippet: .paragraph)
-        let headingButton = makeButton(title: "标题", snippet: .heading)
-        let codeBlockButton = makeButton(title: "代码块", font: AppTypography.monospacedFont(basePointSize: 13), snippet: .codeBlock)
-        let quoteButton = makeButton(title: "引用", snippet: .quote)
+        let paragraphButton = makeButton(title: AppL10n.text("format.paragraph"), snippet: .paragraph)
+        let headingButton = makeButton(title: AppL10n.text("format.heading"), snippet: .heading)
+        let codeBlockButton = makeButton(title: AppL10n.text("代码块"), font: AppTypography.monospacedFont(basePointSize: 13), snippet: .codeBlock)
+        let quoteButton = makeButton(title: AppL10n.text("引用"), snippet: .quote)
         blockButtons = [.paragraph: paragraphButton, .heading: headingButton, .codeBlock: codeBlockButton, .quote: quoteButton]
         let blockRow = makeRow([paragraphButton, headingButton, codeBlockButton, quoteButton])
 
         let inlineRow = makeRow([
-            makeButton(title: "B", font: AppTypography.font(basePointSize: 17, weight: .heavy), snippet: .bold, accessibility: "粗体"),
-            makeButton(title: "I", font: AppTypography.italicFont(basePointSize: 17), snippet: .italic, accessibility: "斜体"),
-            makeButton(title: "S", font: AppTypography.font(basePointSize: 17), snippet: .strikethrough, accessibility: "删除线", strikethrough: true),
-            makeButton(title: "`code`", font: AppTypography.monospacedFont(basePointSize: 13), snippet: .inlineCode, accessibility: "行内代码")
+            makeButton(title: "B", font: AppTypography.font(basePointSize: 17, weight: .heavy), snippet: .bold, accessibility: AppL10n.text("粗体")),
+            makeButton(title: "I", font: AppTypography.italicFont(basePointSize: 17), snippet: .italic, accessibility: AppL10n.text("斜体")),
+            makeButton(title: "S", font: AppTypography.font(basePointSize: 17), snippet: .strikethrough, accessibility: AppL10n.text("删除线"), strikethrough: true),
+            makeButton(title: "`code`", font: AppTypography.monospacedFont(basePointSize: 13), snippet: .inlineCode, accessibility: AppL10n.text("行内代码"))
         ])
         let listRow = makeRow([
-            makeButton(title: "• 无序列表", snippet: .unorderedList),
-            makeButton(title: "1. 有序列表", snippet: .orderedList)
+            makeButton(title: AppL10n.text("• 无序列表"), snippet: .unorderedList),
+            makeButton(title: AppL10n.text("1. 有序列表"), snippet: .orderedList)
         ])
         let insertRow = makeRow([
-            makeButton(title: "表格", snippet: .table),
-            makeButton(title: "分割线", snippet: .horizontalRule)
+            makeButton(title: AppL10n.text("表格"), snippet: .table),
+            makeButton(title: AppL10n.text("分割线"), snippet: .horizontalRule)
         ])
 
         let stack = UIStackView(arrangedSubviews: [blockRow, inlineRow, listRow, insertRow])

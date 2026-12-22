@@ -32,7 +32,7 @@ final class ProbeSearchBarView: UIView, UITextFieldDelegate {
         icon.tintColor = .secondaryLabel
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         icon.setContentHuggingPriority(.required, for: .horizontal)
-        textField.placeholder = "搜索名称、地区、分组"
+        textField.placeholder = AppL10n.text("搜索名称、地区、分组")
         textField.font = AppTypography.font(basePointSize: textBasePointSize)
         textField.textColor = .label
         textField.clearButtonMode = .whileEditing

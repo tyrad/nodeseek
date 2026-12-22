@@ -19,6 +19,11 @@ enum PostDetailContentLayout {
         if safeCount < 10_000 {
             return "\(safeCount)"
         }
+        guard AppL10n.language.hasPrefix("zh") else {
+            return safeCount < 1_000_000
+                ? compactCountText(safeCount, divisor: 1_000, unit: "K")
+                : compactCountText(safeCount, divisor: 1_000_000, unit: "M")
+        }
         if safeCount < 100_000_000 {
             return compactCountText(safeCount, divisor: 10_000, unit: "万")
         }

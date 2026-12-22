@@ -121,7 +121,7 @@ final class ProbeServerListTests: XCTestCase {
         XCTAssertNil(ProbeGeo.countryCode(from: "Mars"))
         XCTAssertNil(ProbeGeo.countryCode(from: "XX"))
         XCTAssertEqual(ProbeGeo.flag(for: "SG"), "🇸🇬")
-        XCTAssertEqual(ProbeGeo.displayName(for: "HK"), "香港")
+        XCTAssertEqual(ProbeGeo.displayName(for: "HK", language: "zh-Hans"), "香港")
         for code in ["HK", "JP", "SG", "US", "DE", "GB", "KR", "TW", "CN", "RU", "NL", "FR"] {
             XCTAssertNotNil(ProbeGeo.coordinate(for: code), code)
         }

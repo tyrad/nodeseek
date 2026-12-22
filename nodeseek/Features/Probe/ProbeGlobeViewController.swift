@@ -106,7 +106,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
     }
 
     private func reload() {
-        title = viewModel.selectedInstance?.name ?? "地球"
+        title = viewModel.selectedInstance?.name ?? AppL10n.text("地球")
         groups = ProbeCountryGroup.groups(from: viewModel.visibleEntries, directory: directory)
         if let expandedID, !groups.contains(where: { $0.id == expandedID }) { self.expandedID = nil }
         rebuildRows()
@@ -163,10 +163,10 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
 
         var accessibilityValue: String {
             switch self {
-            case .none: return "未定位"
-            case .locating: return "定位中"
-            case .located: return "已定位"
-            case .denied: return "定位权限已关闭"
+            case .none: return AppL10n.text("未定位")
+            case .locating: return AppL10n.text("定位中")
+            case .located: return AppL10n.text("已定位")
+            case .denied: return AppL10n.text("定位权限已关闭")
             }
         }
     }
@@ -179,7 +179,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
 
     private func configureLocateButton() {
         locateButton.accessibilityIdentifier = "probe-globe-locate"
-        locateButton.accessibilityLabel = "定位"
+        locateButton.accessibilityLabel = AppL10n.text("定位")
         locateButton.addAction(UIAction { [weak self] _ in self?.locateTapped() }, for: .touchUpInside)
         locateButton.translatesAutoresizingMaskIntoConstraints = false
         header.addSubview(locateButton)
@@ -252,16 +252,16 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
                 globeView.setUserLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
                 if focus { globeView.focusOnUser() }
             case .failure:
-                if focus { BottomToast.show("定位失败，请稍后重试", style: .failure, in: view) }
+                if focus { BottomToast.show(AppL10n.text("定位失败，请稍后重试"), style: .failure, in: view) }
             }
             updateLocateButton()
         }
     }
 
     private func presentSettingsPrompt() {
-        let alert = UIAlertController(title: "定位权限已关闭", message: "开启后可显示你到各服务器的连线。位置只在本机使用。", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "去设置", style: .default) { _ in
+        let alert = UIAlertController(title: AppL10n.text("定位权限已关闭"), message: AppL10n.text("开启后可显示你到各服务器的连线。位置只在本机使用。"), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("去设置"), style: .default) { _ in
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
             UIApplication.shared.open(url)
         })
@@ -285,7 +285,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        "\(groups.filter { $0.code != nil }.count) 个国家和地区 · \(viewModel.visibleEntries.count) 台"
+        AppL10n.format("%1$@ 个国家和地区 · %2$@ 台", groups.filter { $0.code != nil }.count, viewModel.visibleEntries.count)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -308,10 +308,10 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
         content.image = UIImage(systemName: "circle.fill")
         content.imageProperties.tintColor = Self.color(for: group.health)
         content.imageProperties.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 9)
-        content.text = group.code.map { "\(ProbeGeo.flag(for: $0)) \(ProbeGeo.displayName(for: $0))" } ?? "未知地区"
-        var detail = "\(group.entries.count) 台"
-        if group.offlineCount > 0 { detail += " · \(group.offlineCount) 台离线" }
-        if group.alertCount > 0 { detail += " · \(group.alertCount) 台告警" }
+        content.text = group.code.map { "\(ProbeGeo.flag(for: $0)) \(ProbeGeo.displayName(for: $0))" } ?? AppL10n.text("未知地区")
+        var detail = AppL10n.format("%@ 台", group.entries.count)
+        if group.offlineCount > 0 { detail += AppL10n.format(" · %@ 台离线", group.offlineCount) }
+        if group.alertCount > 0 { detail += AppL10n.format(" · %@ 台告警", group.alertCount) }
         content.secondaryText = detail
         content.secondaryTextProperties.color = group.offlineCount > 0 ? .systemRed : group.alertCount > 0 ? .systemOrange : .secondaryLabel
         content.secondaryTextProperties.font = AppTypography.monospacedDigitFont(basePointSize: 15)
@@ -330,12 +330,12 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
         content.textProperties.font = AppTypography.font(basePointSize: 15)
         let health = ProbeCountryGroup.Health(entry)
         switch health {
-        case .offline: content.secondaryText = "离线"
-        case .unknown: content.secondaryText = "暂无数据"
-        case .alert: content.secondaryText = "告警 · \(ProbeFormat.percent(entry.alertPercent, decimals: 0))%"
+        case .offline: content.secondaryText = AppL10n.text("离线")
+        case .unknown: content.secondaryText = AppL10n.text("暂无数据")
+        case .alert: content.secondaryText = AppL10n.format("告警 · %@%%", ProbeFormat.percent(entry.alertPercent, decimals: 0))
         case .online:
             let cpu = entry.server.status?.metrics.cpuPercent
-            content.secondaryText = cpu.map { "CPU \(ProbeFormat.percent($0, decimals: 0))%" } ?? "在线"
+            content.secondaryText = cpu.map { "CPU \(ProbeFormat.percent($0, decimals: 0))%" } ?? AppL10n.text("在线")
         }
         // 认出了机房城市就写在状态前面，例如“洛杉矶 · CPU 3%”。
         if let city = directory.locate(entry).city, let status = content.secondaryText {
@@ -383,7 +383,7 @@ final class ProbeGlobeViewController: UIViewController, UITableViewDataSource, U
 
     private func makeEmptyView() -> UIView {
         let label = ProbeStyle.label(AppTypography.font(basePointSize: 15), .secondaryLabel, lines: 0)
-        label.text = "这个探针下还没有服务器"
+        label.text = AppL10n.text("这个探针下还没有服务器")
         label.textAlignment = .center
         return label
     }

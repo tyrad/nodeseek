@@ -43,7 +43,7 @@ final class DetailIFrameLinkView: UIControl {
         layer.masksToBounds = true
         isAccessibilityElement = true
         accessibilityTraits = [.button, .link]
-        accessibilityLabel = "嵌入内容 \(iframeBlock.displayDomain) \(iframeBlock.source)"
+        accessibilityLabel = AppL10n.format("嵌入内容 %1$@ %2$@", iframeBlock.displayDomain, iframeBlock.source)
         addTarget(self, action: #selector(handleTap), for: .touchUpInside)
     }
 
@@ -129,7 +129,7 @@ enum DetailIFrameLinkLayout {
     }
 
     static func titleText(displayDomain: String) -> String {
-        "嵌入内容 · \(displayDomain) · 点击查看"
+        AppL10n.format("嵌入内容 · %@ · 点击查看", displayDomain)
     }
 
     private static func resolvedWidth(_ width: CGFloat) -> CGFloat {

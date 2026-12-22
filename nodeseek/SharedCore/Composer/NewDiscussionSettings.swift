@@ -25,6 +25,10 @@ nonisolated enum DiscussionCategory: String, CaseIterable, Codable, Sendable {
     static let regularCases: [DiscussionCategory] = allCases.filter { $0 != .inside }
 
     var title: String {
+        NSLocalizedString(siteTitle, tableName: "Search", comment: "")
+    }
+
+    private var siteTitle: String {
         switch self {
         case .daily: return "日常"
         case .tech: return "技术"
@@ -61,8 +65,8 @@ nonisolated struct DiscussionReadRank: Hashable, Codable, Sendable {
 
     var title: String {
         switch rawValue {
-        case Self.everyone.rawValue: return "公开"
-        case Self.onlyMe.rawValue: return "私有"
+        case Self.everyone.rawValue: return AppL10n.text("公开")
+        case Self.onlyMe.rawValue: return AppL10n.text("私有")
         default: return "Lv\(rawValue)"
         }
     }

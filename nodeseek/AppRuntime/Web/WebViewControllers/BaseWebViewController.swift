@@ -18,7 +18,7 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
     var loadTask: Task<Void, Never>?
 
     var moreMenuAccessibilityLabel: String {
-        "网页更多操作"
+        AppL10n.text("网页更多操作")
     }
 
     var usesCustomUserAgent: Bool {
@@ -290,7 +290,7 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
     }
 
     static func javaScriptDialogTitle(for url: URL?) -> String {
-        url?.host ?? "网页"
+        url?.host ?? AppL10n.text("网页")
     }
 
     static func makeJavaScriptAlert(
@@ -299,7 +299,7 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
         completionHandler: @escaping () -> Void
     ) -> UIAlertController {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("确定"), style: .default) { _ in
             completionHandler()
         })
         return alert
@@ -311,10 +311,10 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
         completionHandler: @escaping (Bool) -> Void
     ) -> UIAlertController {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel) { _ in
             completionHandler(false)
         })
-        alert.addAction(UIAlertAction(title: "确定", style: .default) { _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("确定"), style: .default) { _ in
             completionHandler(true)
         })
         return alert
@@ -330,10 +330,10 @@ class BaseWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegat
         alert.addTextField { textField in
             textField.text = defaultText
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel) { _ in
             completionHandler(nil)
         })
-        alert.addAction(UIAlertAction(title: "确定", style: .default) { [weak alert] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("确定"), style: .default) { [weak alert] _ in
             completionHandler(alert?.textFields?.first?.text)
         })
         return alert
@@ -349,19 +349,19 @@ enum WebPageMoreMenuFactory {
         onOpenInSystemBrowser: @escaping @MainActor () -> Void
     ) -> UIBarButtonItem {
         let refreshAction = UIAction(
-            title: "刷新",
+            title: AppL10n.text("刷新"),
             image: UIImage(systemName: "arrow.clockwise")
         ) { _ in
             onRefresh()
         }
         let copyAction = UIAction(
-            title: "复制链接",
+            title: AppL10n.text("复制链接"),
             image: UIImage(systemName: "doc.on.doc")
         ) { _ in
             onCopyLink()
         }
         let openAction = UIAction(
-            title: "系统浏览器打开",
+            title: AppL10n.text("系统浏览器打开"),
             image: UIImage(systemName: "safari")
         ) { _ in
             onOpenInSystemBrowser()

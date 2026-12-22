@@ -17,10 +17,10 @@ struct ProbeRowContent {
     /// 右上角的元信息：运行时间，或者说明数据为什么不是实时的。
     func meta(now: Date = Date()) -> String {
         switch availability {
-        case .unknown: return "暂无数据"
-        case .offline: return "最后上报 · \(ProbeFormat.relative(entry.server.status?.sampledAt, now: now))"
+        case .unknown: return AppL10n.text("暂无数据")
+        case .offline: return AppL10n.format("最后上报 · %@", ProbeFormat.relative(entry.server.status?.sampledAt, now: now))
         case .online:
-            if entry.isStale { return "缓存 · \(ProbeFormat.relative(entry.server.status?.sampledAt, now: now))" }
+            if entry.isStale { return AppL10n.format("缓存 · %@", ProbeFormat.relative(entry.server.status?.sampledAt, now: now)) }
             return ProbeFormat.uptime(metrics?.uptime)
         }
     }
@@ -48,7 +48,7 @@ struct ProbeRowContent {
         }
         if let price = summary?.price { add(price) }
         if let traffic = summary?.traffic {
-            let line = traffic.isOver ? "流量超出 \(ProbeFormat.bytes(traffic.used - traffic.limit))" : "流量 \(ProbeFormat.percent(traffic.percent, decimals: 0))%"
+            let line = traffic.isOver ? AppL10n.format("流量超出 %@", ProbeFormat.bytes(traffic.used - traffic.limit)) : AppL10n.format("流量 %@%%", ProbeFormat.percent(traffic.percent, decimals: 0))
             let level = summary?.trafficLevel ?? .normal
             add(line, ProbePlanStyle.color(level), bold: level != .normal)
         }
@@ -59,17 +59,17 @@ struct ProbeRowContent {
     var accessibilityText: String {
         var parts = [entry.displayName]
         switch availability {
-        case .online: parts.append(entry.isStale ? "缓存数据" : "在线")
-        case .offline: parts.append("离线")
-        case .unknown: parts.append("暂无数据")
+        case .online: parts.append(entry.isStale ? AppL10n.text("缓存数据") : AppL10n.text("在线"))
+        case .offline: parts.append(AppL10n.text("离线"))
+        case .unknown: parts.append(AppL10n.text("暂无数据"))
         }
         if let metrics {
             parts.append("CPU \(ProbeFormat.percent(metrics.cpuPercent))%")
-            parts.append("内存 \(ProbeFormat.percent(metrics.memPercent))%")
-            parts.append("硬盘 \(ProbeFormat.percent(metrics.diskPercent))%")
+            parts.append(AppL10n.format("内存 %@%%", ProbeFormat.percent(metrics.memPercent)))
+            parts.append(AppL10n.format("硬盘 %@%%", ProbeFormat.percent(metrics.diskPercent)))
         }
         if let plan { parts += plan.compact }
-        return parts.joined(separator: "，")
+        return parts.joined(separator: AppL10n.text("，"))
     }
 }
 
@@ -180,8 +180,8 @@ final class ProbeServerCardCell: ProbeCardContainerCell {
     private let cpuCaption = ProbeStyle.label(ProbeStyle.mono(10.5, .medium), .secondaryLabel)
     private let cpuLabel = UILabel()
     private let sparkline = ProbeSparklineView()
-    private let memoryRow = ProbeMeterRow(title: "内存", metric: .memory)
-    private let diskRow = ProbeMeterRow(title: "硬盘", metric: .disk)
+    private let memoryRow = ProbeMeterRow(title: AppL10n.text("内存"), metric: .memory)
+    private let diskRow = ProbeMeterRow(title: AppL10n.text("硬盘"), metric: .disk)
     private let networkLabel = UILabel()
     private let latencySummary = ProbeLatencySummaryView()
 
@@ -415,7 +415,7 @@ final class ProbeSectionHeaderView: UITableViewHeaderFooterView {
         menuButton.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
         menuButton.tintColor = .secondaryLabel
         menuButton.showsMenuAsPrimaryAction = true
-        menuButton.accessibilityLabel = "探针操作"
+        menuButton.accessibilityLabel = AppL10n.text("探针操作")
         let row = UIStackView(arrangedSubviews: [titleLabel, countLabel, chevron, UIView(), menuButton])
         row.spacing = 6
         row.alignment = .center
@@ -438,7 +438,7 @@ final class ProbeSectionHeaderView: UITableViewHeaderFooterView {
     func configure(section: ProbeListSection, collapsed: Bool, collapsible: Bool, menu: UIMenu?) {
         titleLabel.text = section.title
         var count = "\(section.onlineCount)/\(section.entries.count)"
-        if section.offlineCount > 0 { count += " · 离线 \(section.offlineCount)" }
+        if section.offlineCount > 0 { count += AppL10n.format(" · 离线 %@", section.offlineCount) }
         countLabel.text = count
         countLabel.textColor = section.offlineCount > 0 ? .systemRed : .tertiaryLabel
         chevron.isHidden = !collapsible

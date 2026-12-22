@@ -54,9 +54,9 @@ nonisolated enum NewDiscussionValidationError: Error, Equatable, LocalizedError 
     // 前两条沿用网页的提示文案。
     var errorDescription: String? {
         switch self {
-        case .titleEmpty: return "标题不能为空"
-        case .categoryMissing: return "请选择正确的板块"
-        case .contentEmpty: return "正文不能为空"
+        case .titleEmpty: return AppL10n.text("标题不能为空")
+        case .categoryMissing: return AppL10n.text("请选择正确的板块")
+        case .contentEmpty: return AppL10n.text("正文不能为空")
         }
     }
 }

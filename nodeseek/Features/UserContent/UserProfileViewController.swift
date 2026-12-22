@@ -146,17 +146,17 @@ final class UserProfileViewController: UIViewController {
     }
 
     private func setupMoreMenu() {
-        let webAction = UIAction(title: "网页版主页", image: UIImage(systemName: "globe")) { [weak self] _ in
+        let webAction = UIAction(title: AppL10n.text("网页版主页"), image: UIImage(systemName: "globe")) { [weak self] _ in
             self?.openWebProfile()
         }
-        let copyAction = UIAction(title: "复制主页链接", image: UIImage(systemName: "link")) { [weak self] _ in
+        let copyAction = UIAction(title: AppL10n.text("复制主页链接"), image: UIImage(systemName: "link")) { [weak self] _ in
             UIPasteboard.general.url = self?.profileURL
         }
         let item = UIBarButtonItem(
             image: UIImage(systemName: "ellipsis.circle"),
             menu: UIMenu(children: [webAction, copyAction])
         )
-        item.accessibilityLabel = "个人页更多操作"
+        item.accessibilityLabel = AppL10n.text("个人页更多操作")
         navigationItem.rightBarButtonItem = item
     }
 
@@ -261,17 +261,17 @@ final class UserProfileViewController: UIViewController {
             progressSection.axis = .vertical
             progressSection.isHidden = true
             progressSection.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            progressSection.addArrangedSubview(makeSectionHeader("今日进度", trailing: Self.todayText()))
+            progressSection.addArrangedSubview(makeSectionHeader(AppL10n.text("今日进度"), trailing: Self.todayText()))
             progressSection.addArrangedSubview(inset(progressCard))
             contentStack.addArrangedSubview(progressSection)
         }
 
-        contentStack.addArrangedSubview(makeSectionHeader(isSelf ? "我的内容" : "内容"))
+        contentStack.addArrangedSubview(makeSectionHeader(isSelf ? AppL10n.text("我的内容") : AppL10n.text("内容")))
         contentStack.addArrangedSubview(inset(makeContentCard(profile)))
 
         // 没写自述的用户接口返回 null，整块不显示
         if !profile.readme.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            contentStack.addArrangedSubview(makeSectionHeader("自述"))
+            contentStack.addArrangedSubview(makeSectionHeader(AppL10n.text("自述")))
             let readmeView = UserProfileReadmeView(markdown: profile.readme)
             self.readmeView = readmeView
             readmeView.body.viewport = scrollView
@@ -317,7 +317,7 @@ final class UserProfileViewController: UIViewController {
         }
         var meta = "UID \(profile.uid)"
         if let days = profile.joinedDays() {
-            meta += " · 加入 \(days) 天"
+            meta += AppL10n.format(" · 加入 %@ 天", days)
         }
         infoStack.addArrangedSubview(makeLabel(meta, size: 12.5, color: .secondaryLabel))
 
@@ -412,7 +412,7 @@ final class UserProfileViewController: UIViewController {
                 }
                 followButton.applyFollowStyle(followed: follow, busy: false)
                 UISelectionFeedbackGenerator().selectionChanged()
-                BottomToast.show(follow ? "已关注" : "已取消关注", in: view)
+                BottomToast.show(follow ? AppL10n.text("已关注") : AppL10n.text("已取消关注"), in: view)
             } catch {
                 isUpdatingFollow = false
                 followButton.applyFollowStyle(followed: profile?.followed ?? false, busy: false)
@@ -496,30 +496,30 @@ final class UserProfileViewController: UIViewController {
         let uid = profile.uid
         let creditStat: UserProfileStatView
         if isSelf {
-            creditStat = UserProfileStatView(value: "\(profile.coin)", title: "鸡腿") { [weak self] in
+            creditStat = UserProfileStatView(value: "\(profile.coin)", title: AppL10n.text("鸡腿")) { [weak self] in
                 self?.navigationController?.pushViewController(UserCreditViewController(uid: uid, profile: profile), animated: true)
             }
         } else {
-            creditStat = UserProfileStatView(value: "\(profile.coin)", title: "鸡腿")
+            creditStat = UserProfileStatView(value: "\(profile.coin)", title: AppL10n.text("鸡腿"))
         }
         var items: [UserProfileStatView] = [
-            UserProfileStatView(value: "Lv \(profile.rank)", title: "等级"),
+            UserProfileStatView(value: "Lv \(profile.rank)", title: AppL10n.text("等级")),
             creditStat,
-            UserProfileStatView(value: "\(profile.stardust)", title: "星辰") { [weak self] in
+            UserProfileStatView(value: "\(profile.stardust)", title: AppL10n.text("星辰")) { [weak self] in
                 self?.navigationController?.pushViewController(UserStardustViewController(uid: uid, profile: profile, isSelf: self?.isSelf ?? false), animated: true)
             }
         ]
         // 粉丝、关注列表网页只能看自己的
         if isSelf {
-            items.append(UserProfileStatView(value: "\(profile.fans)", title: "粉丝") { [weak self] in
+            items.append(UserProfileStatView(value: "\(profile.fans)", title: AppL10n.text("粉丝")) { [weak self] in
                 self?.navigationController?.pushViewController(UserConnectionsViewController(initialKind: .followers), animated: true)
             })
-            items.append(UserProfileStatView(value: "\(profile.follows)", title: "关注") { [weak self] in
+            items.append(UserProfileStatView(value: "\(profile.follows)", title: AppL10n.text("关注")) { [weak self] in
                 self?.navigationController?.pushViewController(UserConnectionsViewController(initialKind: .following), animated: true)
             })
         } else {
             // 关注 / 取消关注后就地更新粉丝数
-            let fans = UserProfileStatView(value: "\(profile.fans)", title: "粉丝")
+            let fans = UserProfileStatView(value: "\(profile.fans)", title: AppL10n.text("粉丝"))
             fansStatView = fans
             items.append(fans)
         }
@@ -539,27 +539,27 @@ final class UserProfileViewController: UIViewController {
         var rows = [
             UserProfileRowView(
                 symbolName: "doc.text",
-                title: isSelf ? "我的帖子" : "主题帖",
+                title: isSelf ? AppL10n.text("我的帖子") : AppL10n.text("主题帖"),
                 count: profile.postCount
             ) { [weak self] in
                 guard let self else { return }
-                let title = isSelf ? "帖子" : "\(name) 的帖子"
+                let title = isSelf ? AppL10n.text("帖子") : AppL10n.format("%@ 的帖子", name)
                 pushList(UserDiscussionsViewController(uid: uid, title: title))
             },
             UserProfileRowView(
                 symbolName: "bubble.left",
-                title: isSelf ? "我的评论" : "评论",
+                title: isSelf ? AppL10n.text("我的评论") : AppL10n.text("评论"),
                 count: profile.commentCount
             ) { [weak self] in
                 guard let self else { return }
-                let title = isSelf ? "评论" : "\(name) 的评论"
+                let title = isSelf ? AppL10n.text("评论") : AppL10n.format("%@ 的评论", name)
                 pushList(UserCommentsViewController(uid: uid, title: title))
             }
         ]
         if isSelf {
             rows.append(UserProfileRowView(
                 symbolName: "star",
-                title: "我的收藏",
+                title: AppL10n.text("我的收藏"),
                 count: profile.collectionCount
             ) { [weak self] in
                 self?.pushList(UserCollectionsViewController(uid: uid))
@@ -603,7 +603,7 @@ final class UserProfileViewController: UIViewController {
     /// 自述里的链接：站内帖子走原生详情，其余站内页面用 WebView，站外用 Safari
     private func openLink(_ url: URL) {
         if let route = NodeSeekPostRouteResolver.route(for: url, baseURL: NodeSeekSite.baseURL) {
-            let post = UserContentPostSummaryFactory.postSummary(id: Int(route.postID) ?? 0, title: "帖子 #\(route.postID)")
+            let post = UserContentPostSummaryFactory.postSummary(id: Int(route.postID) ?? 0, title: AppL10n.format("帖子 #%@", route.postID))
             openPost(post, page: route.page, anchorID: route.anchorID)
             return
         }
@@ -629,7 +629,7 @@ final class UserProfileViewController: UIViewController {
     }
 
     private func openWebProfile() {
-        let viewController = UserInfoWebViewController(profileURL: profileURL, title: profile?.name ?? "用户主页")
+        let viewController = UserInfoWebViewController(profileURL: profileURL, title: profile?.name ?? AppL10n.text("用户主页"))
         navigationController?.pushViewController(viewController, animated: true)
     }
 
@@ -693,8 +693,8 @@ final class UserProfileViewController: UIViewController {
 
     private static func todayText() -> String {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M 月 d 日"
+        formatter.locale = Locale(identifier: AppL10n.language)
+        formatter.dateFormat = AppL10n.text("M 月 d 日")
         return formatter.string(from: Date())
     }
 }
@@ -734,7 +734,7 @@ private final class UserProfileAvatarControl: UIControl, DetailPhotoThumbnailSou
         ])
         isAccessibilityElement = true
         accessibilityIdentifier = "user-profile-avatar"
-        accessibilityLabel = "查看头像大图"
+        accessibilityLabel = AppL10n.text("查看头像大图")
         accessibilityTraits = .button
     }
 
@@ -1016,10 +1016,10 @@ final class UserProfileProgressCardView: UIView {
 
     func configure(level: UserLevelProgress, today: UserTodayProgressRecord) {
         if level.isMaxRank {
-            levelTitleLabel.text = "Lv \(level.rank) 已满级"
-            levelValueLabel.text = "\(level.coin) 鸡腿"
+            levelTitleLabel.text = AppL10n.format("Lv %@ 已满级", level.rank)
+            levelValueLabel.text = AppL10n.format("%@ 鸡腿", level.coin)
         } else {
-            levelTitleLabel.text = "距 Lv \(level.nextRank) 还差 \(level.remaining) 鸡腿"
+            levelTitleLabel.text = AppL10n.format("距 Lv %1$@ 还差 %2$@ 鸡腿", level.nextRank, level.remaining)
             levelValueLabel.text = "\(level.coin) / \(level.upperBound)"
         }
         levelBar.fraction = level.fraction
@@ -1029,10 +1029,10 @@ final class UserProfileProgressCardView: UIView {
 }
 
 final class UserTodayProgressRowsView: UIStackView {
-    private let checkInRow = UserProfileProgressRow(title: "签到", color: .systemOrange)
-    private let postRow = UserProfileProgressRow(title: "发帖", color: .systemBlue)
-    private let commentRow = UserProfileProgressRow(title: "评论", color: .systemTeal)
-    private let freeLikeRow = UserProfileProgressRow(title: "免费投喂", color: .systemPink)
+    private let checkInRow = UserProfileProgressRow(title: AppL10n.text("签到"), color: .systemOrange)
+    private let postRow = UserProfileProgressRow(title: AppL10n.text("progress.posts"), color: .systemBlue)
+    private let commentRow = UserProfileProgressRow(title: AppL10n.text("评论"), color: .systemTeal)
+    private let freeLikeRow = UserProfileProgressRow(title: AppL10n.text("免费投喂"), color: .systemPink)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1054,7 +1054,7 @@ final class UserTodayProgressRowsView: UIStackView {
         if let gain = today.checkInGain {
             checkInRow.configure(fraction: 1, value: "+\(gain) ✓", isDone: true)
         } else {
-            checkInRow.configure(fraction: 0, value: "未签到", isDone: false)
+            checkInRow.configure(fraction: 0, value: AppL10n.text("未签到"), isDone: false)
         }
         postRow.configure(current: today.postCoin, maximum: today.maxPostCoin)
         commentRow.configure(current: today.commentBonusCount, maximum: today.maxCommentBonusCount)

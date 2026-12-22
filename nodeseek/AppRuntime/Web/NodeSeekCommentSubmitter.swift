@@ -48,11 +48,11 @@ enum NodeSeekCommentSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidPostID:
-            return "帖子 ID 无效，无法发表评论。"
+            return AppL10n.text("帖子 ID 无效，无法发表评论。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "评论发送失败，状态码 \(statusCode)。"
+            return AppL10n.format("评论发送失败，状态码 %@。", statusCode)
         case .challengeRequired(let message):
             return message
         case .pageAutomationFailed(let message):
@@ -89,12 +89,12 @@ final class NodeSeekCommentSubmitter {
         if response.reason == "challenge" {
             AppLog.warning(.postDetail, "Submitter 识别为挑战页: postID=\(numericPostID), message=\(response.message ?? "nil")")
             throw NodeSeekCommentSubmitterError.challengeRequired(
-                response.message ?? "站点当前返回了拦截页面，请稍后重试。"
+                response.message ?? AppL10n.text("站点当前返回了拦截页面，请稍后重试。")
             )
         }
 
         if response.reason == "submit_timeout" {
-            throw NodeSeekCommentSubmitterError.pageAutomationFailed("提交超时，请刷新确认是否成功。")
+            throw NodeSeekCommentSubmitterError.pageAutomationFailed(AppL10n.text("提交超时，请刷新确认是否成功。"))
         }
 
         // 先看状态码：非 2xx 的 HTML 响应（登录失效、限流）是明确失败，不能落入“结果未确认”。
@@ -111,7 +111,7 @@ final class NodeSeekCommentSubmitter {
 
         if ["javascript_exception", "submit_timeout", "invalid_script_result", "invalid_response", "network_error"].contains(response.reason) {
             throw NodeSeekCommentSubmitterError.pageAutomationFailed(
-                "操作结果未确认，请刷新查看。"
+                AppL10n.text("操作结果未确认，请刷新查看。")
             )
         }
 
@@ -132,17 +132,17 @@ final class NodeSeekCommentSubmitter {
         case "post_read_only":
             return NSLocalizedString("该帖已设为只读，无法回复。", comment: "回复只读帖子")
         case "editor_not_found":
-            return "网页评论编辑器未找到，请稍后重试。"
+            return AppL10n.text("网页评论编辑器未找到，请稍后重试。")
         case "fill_failed":
-            return "评论内容未能填入网页编辑器，请稍后重试。"
+            return AppL10n.text("评论内容未能填入网页编辑器，请稍后重试。")
         case "submit_button_not_found":
-            return "网页评论提交按钮未找到，请稍后重试。"
+            return AppL10n.text("网页评论提交按钮未找到，请稍后重试。")
         case "submit_timeout":
-            return "已点击网页提交按钮，但未等到站点响应。"
+            return AppL10n.text("已点击网页提交按钮，但未等到站点响应。")
         case "javascript_exception":
-            return "网页脚本执行失败，请稍后重试。"
+            return AppL10n.text("网页脚本执行失败，请稍后重试。")
         default:
-            return "网页模拟提交失败，请稍后重试。"
+            return AppL10n.text("网页模拟提交失败，请稍后重试。")
         }
     }
 }
@@ -423,11 +423,11 @@ enum NodeSeekPostCollectionSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidPostID:
-            return "帖子 ID 无效，无法收藏。"
+            return AppL10n.text("帖子 ID 无效，无法收藏。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "收藏失败，状态码 \(statusCode)。"
+            return AppL10n.format("收藏失败，状态码 %@。", statusCode)
         }
     }
 }
@@ -440,11 +440,11 @@ enum NodeSeekCommentUpvoteSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidCommentID:
-            return "评论 ID 无效，无法点赞。"
+            return AppL10n.text("评论 ID 无效，无法点赞。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "点赞失败，状态码 \(statusCode)。"
+            return AppL10n.format("点赞失败，状态码 %@。", statusCode)
         }
     }
 }
@@ -457,11 +457,11 @@ enum NodeSeekPostUpvoteSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidPostID:
-            return "帖子 ID 无效，无法点赞。"
+            return AppL10n.text("帖子 ID 无效，无法点赞。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "点赞失败，状态码 \(statusCode)。"
+            return AppL10n.format("点赞失败，状态码 %@。", statusCode)
         }
     }
 }
@@ -474,11 +474,11 @@ enum NodeSeekCommentChickenLegSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidCommentID:
-            return "评论 ID 无效，无法投放鸡腿。"
+            return AppL10n.text("评论 ID 无效，无法投放鸡腿。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "投放鸡腿失败，状态码 \(statusCode)。"
+            return AppL10n.format("投放鸡腿失败，状态码 %@。", statusCode)
         }
     }
 }
@@ -491,11 +491,11 @@ enum NodeSeekPostChickenLegSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidPostID:
-            return "帖子 ID 无效，无法投放鸡腿。"
+            return AppL10n.text("帖子 ID 无效，无法投放鸡腿。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "投放鸡腿失败，状态码 \(statusCode)。"
+            return AppL10n.format("投放鸡腿失败，状态码 %@。", statusCode)
         }
     }
 }
@@ -508,11 +508,11 @@ enum NodeSeekCommentDislikeSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidCommentID:
-            return "评论 ID 无效，无法反对。"
+            return AppL10n.text("评论 ID 无效，无法反对。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "反对失败，状态码 \(statusCode)。"
+            return AppL10n.format("反对失败，状态码 %@。", statusCode)
         }
     }
 }
@@ -525,11 +525,11 @@ enum NodeSeekPostDislikeSubmitterError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidPostID:
-            return "帖子 ID 无效，无法反对。"
+            return AppL10n.text("帖子 ID 无效，无法反对。")
         case .serverMessage(let message):
             return message
         case .httpStatus(let statusCode):
-            return "反对失败，状态码 \(statusCode)。"
+            return AppL10n.format("反对失败，状态码 %@。", statusCode)
         }
     }
 }
@@ -557,7 +557,7 @@ private func submitReaction(
     let response = automationResponse.response
 
     if automationResponse.reason == "submit_timeout" {
-        throw errors.serverMessage("提交超时，请刷新确认是否成功。")
+        throw errors.serverMessage(AppL10n.text("提交超时，请刷新确认是否成功。"))
     }
 
     // 先看状态码：非 2xx 的 HTML 响应（登录失效、限流）是明确失败，不能落入“结果未确认”。
@@ -572,7 +572,7 @@ private func submitReaction(
     }
 
     if ["javascript_exception", "submit_timeout", "invalid_script_result", "invalid_response", "network_error"].contains(automationResponse.reason) || response.success == nil {
-        throw errors.serverMessage("操作结果未确认，请刷新查看。")
+        throw errors.serverMessage(AppL10n.text("操作结果未确认，请刷新查看。"))
     }
 
     guard automationResponse.ok, response.success == true else {
@@ -616,7 +616,7 @@ final class NodeSeekPostCollectionSubmitter: PostCollectionSubmitting {
         )
         let collectionResponse = automationResponse.response
         if automationResponse.reason == "submit_timeout" {
-            throw NodeSeekPostCollectionSubmitterError.serverMessage("提交超时，请刷新确认是否成功。")
+            throw NodeSeekPostCollectionSubmitterError.serverMessage(AppL10n.text("提交超时，请刷新确认是否成功。"))
         }
 
         // 先看状态码：非 2xx 的 HTML 响应（登录失效、限流）是明确失败，不能落入“结果未确认”。
@@ -631,14 +631,14 @@ final class NodeSeekPostCollectionSubmitter: PostCollectionSubmitting {
         }
 
         if ["javascript_exception", "submit_timeout", "invalid_script_result", "invalid_response", "network_error"].contains(automationResponse.reason) || collectionResponse.success == nil {
-            throw NodeSeekPostCollectionSubmitterError.serverMessage("操作结果未确认，请刷新查看。")
+            throw NodeSeekPostCollectionSubmitterError.serverMessage(AppL10n.text("操作结果未确认，请刷新查看。"))
         }
 
         guard automationResponse.ok, collectionResponse.success == true else {
             if let message = collectionResponse.message {
                 throw NodeSeekPostCollectionSubmitterError.serverMessage(message)
             }
-            throw NodeSeekPostCollectionSubmitterError.serverMessage("收藏失败，请稍后重试。")
+            throw NodeSeekPostCollectionSubmitterError.serverMessage(AppL10n.text("收藏失败，请稍后重试。"))
         }
 
         return collectionResponse
@@ -691,7 +691,7 @@ final class NodeSeekCommentUpvoteSubmitter: CommentUpvoteSubmitting {
                 invalidID: NodeSeekCommentUpvoteSubmitterError.invalidCommentID,
                 serverMessage: NodeSeekCommentUpvoteSubmitterError.serverMessage,
                 httpStatus: NodeSeekCommentUpvoteSubmitterError.httpStatus,
-                fallbackMessage: "点赞失败，请稍后重试。"
+                fallbackMessage: AppL10n.text("点赞失败，请稍后重试。")
             )
         ) { [automation] commentID, action, referer in
             try await automation.submitUpvote(commentID: commentID, action: action, referer: referer)
@@ -720,7 +720,7 @@ final class NodeSeekPostUpvoteSubmitter: PostUpvoteSubmitting {
                 invalidID: NodeSeekPostUpvoteSubmitterError.invalidPostID,
                 serverMessage: NodeSeekPostUpvoteSubmitterError.serverMessage,
                 httpStatus: NodeSeekPostUpvoteSubmitterError.httpStatus,
-                fallbackMessage: "点赞失败，请稍后重试。"
+                fallbackMessage: AppL10n.text("点赞失败，请稍后重试。")
             )
         ) { [automation] postID, action, referer in
             try await automation.submitUpvote(postID: postID, action: action, referer: referer)
@@ -749,7 +749,7 @@ final class NodeSeekCommentChickenLegSubmitter: CommentChickenLegSubmitting {
                 invalidID: NodeSeekCommentChickenLegSubmitterError.invalidCommentID,
                 serverMessage: NodeSeekCommentChickenLegSubmitterError.serverMessage,
                 httpStatus: NodeSeekCommentChickenLegSubmitterError.httpStatus,
-                fallbackMessage: "投放鸡腿失败，请稍后重试。"
+                fallbackMessage: AppL10n.text("投放鸡腿失败，请稍后重试。")
             )
         ) { [automation] commentID, action, referer in
             try await automation.submitChickenLeg(commentID: commentID, action: action, referer: referer)
@@ -778,7 +778,7 @@ final class NodeSeekPostChickenLegSubmitter: PostChickenLegSubmitting {
                 invalidID: NodeSeekPostChickenLegSubmitterError.invalidPostID,
                 serverMessage: NodeSeekPostChickenLegSubmitterError.serverMessage,
                 httpStatus: NodeSeekPostChickenLegSubmitterError.httpStatus,
-                fallbackMessage: "投放鸡腿失败，请稍后重试。"
+                fallbackMessage: AppL10n.text("投放鸡腿失败，请稍后重试。")
             )
         ) { [automation] postID, action, referer in
             try await automation.submitChickenLeg(postID: postID, action: action, referer: referer)
@@ -807,7 +807,7 @@ final class NodeSeekCommentDislikeSubmitter: CommentDislikeSubmitting {
                 invalidID: NodeSeekCommentDislikeSubmitterError.invalidCommentID,
                 serverMessage: NodeSeekCommentDislikeSubmitterError.serverMessage,
                 httpStatus: NodeSeekCommentDislikeSubmitterError.httpStatus,
-                fallbackMessage: "反对失败，请稍后重试。"
+                fallbackMessage: AppL10n.text("反对失败，请稍后重试。")
             )
         ) { [automation] commentID, action, referer in
             try await automation.submitDislike(commentID: commentID, action: action, referer: referer)
@@ -836,7 +836,7 @@ final class NodeSeekPostDislikeSubmitter: PostDislikeSubmitting {
                 invalidID: NodeSeekPostDislikeSubmitterError.invalidPostID,
                 serverMessage: NodeSeekPostDislikeSubmitterError.serverMessage,
                 httpStatus: NodeSeekPostDislikeSubmitterError.httpStatus,
-                fallbackMessage: "反对失败，请稍后重试。"
+                fallbackMessage: AppL10n.text("反对失败，请稍后重试。")
             )
         ) { [automation] postID, action, referer in
             try await automation.submitDislike(postID: postID, action: action, referer: referer)

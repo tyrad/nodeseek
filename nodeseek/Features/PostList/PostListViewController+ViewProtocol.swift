@@ -7,8 +7,8 @@ import UIKit
 
 extension PostListViewController: PostListViewProtocol {
     func showError(message: String) {
-        let alert = UIAlertController(title: "错误", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "确定", style: .default))
+        let alert = UIAlertController(title: AppL10n.text("错误"), message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("确定"), style: .default))
         present(alert, animated: true)
     }
 

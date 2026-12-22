@@ -106,7 +106,7 @@ final class UserCreditViewModel {
         } catch {
             guard generation == token, !Task.isCancelled else { return }
             failedRefresh = refresh
-            errorMessage = records.isEmpty ? "鸡腿明细加载失败" : "加载失败，点按重试"
+            errorMessage = records.isEmpty ? AppL10n.text("鸡腿明细加载失败") : AppL10n.text("加载失败，点按重试")
         }
         isLoading = false
         onChange?()

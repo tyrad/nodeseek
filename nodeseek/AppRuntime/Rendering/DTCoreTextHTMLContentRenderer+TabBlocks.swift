@@ -17,10 +17,10 @@ nonisolated extension DTCoreTextHTMLContentRenderer {
             guard let html = group.toHTML, let range = remaining.range(of: html) else { continue }
             blocks += render(fragment: String(remaining[..<range.lowerBound]), baseURL: baseURL, maxImageWidth: maxImageWidth)
             var sections: [RenderedMagicTabsBlock.Section] = []
-            var title = "内容"
+            var title = AppL10n.text("内容")
             for child in group.children {
                 if hasClass("nsk-magic-tab-title", in: child) {
-                    title = child.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "内容"
+                    title = child.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? AppL10n.text("内容")
                 } else if hasClass("nsk-magic-tab-body", in: child) {
                     sections.append(.init(title: title, blocks: renderMagicTabBody(child, baseURL: baseURL, maxImageWidth: maxImageWidth)))
                 }

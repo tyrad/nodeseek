@@ -41,7 +41,7 @@ final class DetailInlineVideoStickerView: UIView {
         playButton.tintColor = .white
         playButton.backgroundColor = UIColor.black.withAlphaComponent(0.38)
         playButton.setImage(UIImage(systemName: "play.fill"), for: .normal)
-        playButton.accessibilityLabel = "播放贴纸"
+        playButton.accessibilityLabel = AppL10n.text("播放贴纸")
         playButton.isUserInteractionEnabled = false
         addSubview(playButton)
 

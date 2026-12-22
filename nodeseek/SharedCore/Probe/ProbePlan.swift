@@ -91,14 +91,14 @@ nonisolated enum ProbeBillingCycle: Codable, Equatable, Sendable {
     var unit: String? {
         switch self {
         case .once: return nil
-        case let .days(days): return "\(days) 天"
+        case let .days(days): return AppL10n.format("%@ 天", days)
         case let .months(months):
             switch months {
-            case 1: return "月"
-            case 3: return "季"
-            case 6: return "半年"
-            case 12: return "年"
-            default: return months % 12 == 0 ? "\(months / 12) 年" : "\(months) 个月"
+            case 1: return AppL10n.text("月")
+            case 3: return AppL10n.text("季")
+            case 6: return AppL10n.text("半年")
+            case 12: return AppL10n.text("年")
+            default: return months % 12 == 0 ? AppL10n.format("%@ 年", months / 12) : AppL10n.format("%@ 个月", months)
             }
         }
     }
@@ -123,11 +123,11 @@ nonisolated enum ProbeTrafficMode: String, Codable, Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .sum: return "双向合计"
-        case .max: return "上下行取大"
-        case .min: return "上下行取小"
-        case .up: return "只计上行"
-        case .down: return "只计下行"
+        case .sum: return AppL10n.text("双向合计")
+        case .max: return AppL10n.text("上下行取大")
+        case .min: return AppL10n.text("上下行取小")
+        case .up: return AppL10n.text("只计上行")
+        case .down: return AppL10n.text("只计下行")
         }
     }
 
@@ -183,11 +183,11 @@ nonisolated struct ProbePlanSummary: Equatable, Sendable {
             expiryDate = formatter.string(from: date)
         }
         if plan.isFree {
-            price = "免费"
+            price = AppL10n.text("免费")
         } else if let amount = plan.priceAmount {
             let text = Self.currencySymbol(plan.currency) + Self.amount(amount)
             switch plan.cycle {
-            case .once: price = text + " 一次性"
+            case .once: price = text + AppL10n.text(" 一次性")
             case let cycle?: price = text + "/" + (cycle.unit ?? "")
             case nil: price = text
             }

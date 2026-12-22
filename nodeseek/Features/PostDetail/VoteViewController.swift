@@ -15,7 +15,7 @@ final class VoteViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "投票"
+        title = AppL10n.text("投票")
         view.backgroundColor = .systemBackground
         let scroll = UIScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false

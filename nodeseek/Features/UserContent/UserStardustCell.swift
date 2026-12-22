@@ -45,7 +45,7 @@ final class UserStardustCell: BalanceHistoryCell {
         equalMemberWidths.isActive = showsPeer
         let outgoing = record.isOutgoingTransfer
         arrow.image = UIImage(systemName: outgoing ? "arrow.left" : "arrow.right")
-        arrow.accessibilityLabel = outgoing ? "转给对方用户" : "来自对方用户"
+        arrow.accessibilityLabel = outgoing ? AppL10n.text("转给对方用户") : AppL10n.text("来自对方用户")
         arrow.isAccessibilityElement = true
         peer.configure(uid: record.validPeerID, name: nil)
         let memberName = profile?.uid == record.memberID ? profile?.name : nil
@@ -101,7 +101,7 @@ private final class StardustMemberView: UIControl {
         nameLabel.font = AppTypography.font(basePointSize: 13)
         nameLabel.text = name?.isEmpty == false ? name : uid.map { "UID \($0)" }
         accessibilityLabel = nameLabel.text
-        accessibilityHint = "查看用户主页"
+        accessibilityHint = AppL10n.text("查看用户主页")
         isEnabled = uid != nil
         avatar.image = nil
         if let uid {

@@ -56,7 +56,7 @@ final class NewDiscussionViewController: UIViewController {
 
     private lazy var publishButton: UIButton = {
         var configuration = UIButton.Configuration.filled()
-        configuration.title = "发布"
+        configuration.title = AppL10n.text("发布")
         configuration.cornerStyle = .capsule
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
@@ -135,7 +135,7 @@ final class NewDiscussionViewController: UIViewController {
             image: UIImage(systemName: "xmark"),
             primaryAction: UIAction { [weak self] _ in self?.closeTapped() }
         )
-        closeItem.accessibilityLabel = "关闭"
+        closeItem.accessibilityLabel = AppL10n.text("关闭")
         navigationItem.leftBarButtonItem = closeItem
         navigationItem.titleView = settingsButton
         let publishItem = UIBarButtonItem(customView: publishButton)
@@ -264,9 +264,9 @@ final class NewDiscussionViewController: UIViewController {
         titleTextView.returnKeyType = .next
         titleTextView.delegate = self
         titleTextView.accessibilityIdentifier = "new-discussion-title"
-        titleTextView.accessibilityLabel = "标题"
+        titleTextView.accessibilityLabel = AppL10n.text("标题")
 
-        titlePlaceholder.text = "标题"
+        titlePlaceholder.text = AppL10n.text("标题")
         titlePlaceholder.font = titleTextView.font
         titlePlaceholder.textColor = MarkdownEditorStyler.secondaryTextColor
         addPlaceholder(titlePlaceholder, to: titleTextView)
@@ -283,7 +283,7 @@ final class NewDiscussionViewController: UIViewController {
         bodyTextView.smartDashesType = .no
         bodyTextView.delegate = self
         bodyTextView.accessibilityIdentifier = "new-discussion-body"
-        bodyTextView.accessibilityLabel = "正文"
+        bodyTextView.accessibilityLabel = AppL10n.text("正文")
 
         bodyPlaceholder.text = Self.defaultBodyPlaceholder
         bodyPlaceholder.font = bodyTextView.font
@@ -416,14 +416,14 @@ final class NewDiscussionViewController: UIViewController {
 
     /// 不走图床，直接插入已有的图片地址。
     private func showImageLinkInput() {
-        let alert = UIAlertController(title: "粘贴图片链接", message: nil, preferredStyle: .alert)
+        let alert = UIAlertController(title: AppL10n.text("粘贴图片链接"), message: nil, preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = "https://"
             field.keyboardType = .URL
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
         }
-        let insert = UIAlertAction(title: "插入", style: .default) { [weak self, weak alert] _ in
+        let insert = UIAlertAction(title: AppL10n.text("插入"), style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             let url = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !url.isEmpty else { return }
@@ -433,7 +433,7 @@ final class NewDiscussionViewController: UIViewController {
         alert.textFields?.first?.addAction(UIAction { [weak insert, weak alert] _ in
             insert?.isEnabled = !(alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty
         }, for: .editingChanged)
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
         alert.addAction(insert)
         alert.preferredAction = insert
         alert.view.tintColor = .label
@@ -443,11 +443,11 @@ final class NewDiscussionViewController: UIViewController {
     private func showFailedUploadsIfNeeded() {
         let failedCount = imageUploader.failedJobs.count
         guard failedCount > 0, presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "\(failedCount) 张图片上传失败", message: "可以重试，或者先发不带这些图片的内容。", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "放弃这些图片", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: AppL10n.format("%@ 张图片上传失败", failedCount), message: AppL10n.text("可以重试，或者先发不带这些图片的内容。"), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("放弃这些图片"), style: .destructive) { [weak self] _ in
             self?.imageUploader.discardFailed()
         })
-        alert.addAction(UIAlertAction(title: "重试", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("重试"), style: .default) { [weak self] _ in
             self?.imageUploader.retryFailed()
         })
         present(alert, animated: true)
@@ -686,14 +686,14 @@ final class NewDiscussionViewController: UIViewController {
         let state = presenter.state
         let draft = NewDiscussionDraft(
             // 评论没有标题，预览标题栏标出是哪一楼。
-            title: state.fieldTitle ?? state.editingCommentFloor.map { "#\($0) 评论" } ?? titleTextView.text,
+            title: state.fieldTitle ?? state.editingCommentFloor.map { AppL10n.format("#%@ 评论", $0) } ?? titleTextView.text,
             content: bodyTextView.text,
             category: state.category,
             rank: state.rank
         )
         let preview = NewDiscussionPreviewViewController(
             draft: draft,
-            publishTitle: state.isEditing ? "保存" : "发布"
+            publishTitle: state.isEditing ? AppL10n.text("保存") : AppL10n.text("发布")
         ) { [weak self] in
             guard let self else { return }
             navigationController?.popViewController(animated: true)
@@ -742,47 +742,47 @@ final class NewDiscussionViewController: UIViewController {
             isResolvingClose = true
             presenter.close(savingDraft: false)
         case .askSaveOrDiscard:
-            let sheet = UIAlertController(title: nil, message: "草稿会保存在本机，下次打开发帖页时可以恢复", preferredStyle: .actionSheet)
-            sheet.addAction(closeAction(in: sheet, title: "保存草稿并关闭", style: .default) { [weak self] _ in
+            let sheet = UIAlertController(title: nil, message: AppL10n.text("草稿会保存在本机，下次打开发帖页时可以恢复"), preferredStyle: .actionSheet)
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("保存草稿并关闭"), style: .default) { [weak self] _ in
                 self?.presenter.close(savingDraft: true)
             })
-            sheet.addAction(closeAction(in: sheet, title: "放弃草稿", style: .destructive) { [weak self] _ in
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("放弃草稿"), style: .destructive) { [weak self] _ in
                 self?.presenter.close(savingDraft: false)
             })
-            sheet.addAction(closeAction(in: sheet, title: "继续编辑", style: .cancel))
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("继续编辑"), style: .cancel))
             presentActionSheet(sheet)
         case .askSaveEdit:
-            let sheet = UIAlertController(title: nil, message: "修改还没有保存", preferredStyle: .actionSheet)
-            sheet.addAction(closeAction(in: sheet, title: "保存修改", style: .default) { [weak self] _ in
+            let sheet = UIAlertController(title: nil, message: AppL10n.text("修改还没有保存"), preferredStyle: .actionSheet)
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("保存修改"), style: .default) { [weak self] _ in
                 self?.presenter.didTapPublish()
             })
-            sheet.addAction(closeAction(in: sheet, title: "留着下次继续", style: .default) { [weak self] _ in
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("留着下次继续"), style: .default) { [weak self] _ in
                 self?.presenter.close(savingDraft: true)
             })
-            sheet.addAction(closeAction(in: sheet, title: "放弃修改", style: .destructive) { [weak self] _ in
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("放弃修改"), style: .destructive) { [weak self] _ in
                 self?.presenter.close(savingDraft: false)
             })
-            sheet.addAction(closeAction(in: sheet, title: "继续编辑", style: .cancel))
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("继续编辑"), style: .cancel))
             presentActionSheet(sheet)
         case .askSaveOrDiscardEdit:
-            let sheet = UIAlertController(title: nil, message: "修改还没有保存", preferredStyle: .actionSheet)
-            sheet.addAction(closeAction(in: sheet, title: "保存修改", style: .default) { [weak self] _ in
+            let sheet = UIAlertController(title: nil, message: AppL10n.text("修改还没有保存"), preferredStyle: .actionSheet)
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("保存修改"), style: .default) { [weak self] _ in
                 self?.presenter.didTapPublish()
             })
-            sheet.addAction(closeAction(in: sheet, title: "放弃修改", style: .destructive) { [weak self] _ in
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("放弃修改"), style: .destructive) { [weak self] _ in
                 self?.presenter.close(savingDraft: false)
             })
-            sheet.addAction(closeAction(in: sheet, title: "继续编辑", style: .cancel))
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("继续编辑"), style: .cancel))
             presentActionSheet(sheet)
         case .askReplaceOldDraft:
-            let sheet = UIAlertController(title: nil, message: "本机只保存一份草稿，上次的草稿还没有处理", preferredStyle: .actionSheet)
-            sheet.addAction(closeAction(in: sheet, title: "保存新内容（替换旧草稿）", style: .default) { [weak self] _ in
+            let sheet = UIAlertController(title: nil, message: AppL10n.text("本机只保存一份草稿，上次的草稿还没有处理"), preferredStyle: .actionSheet)
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("保存新内容（替换旧草稿）"), style: .default) { [weak self] _ in
                 self?.presenter.close(savingDraft: true)
             })
-            sheet.addAction(closeAction(in: sheet, title: "保留旧草稿", style: .destructive) { [weak self] _ in
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("保留旧草稿"), style: .destructive) { [weak self] _ in
                 self?.presenter.closeKeepingPendingDraft()
             })
-            sheet.addAction(closeAction(in: sheet, title: "继续编辑", style: .cancel))
+            sheet.addAction(closeAction(in: sheet, title: AppL10n.text("继续编辑"), style: .cancel))
             presentActionSheet(sheet)
         }
     }
@@ -868,7 +868,7 @@ final class NewDiscussionViewController: UIViewController {
 
     private func showMessage(title: String?, message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "好", style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("好"), style: .cancel))
         present(alert, animated: true)
     }
 
@@ -885,7 +885,7 @@ final class NewDiscussionViewController: UIViewController {
             if state.isEditing {
                 result.append(AttributedString(state.rank.title, attributes: primary))
             } else {
-                result.append(AttributedString("选择板块", attributes: primary))
+                result.append(AttributedString(AppL10n.text("选择板块"), attributes: primary))
             }
             return result
         }
@@ -925,7 +925,7 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
         settingsConfiguration?.baseForegroundColor = state.category == .inside ? .systemOrange : .label
         if let floor = state.editingCommentFloor {
             // 评论没有板块和阅读限制，中间只标出在编辑哪一楼。
-            var title = AttributedString("编辑评论")
+            var title = AttributedString(AppL10n.text("编辑评论"))
             title.font = AppTypography.preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
             var floorText = AttributedString("  #\(floor)")
             floorText.font = AppTypography.preferredFont(forTextStyle: .subheadline)
@@ -952,7 +952,7 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
 
         var publishConfiguration = publishButton.configuration
         publishConfiguration?.showsActivityIndicator = state.isSubmitting
-        publishConfiguration?.title = state.isSubmitting ? nil : (state.isEditing ? "保存" : "发布")
+        publishConfiguration?.title = state.isSubmitting ? nil : (state.isEditing ? AppL10n.text("保存") : AppL10n.text("发布"))
         // 编辑时没改动就没什么可保存，按钮置灰。
         let isUnchanged = state.saveStatus == .unchanged
         publishConfiguration?.baseBackgroundColor = isUnchanged ? .tertiarySystemFill : .label
@@ -963,7 +963,7 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
         navigationItem.leftBarButtonItem?.isEnabled = !state.isSubmitting
 
         if let fee = state.category?.chickenLegFee {
-            feeNoticeLabel.text = "发到\(state.category?.title ?? "")将收取 \(fee) 鸡腿"
+            feeNoticeLabel.text = AppL10n.format("发到%1$@将收取 %2$@ 鸡腿", state.category?.title ?? "", fee)
             feeNoticeLabel.isHidden = false
         } else {
             feeNoticeLabel.isHidden = true
@@ -973,14 +973,14 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
             if pending != configuredPendingDraft {
                 configuredPendingDraft = pending
                 let title = pending.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                let parts = [title.isEmpty ? "无标题" : title, Self.relativeFormatter.localizedString(for: pending.updatedAt, relativeTo: Date())]
+                let parts = [title.isEmpty ? AppL10n.text("无标题") : title, Self.relativeFormatter.localizedString(for: pending.updatedAt, relativeTo: Date())]
                 let preview = pending.content
                     .components(separatedBy: .newlines)
                     .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
                     .prefix(3)
                     .joined(separator: "\n")
                 draftStrip.configure(
-                    title: state.isEditing ? "上次没保存的修改" : "上次的草稿",
+                    title: state.isEditing ? AppL10n.text("上次没保存的修改") : AppL10n.text("上次的草稿"),
                     summary: parts.joined(separator: " · "),
                     preview: preview
                 )
@@ -993,12 +993,12 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
 
         switch state.saveStatus {
         case .empty: statusLabel.text = nil
-        case .unchanged: statusLabel.text = "未修改"
-        case .saved: statusLabel.text = state.isEditing ? "已修改 · 已存本机" : "已存本机"
-        case .waitingForDraftDecision: statusLabel.text = "未保存"
+        case .unchanged: statusLabel.text = AppL10n.text("未修改")
+        case .saved: statusLabel.text = state.isEditing ? AppL10n.text("已修改 · 已存本机") : AppL10n.text("已存本机")
+        case .waitingForDraftDecision: statusLabel.text = AppL10n.text("未保存")
         }
         if imageUploader.activeCount > 0 {
-            statusLabel.text = "上传中 \(imageUploader.activeCount) 张"
+            statusLabel.text = AppL10n.format("上传中 %@ 张", imageUploader.activeCount)
         }
 
         titleTextView.isEditable = !state.isSubmitting
@@ -1022,16 +1022,16 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
     }
 
     func confirmChickenLegFee(_ fee: Int, onConfirm: @escaping () -> Void) {
-        let alert = UIAlertController(title: "确认", message: "发内版需要收取\(fee)鸡腿手续费，是否继续？", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "继续", style: .default) { _ in onConfirm() })
+        let alert = UIAlertController(title: AppL10n.text("确认"), message: AppL10n.format("发内版需要收取%@鸡腿手续费，是否继续？", fee), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("继续"), style: .default) { _ in onConfirm() })
         present(alert, animated: true)
     }
 
     func confirmPrivateRankFee(_ fee: Int, onConfirm: @escaping () -> Void) {
-        let alert = UIAlertController(title: "确认", message: "公开帖子设为私有需要收取\(fee)鸡腿手续费，是否继续？", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "继续", style: .default) { _ in onConfirm() })
+        let alert = UIAlertController(title: AppL10n.text("确认"), message: AppL10n.format("公开帖子设为私有需要收取%@鸡腿手续费，是否继续？", fee), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("继续"), style: .default) { _ in onConfirm() })
         present(alert, animated: true)
     }
 
@@ -1039,26 +1039,26 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         if allowsRetry {
-            alert.addAction(UIAlertAction(title: "重试", style: .default) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: AppL10n.text("重试"), style: .default) { [weak self] _ in
                 self?.presenter.didTapPublish()
             })
             // 网页兜底只对发新帖有意义，编辑时直接重试。
             if lastState?.isEditing != true {
-                alert.addAction(UIAlertAction(title: "用网页发帖", style: .default) { [weak self] _ in
+                alert.addAction(UIAlertAction(title: AppL10n.text("用网页发帖"), style: .default) { [weak self] _ in
                     guard let self else { return }
                     // 网页编辑器不会读 App 草稿，先把正文放进剪贴板方便粘贴。
                     UIPasteboard.general.string = bodyTextView.text
                     presenter.didTapOpenWebFallback()
                 })
             }
-            alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+            alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
         } else {
-            alert.addAction(UIAlertAction(title: "好", style: .cancel))
+            alert.addAction(UIAlertAction(title: AppL10n.text("好"), style: .cancel))
         }
         present(alert, animated: true)
     }
 
-    private static let defaultBodyPlaceholder = "鼓励友善发言，禁止人身攻击"
+    private static let defaultBodyPlaceholder = AppL10n.text("鼓励友善发言，禁止人身攻击")
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()

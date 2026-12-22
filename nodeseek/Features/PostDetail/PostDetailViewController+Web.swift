@@ -16,7 +16,7 @@ extension PostDetailViewController {
     @objc
     func openInBrowserTapped() {
         guard let targetURL = resolvedDetailURL() else {
-            showError(message: "当前帖子链接无效，暂时无法打开。")
+            showError(message: AppL10n.text("当前帖子链接无效，暂时无法打开。"))
             return
         }
 
@@ -37,7 +37,7 @@ extension PostDetailViewController {
 
     func shareCurrentPost(sourceItem: UIBarButtonItem?) {
         guard let targetURL = resolvedDetailURL() else {
-            showError(message: "当前帖子链接无效，暂时无法分享。")
+            showError(message: AppL10n.text("当前帖子链接无效，暂时无法分享。"))
             return
         }
 
@@ -48,12 +48,12 @@ extension PostDetailViewController {
 
     func copyCurrentPostLink() {
         guard let targetURL = resolvedDetailURL() else {
-            showError(message: "当前帖子链接无效，暂时无法复制。")
+            showError(message: AppL10n.text("当前帖子链接无效，暂时无法复制。"))
             return
         }
 
         pasteboardStringWriter(targetURL.absoluteString)
-        showToast(message: "已复制链接")
+        showToast(message: AppL10n.text("已复制链接"))
     }
 
     func handleContentLinkTap(_ url: URL, floor: Int? = nil) {
@@ -81,7 +81,7 @@ extension PostDetailViewController {
         case .nativePost(let postID, let page, let url):
             let post = PostSummary(
                 id: postID,
-                title: "帖子 #\(postID)",
+                title: AppL10n.format("帖子 #%@", postID),
                 url: url,
                 authorName: "",
                 nodeName: nil,
@@ -109,7 +109,7 @@ extension PostDetailViewController {
             UIApplication.shared.open(url, options: [:]) { [weak self] success in
                 guard success == false else { return }
                 DispatchQueue.main.async {
-                    self?.showError(message: "无法打开这个链接。")
+                    self?.showError(message: AppL10n.text("无法打开这个链接。"))
                 }
             }
         }

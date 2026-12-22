@@ -13,15 +13,15 @@ extension ProbeFetchError {
             }
         }
         switch self {
-        case .privateSite: return "面板未对游客公开，无法读取。请在面板后台开启公开访问（Komari 为关闭“私有站点”）。"
-        case .unauthorized: return "面板拒绝访问，可能未对游客公开。"
+        case .privateSite: return AppL10n.text("面板未对游客公开，无法读取。请在面板后台开启公开访问（Komari 为关闭“私有站点”）。")
+        case .unauthorized: return AppL10n.text("面板拒绝访问，可能未对游客公开。")
         case .credentialUnavailable:
             return NSLocalizedString("无法读取或更新本机探针凭据，请重试。", tableName: "Probe", comment: "")
-        case .humanVerification: return "面板开启了人机验证，App 无法读取。请在面板后台关闭人机验证。"
-        case .nodeNotFound: return "节点不存在或对游客隐藏。"
-        case .unsupported: return "面板版本过旧或类型不匹配，暂不支持。"
-        case .unreachable: return "无法连接面板，请检查地址和网络。"
-        case .decoding: return "面板返回的数据无法识别。"
+        case .humanVerification: return AppL10n.text("面板开启了人机验证，App 无法读取。请在面板后台关闭人机验证。")
+        case .nodeNotFound: return AppL10n.text("节点不存在或对游客隐藏。")
+        case .unsupported: return AppL10n.text("面板版本过旧或类型不匹配，暂不支持。")
+        case .unreachable: return AppL10n.text("无法连接面板，请检查地址和网络。")
+        case .decoding: return AppL10n.text("面板返回的数据无法识别。")
         }
     }
 
@@ -61,7 +61,7 @@ struct ProbeCardSpotlight: Equatable {
         switch ProbeResourceSpotlight.pick(from: items) {
         case let .offline(entry, count):
             var parts = entry.server.status?.sampledAt.map { [ProbeFormat.relative($0, now: now)] } ?? []
-            if count > 1 { parts.append("共 \(count) 台") }
+            if count > 1 { parts.append(AppL10n.format("共 %@ 台", count)) }
             return ProbeCardSpotlight(kind: .offline, entryID: entry.id, title: Self.title(entry),
                                       detail: parts.joined(separator: " · "), percent: nil)
         case let .busiest(entry, metric, percent):
@@ -163,11 +163,11 @@ final class ProbeMonitorViewModel {
             let hasError = state?.lastError != nil
             let updated: String
             if hasError {
-                updated = "连接失败"
+                updated = AppL10n.text("连接失败")
             } else if let fetched = state?.snapshot?.fetchedAt {
                 updated = ProbeFormat.relative(fetched, now: date)
             } else {
-                updated = isRefreshing ? "加载中" : "尚未加载"
+                updated = isRefreshing ? AppL10n.text("加载中") : AppL10n.text("尚未加载")
             }
             let items = entries.filter { $0.instanceID == instance.id }
             let averages = ProbeResourceAverages(entries: items)

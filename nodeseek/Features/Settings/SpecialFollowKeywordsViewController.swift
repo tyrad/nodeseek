@@ -22,7 +22,7 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = UIColor.systemGroupedBackground
-        title = "特别关注"
+        title = AppL10n.text("特别关注")
         tableView.accessibilityIdentifier = "special-follow-keywords-table-view"
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "SpecialFollowKeywordCell")
         navigationItem.rightBarButtonItems = [
@@ -32,10 +32,10 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
             UIBarButtonItem(
                 image: UIImage(systemName: "ellipsis.circle"),
                 menu: UIMenu(children: [
-                    UIAction(title: "导入 JSON", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
+                    UIAction(title: AppL10n.text("导入 JSON"), image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
                         self?.presentImportPicker()
                     },
-                    UIAction(title: "导出 JSON", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+                    UIAction(title: AppL10n.text("导出 JSON"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
                         self?.presentExportSheet()
                     }
                 ])
@@ -90,9 +90,9 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if keywords.isEmpty {
-            return "添加关键词后，首页帖子标题和发帖人命中时会按背景色标记。滑动删除关键词。"
+            return AppL10n.text("添加关键词后，首页帖子标题和发帖人命中时会按背景色标记。滑动删除关键词。")
         }
-        return "滑动删除关键词。"
+        return AppL10n.text("滑动删除关键词。")
     }
 
     func saveKeywordForTesting(keyword: String, colorHex: String) throws {
@@ -112,17 +112,17 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
 
     private func presentActions(for keyword: SpecialFollowKeyword) {
         let alert = UIAlertController(title: keyword.keyword, message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "编辑关键词", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("编辑关键词"), style: .default) { [weak self] _ in
             self?.presentKeywordEditor(keyword: keyword)
         })
-        alert.addAction(UIAlertAction(title: "选择颜色", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("选择颜色"), style: .default) { [weak self] _ in
             self?.presentPresetColorPicker(for: keyword)
         })
-        alert.addAction(UIAlertAction(title: "删除", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("删除"), style: .destructive) { [weak self] _ in
             self?.store.delete(keyword: keyword.keyword)
             self?.reloadKeywords()
         })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
         if let popover = alert.popoverPresentationController {
             popover.sourceView = tableView
             popover.sourceRect = tableView.rectForRow(at: IndexPath(row: keywords.firstIndex(of: keyword) ?? 0, section: 0))
@@ -132,17 +132,17 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
 
     private func presentKeywordEditor(keyword: SpecialFollowKeyword?) {
         let alert = UIAlertController(
-            title: keyword == nil ? "添加关键词" : "编辑关键词",
+            title: keyword == nil ? AppL10n.text("添加关键词") : AppL10n.text("编辑关键词"),
             message: nil,
             preferredStyle: .alert
         )
         alert.addTextField { textField in
-            textField.placeholder = "关键词"
+            textField.placeholder = AppL10n.text("关键词")
             textField.text = keyword?.keyword
             textField.clearButtonMode = .whileEditing
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "保存", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("保存"), style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             let nextKeyword = alert?.textFields?.first?.text ?? ""
             let nextColorHex = keyword?.colorHex ?? SpecialFollowKeyword.defaultColorHex
@@ -153,14 +153,14 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
                 }
                 reloadKeywords()
             } catch {
-                showAlert(title: "保存失败", message: "请输入关键词。")
+                showAlert(title: AppL10n.text("保存失败"), message: AppL10n.text("请输入关键词。"))
             }
         })
         present(alert, animated: true)
     }
 
     private func presentPresetColorPicker(for keyword: SpecialFollowKeyword) {
-        let alert = UIAlertController(title: "选择颜色", message: nil, preferredStyle: .actionSheet)
+        let alert = UIAlertController(title: AppL10n.text("选择颜色"), message: nil, preferredStyle: .actionSheet)
         for presetColor in SpecialFollowKeywordPresetColor.colors {
             let action = UIAlertAction(
                 title: "\(presetColor.name) \(presetColor.colorHex)",
@@ -171,13 +171,13 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
                     try store.save(keyword: keyword.keyword, colorHex: presetColor.colorHex)
                     reloadKeywords()
                 } catch {
-                    showAlert(title: "保存失败", message: "颜色无法保存。")
+                    showAlert(title: AppL10n.text("保存失败"), message: AppL10n.text("颜色无法保存。"))
                 }
             }
             action.setValue(colorSwatchImage(colorHex: presetColor.colorHex), forKey: "image")
             alert.addAction(action)
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
         if let popover = alert.popoverPresentationController {
             popover.sourceView = tableView
             popover.sourceRect = tableView.rectForRow(at: IndexPath(row: keywords.firstIndex(of: keyword) ?? 0, section: 0))
@@ -203,7 +203,7 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
             }
             present(activity, animated: true)
         } catch {
-            showAlert(title: "导出失败", message: error.localizedDescription)
+            showAlert(title: AppL10n.text("导出失败"), message: error.localizedDescription)
         }
     }
 
@@ -219,11 +219,11 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
             let data = try Data(contentsOf: url)
             try store.importJSONData(data)
             reloadKeywords()
-            showAlert(title: "导入完成", message: "同名关键词已覆盖。")
+            showAlert(title: AppL10n.text("导入完成"), message: AppL10n.text("同名关键词已覆盖。"))
         } catch let error as SpecialFollowKeywordImportError {
-            showAlert(title: "导入失败", message: error.localizedDescription)
+            showAlert(title: AppL10n.text("导入失败"), message: error.localizedDescription)
         } catch {
-            showAlert(title: "导入失败", message: "无法读取所选文件，请重新选择。")
+            showAlert(title: AppL10n.text("导入失败"), message: AppL10n.text("无法读取所选文件，请重新选择。"))
         }
     }
 
@@ -244,7 +244,7 @@ final class SpecialFollowKeywordsViewController: UITableViewController {
 
     private func showAlert(title: String, message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "确定", style: .default))
+        alert.addAction(UIAlertAction(title: AppL10n.text("确定"), style: .default))
         present(alert, animated: true)
     }
 }

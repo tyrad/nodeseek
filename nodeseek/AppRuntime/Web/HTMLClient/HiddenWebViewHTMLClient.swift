@@ -17,11 +17,11 @@ enum HiddenWebViewHTMLClientError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .timeout:
-            return "加载超时，请重试。"
+            return AppL10n.text("加载超时，请重试。")
         case .noNavigationStarted:
-            return "无法加载页面，请稍后重试。"
+            return AppL10n.text("无法加载页面，请稍后重试。")
         case .processTerminated:
-            return "页面加载意外中断，请稍后重试。"
+            return AppL10n.text("页面加载意外中断，请稍后重试。")
         }
     }
 }
@@ -766,7 +766,7 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
                 "errorDomain": nsError.domain,
                 "errorCode": nsError.code,
                 "errorDetail": nsError.userInfo["WKJavaScriptExceptionMessage"] as? String ?? nsError.localizedDescription,
-                "message": "操作结果未确认，请刷新查看。",
+                "message": AppL10n.text("操作结果未确认，请刷新查看。"),
                 "response": [:]
             ]
         }
@@ -995,7 +995,7 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
             AppLog.error(.webView, "评论脚本执行异常: domain=\(nsError.domain), code=\(nsError.code), message=\(nsError.localizedDescription)")
             return CommentAutomationResponse(
                 ok: false,
-                message: "操作结果未确认，请刷新查看。",
+                message: AppL10n.text("操作结果未确认，请刷新查看。"),
                 reason: "javascript_exception"
             )
         }
@@ -1048,7 +1048,7 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
             AppLog.error(.webView, "收藏脚本执行异常: domain=\(nsError.domain), code=\(nsError.code), message=\(nsError.localizedDescription)")
             return PostCollectionAutomationResponse(
                 ok: false,
-                response: PostCollectionResponse(message: "操作结果未确认，请刷新查看。"),
+                response: PostCollectionResponse(message: AppL10n.text("操作结果未确认，请刷新查看。")),
                 reason: "javascript_exception"
             )
         }
@@ -1200,7 +1200,7 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
             AppLog.error(.webView, "\(logContext)脚本执行异常: domain=\(nsError.domain), code=\(nsError.code), message=\(nsError.localizedDescription)")
             return CommentUpvoteAutomationResponse(
                 ok: false,
-                response: CommentUpvoteResponse(message: "操作结果未确认，请刷新查看。"),
+                response: CommentUpvoteResponse(message: AppL10n.text("操作结果未确认，请刷新查看。")),
                 reason: "javascript_exception"
             )
         }
@@ -1241,13 +1241,13 @@ final class HiddenWebViewLoader: NSObject, WKNavigationDelegate {
     private static func message(for challenge: ChallengeKind) -> String {
         switch challenge {
         case .loginRequired:
-            return "请先登录后再发表评论。"
+            return AppL10n.text("请先登录后再发表评论。")
         case .cloudflare:
-            return "站点当前需要 Cloudflare 验证，请稍后重试。"
+            return AppL10n.text("站点当前需要 Cloudflare 验证，请稍后重试。")
         case .blocked:
-            return "站点当前返回了拦截页面，请稍后重试。"
+            return AppL10n.text("站点当前返回了拦截页面，请稍后重试。")
         case .unsupported:
-            return "站点当前返回了无法处理的验证页面，请稍后重试。"
+            return AppL10n.text("站点当前返回了无法处理的验证页面，请稍后重试。")
         }
     }
 

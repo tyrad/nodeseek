@@ -275,7 +275,7 @@ final class NewDiscussionPresenter: NewDiscussionPresenterProtocol {
     func didTapPublish() {
         guard !isSubmitting else { return }
         guard uploadingImageCount == 0 else {
-            view?.showValidationMessage(isEditing ? "图片还在上传，传完再保存" : "图片还在上传，传完再发布")
+            view?.showValidationMessage(isEditing ? AppL10n.text("图片还在上传，传完再保存") : AppL10n.text("图片还在上传，传完再发布"))
             return
         }
         switch mode {
@@ -297,7 +297,7 @@ final class NewDiscussionPresenter: NewDiscussionPresenterProtocol {
         }
         // 恢复的旧草稿可能带着比当前等级更高的阅读限制，站点不接受。
         if case .loaded = userLevel, !rankOptions.contains(submission.rank) {
-            view?.showValidationMessage("阅读限制超过了你当前的等级，请重新选择谁可以看")
+            view?.showValidationMessage(AppL10n.text("阅读限制超过了你当前的等级，请重新选择谁可以看"))
             return
         }
 
@@ -328,7 +328,7 @@ final class NewDiscussionPresenter: NewDiscussionPresenterProtocol {
             } catch let error as NodeSeekDiscussionSubmitError {
                 isSubmitting = false
                 render()
-                let title = error.isResultUnknown ? "发布结果未知" : "发布失败"
+                let title = error.isResultUnknown ? AppL10n.text("发布结果未知") : AppL10n.text("发布失败")
                 view?.showSubmitFailure(
                     title: title,
                     message: error.localizedDescription,
@@ -337,7 +337,7 @@ final class NewDiscussionPresenter: NewDiscussionPresenterProtocol {
             } catch {
                 isSubmitting = false
                 render()
-                view?.showSubmitFailure(title: "发布失败", message: error.localizedDescription, allowsRetry: true)
+                view?.showSubmitFailure(title: AppL10n.text("发布失败"), message: error.localizedDescription, allowsRetry: true)
             }
         }
     }
@@ -355,7 +355,7 @@ final class NewDiscussionPresenter: NewDiscussionPresenterProtocol {
         }
         // 只拦截这次新选的、超过当前等级的阅读限制；没改动的原设置交给站点判断。
         if submission.rank != original.rank, !rankOptions.contains(submission.rank) {
-            view?.showValidationMessage("阅读限制超过了你当前的等级，请重新选择谁可以看")
+            view?.showValidationMessage(AppL10n.text("阅读限制超过了你当前的等级，请重新选择谁可以看"))
             return
         }
         let save: (NodeSeekDiscussionEditing) async throws -> Void = { try await $0.submitEdit(submission) }
@@ -402,7 +402,7 @@ final class NewDiscussionPresenter: NewDiscussionPresenterProtocol {
                 // 结果未知时先确认保存状态，避免直接重复提交。
                 let isUnknown = (error as? NodeSeekDiscussionSubmitError)?.isResultUnknown == true
                 view?.showSubmitFailure(
-                    title: isUnknown ? "保存结果未知" : "保存失败",
+                    title: isUnknown ? AppL10n.text("保存结果未知") : AppL10n.text("保存失败"),
                     message: Self.editFailureMessage(for: error),
                     allowsRetry: !isUnknown
                 )
@@ -413,13 +413,13 @@ final class NewDiscussionPresenter: NewDiscussionPresenterProtocol {
     private static func editFailureMessage(for error: Error) -> String {
         switch error as? NodeSeekDiscussionSubmitError {
         case .notLoggedIn:
-            return "登录状态已失效，请重新登录后再保存。"
+            return AppL10n.text("登录状态已失效，请重新登录后再保存。")
         case .resultUnknown:
-            return "操作结果未确认，请刷新查看。"
+            return AppL10n.text("操作结果未确认，请刷新查看。")
         case .network(let message):
-            return "网络异常，修改没有保存：\(message)"
+            return AppL10n.format("网络异常，修改没有保存：%@", message)
         case .unexpected(let message):
-            return "保存失败：\(message)"
+            return AppL10n.format("保存失败：%@", message)
         default:
             return error.localizedDescription
         }

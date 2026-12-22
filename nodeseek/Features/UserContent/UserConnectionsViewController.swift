@@ -17,7 +17,7 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
         model = UserConnectionsViewModel(client: client ?? NodeSeekUserContentClient())
         tables = Dictionary(uniqueKeysWithValues: UserConnectionKind.allCases.map { ($0, UITableView(frame: .zero, style: .insetGrouped)) })
         super.init(nibName: nil, bundle: nil)
-        title = "关注与被关注"
+        title = AppL10n.text("关注与被关注")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -158,7 +158,7 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
             retry.titleLabel?.numberOfLines = 0
             retry.titleLabel?.textAlignment = .center
             retry.tintColor = .label
-            retry.setTitle("\(error)\n点按重试", for: .normal)
+            retry.setTitle(AppL10n.format("%@\n点按重试", error), for: .normal)
             retry.addAction(UIAction { [weak self] _ in self?.load(kind, refresh: true) }, for: .touchUpInside)
             tableView.tableFooterView = retry
         } else {
@@ -193,7 +193,7 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         let kind = kind(of: tableView)
         let state = model.state(for: kind)
-        return state.hasLoaded ? "\(kind.title) · \(state.records.count) 人" : kind.title
+        return state.hasLoaded ? AppL10n.format("%1$@ · %2$@ 人", kind.title, state.records.count) : kind.title
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -237,7 +237,7 @@ final class UserConnectionsViewController: UIViewController, UITableViewDataSour
                 BottomToast.show(failure, style: .failure, in: view)
             } else {
                 UISelectionFeedbackGenerator().selectionChanged()
-                BottomToast.show(follow ? "已关注" : "已取消关注", in: view)
+                BottomToast.show(follow ? AppL10n.text("已关注") : AppL10n.text("已取消关注"), in: view)
             }
         }
     }

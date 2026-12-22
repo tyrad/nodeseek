@@ -26,7 +26,7 @@ final class RecentVisitedPostsViewController: UITableViewController {
     init(visitedStore: VisitedPostStoreProtocol) {
         self.visitedStore = visitedStore
         super.init(style: .plain)
-        title = "最近浏览"
+        title = AppL10n.text("最近浏览")
     }
 
     required init?(coder: NSCoder) {
@@ -53,7 +53,7 @@ final class RecentVisitedPostsViewController: UITableViewController {
             target: self,
             action: #selector(clearButtonTapped)
         )
-        navigationItem.rightBarButtonItem?.accessibilityLabel = "清扫浏览记录"
+        navigationItem.rightBarButtonItem?.accessibilityLabel = AppL10n.text("清扫浏览记录")
         loadNextPageIfNeeded()
         renderEmptyStateIfNeeded()
     }
@@ -108,12 +108,12 @@ final class RecentVisitedPostsViewController: UITableViewController {
 
     @objc private func clearButtonTapped() {
         let alert = UIAlertController(
-            title: "清除浏览记录？",
-            message: "这会删除所有最近浏览记录，此操作无法撤销。",
+            title: AppL10n.text("清除浏览记录？"),
+            message: AppL10n.text("这会删除所有最近浏览记录，此操作无法撤销。"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "清除", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("清除"), style: .destructive) { [weak self] _ in
             self?.clearAllRecords()
         })
         present(alert, animated: true)
@@ -156,7 +156,7 @@ final class RecentVisitedPostsViewController: UITableViewController {
         }
 
         let label = UILabel()
-        label.text = "暂无最近浏览"
+        label.text = AppL10n.text("暂无最近浏览")
         label.font = AppTypography.font(.body)
         label.textColor = .secondaryLabel
         label.textAlignment = .center

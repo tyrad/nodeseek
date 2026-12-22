@@ -43,7 +43,7 @@ final class TabBarCustomizeViewController: UIViewController {
         configuration.baseBackgroundColor = .label
         configuration.baseForegroundColor = .systemBackground
         configuration.cornerStyle = .capsule
-        configuration.title = "开始使用"
+        configuration.title = AppL10n.text("开始使用")
         configuration.setTitleFont(AppTypography.font(basePointSize: 17, weight: .semibold))
         let button = UIButton(configuration: configuration)
         button.accessibilityIdentifier = "tab-customize-start-button"
@@ -56,7 +56,7 @@ final class TabBarCustomizeViewController: UIViewController {
         self.settings = settings ?? .shared
         self.shownItems = self.settings.tabItems
         super.init(nibName: nil, bundle: nil)
-        title = "自定义底部栏"
+        title = AppL10n.text("自定义底部栏")
     }
 
     required init?(coder: NSCoder) {
@@ -116,7 +116,7 @@ final class TabBarCustomizeViewController: UIViewController {
     private func setupChrome() {
         switch mode {
         case .onboarding:
-            let skipItem = UIBarButtonItem(title: "跳过", style: .plain, target: self, action: #selector(skipTapped))
+            let skipItem = UIBarButtonItem(title: AppL10n.text("跳过"), style: .plain, target: self, action: #selector(skipTapped))
             skipItem.accessibilityIdentifier = "tab-customize-skip-button"
             navigationItem.rightBarButtonItem = skipItem
             startButton.addTarget(self, action: #selector(startTapped), for: .touchUpInside)
@@ -138,8 +138,8 @@ final class TabBarCustomizeViewController: UIViewController {
         leadLabel.numberOfLines = 0
         leadLabel.font = AppTypography.font(.subheadline)
         leadLabel.textColor = .secondaryLabel
-        let lead = "选出最常用的入口，放到底部一点即达。"
-        leadLabel.text = mode == .onboarding ? "第 2 步，共 2 步\n\(lead)" : lead
+        let lead = AppL10n.text("选出最常用的入口，放到底部一点即达。")
+        leadLabel.text = mode == .onboarding ? AppL10n.format("第 2 步，共 2 步\n%@", lead) : lead
 
         // 实时预览：用普通视图画一条底栏，独立摆放的系统底栏会带上安全区留白
         previewStack.axis = .horizontal
@@ -191,7 +191,7 @@ final class TabBarCustomizeViewController: UIViewController {
     }
 
     private func setupToast() {
-        toastLabel.text = "底部最多 \(MainTabItem.maximumCount) 项"
+        toastLabel.text = AppL10n.format("底部最多 %@ 项", MainTabItem.maximumCount)
         toastLabel.font = AppTypography.font(basePointSize: 14, weight: .medium)
         toastLabel.textColor = .systemBackground
         toastLabel.backgroundColor = .label
@@ -243,7 +243,7 @@ final class TabBarCustomizeViewController: UIViewController {
         for (index, item) in shownItems.enumerated() {
             previewStack.addArrangedSubview(Self.makePreviewItem(item, isSelected: index == 0))
         }
-        previewStack.accessibilityLabel = shownItems.map(\.title).joined(separator: "、")
+        previewStack.accessibilityLabel = shownItems.map(\.title).joined(separator: AppL10n.text("、"))
     }
 
     /// 预览里的一项：图标 + 文字，第一项按选中样式显示。
@@ -311,9 +311,9 @@ extension TabBarCustomizeViewController: UITableViewDataSource, UITableViewDeleg
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .shown:
-            return "已显示 \(shownItems.count)/\(MainTabItem.maximumCount)"
+            return AppL10n.format("已显示 %1$@/%2$@", shownItems.count, MainTabItem.maximumCount)
         case .available:
-            return "可添加"
+            return AppL10n.text("可添加")
         case .none:
             return nil
         }
@@ -322,9 +322,9 @@ extension TabBarCustomizeViewController: UITableViewDataSource, UITableViewDeleg
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .shown:
-            return "首页和我的固定显示；拖动右侧把手调整顺序。"
+            return AppL10n.text("首页和我的固定显示；拖动右侧把手调整顺序。")
         case .available:
-            return isFull ? "底部最多放 \(MainTabItem.maximumCount) 项，先移除一项再添加。" : "加到底部的入口在“我的”页里仍保留。"
+            return isFull ? AppL10n.format("底部最多放 %@ 项，先移除一项再添加。", MainTabItem.maximumCount) : AppL10n.text("加到底部的入口在“我的”页里仍保留。")
         case .none:
             return nil
         }
@@ -414,7 +414,7 @@ private final class TabItemCell: UITableViewCell {
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
         titleLabel.font = AppTypography.font(.body)
 
-        fixedLabel.text = "固定"
+        fixedLabel.text = AppL10n.text("固定")
         fixedLabel.font = AppTypography.font(.caption1)
         fixedLabel.textColor = .secondaryLabel
         fixedLabel.backgroundColor = .tertiarySystemFill
@@ -461,18 +461,18 @@ private final class TabItemCell: UITableViewCell {
             actionButton.setImage(UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)), for: .normal)
             actionButton.tintColor = .tertiaryLabel
             actionButton.accessibilityIdentifier = nil
-            actionButton.accessibilityLabel = "\(item.title)，固定"
+            actionButton.accessibilityLabel = AppL10n.format("%@，固定", item.title)
         case .remove:
             // 系统编辑列表的移除样式，属于状态色
             actionButton.setImage(UIImage(systemName: "minus.circle.fill", withConfiguration: symbolConfiguration), for: .normal)
             actionButton.tintColor = .systemRed
             actionButton.accessibilityIdentifier = "tab-customize-remove-\(item.rawValue)"
-            actionButton.accessibilityLabel = "移除\(item.title)"
+            actionButton.accessibilityLabel = AppL10n.format("移除%@", item.title)
         case .add, .addDisabled:
             actionButton.setImage(UIImage(systemName: "plus.circle.fill", withConfiguration: symbolConfiguration), for: .normal)
             actionButton.tintColor = disabled ? .tertiaryLabel : .systemGreen
             actionButton.accessibilityIdentifier = "tab-customize-add-\(item.rawValue)"
-            actionButton.accessibilityLabel = "添加\(item.title)"
+            actionButton.accessibilityLabel = AppL10n.format("添加%@", item.title)
         }
         // 满 5 项时仍可点按，用于提示上限
         actionButton.isUserInteractionEnabled = action != .fixed

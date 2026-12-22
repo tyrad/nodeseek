@@ -549,7 +549,7 @@ final class SearchViewController: UIViewController {
     private func applySelectedCategory(_ category: PostListCategory) {
         selectedCategory = category
         var configuration = categorySelectorButton.configuration ?? UIButton.Configuration.bordered()
-        configuration.title = NSLocalizedString(category.title, tableName: "Search", comment: "")
+        configuration.title = category.title
         categorySelectorButton.configuration = configuration
         categorySelectorButton.menu = makeCategoryMenu()
     }
@@ -596,7 +596,7 @@ final class SearchViewController: UIViewController {
     private func makeCategoryMenu() -> UIMenu {
         let actions = categories.map { category in
             UIAction(
-                title: NSLocalizedString(category.title, tableName: "Search", comment: ""),
+                title: category.title,
                 state: category == selectedCategory ? .on : .off
             ) { [weak self] _ in
                 self?.applySelectedCategory(category)

@@ -31,10 +31,10 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
     private let chartScaleLabel = ProbeStyle.label(ProbeStyle.mono(10), .tertiaryLabel)
     private let chartMessageLabel = ProbeStyle.label(AppTypography.font(exactPointSize: 12), .secondaryLabel)
     private let rangeControl = UISegmentedControl(items: Range.allCases.map(\.title))
-    private let memoryTile = ProbeDetailTile(title: "内存", metric: .memory)
-    private let diskTile = ProbeDetailTile(title: "硬盘", metric: .disk)
-    private let networkTile = ProbeDetailTile(title: "网络", metric: .network)
-    private let loadTile = ProbeDetailTile(title: "负载", metric: .cpu)
+    private let memoryTile = ProbeDetailTile(title: AppL10n.text("内存"), metric: .memory)
+    private let diskTile = ProbeDetailTile(title: AppL10n.text("硬盘"), metric: .disk)
+    private let networkTile = ProbeDetailTile(title: AppL10n.text("网络"), metric: .network)
+    private let loadTile = ProbeDetailTile(title: AppL10n.text("负载"), metric: .cpu)
     private let latencyView = ProbeLatencyDetailView()
     private lazy var latencyCard = Self.card(latencyView)
     private let factsStack = UIStackView()
@@ -168,7 +168,7 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
     private func render() {
         guard let entry else {
             // 服务器被隐藏或探针被删除。
-            titleLabel.text = "服务器不可用"
+            titleLabel.text = AppL10n.text("服务器不可用")
             navigationItem.rightBarButtonItem = nil
             return
         }
@@ -181,12 +181,12 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         latencyCard.isHidden = tasks.isEmpty
         titleLabel.text = content.title
         statusView.configure(availability: content.availability, isStale: entry.isStale)
-        metaLabel.text = [node.os, node.cpuCores.map { "\($0) 核" }, node.group, entry.instanceName]
+        metaLabel.text = [node.os, node.cpuCores.map { AppL10n.format("%@ 核", $0) }, node.group, entry.instanceName]
             .compactMap { $0 }.joined(separator: " · ").uppercased()
         switch (content.availability, entry.isStale) {
-        case (.unknown, _): staleLabel.text = "面板暂时没有这台服务器的数据，可能已离线。"
-        case (.offline, _): staleLabel.text = "离线 · 以下是 \(ProbeFormat.relative(entry.server.status?.sampledAt)) 最后上报的数据"
-        case (.online, true): staleLabel.text = "无法连接面板 · 以下是缓存数据"
+        case (.unknown, _): staleLabel.text = AppL10n.text("面板暂时没有这台服务器的数据，可能已离线。")
+        case (.offline, _): staleLabel.text = AppL10n.format("离线 · 以下是 %@ 最后上报的数据", ProbeFormat.relative(entry.server.status?.sampledAt))
+        case (.online, true): staleLabel.text = AppL10n.text("无法连接面板 · 以下是缓存数据")
         case (.online, false): staleLabel.text = nil
         }
         staleLabel.textColor = content.availability == .offline ? .systemRed : .secondaryLabel
@@ -202,7 +202,7 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
 
         memoryTile.configurePercent(metrics?.memPercent, detail: "\(ProbeFormat.bytes(metrics?.memUsed)) / \(ProbeFormat.bytes(metrics?.memTotal))", dimmed: dimmed)
         diskTile.configurePercent(metrics?.diskPercent, detail: "\(ProbeFormat.bytes(metrics?.diskUsed)) / \(ProbeFormat.bytes(metrics?.diskTotal))", dimmed: dimmed)
-        let totals = metrics?.netTotalIn.flatMap { totalIn in metrics?.netTotalOut.map { "累计 ↑\(ProbeFormat.bytes($0)) ↓\(ProbeFormat.bytes(totalIn))" } }
+        let totals = metrics?.netTotalIn.flatMap { totalIn in metrics?.netTotalOut.map { AppL10n.format("累计 ↑%1$@ ↓%2$@", ProbeFormat.bytes($0), ProbeFormat.bytes(totalIn)) } }
         networkTile.configureText(
             "↓\(ProbeFormat.rate(metrics?.netInRate))", secondary: "↑\(ProbeFormat.rate(metrics?.netOutRate))/s",
             detail: totals ?? "—", dimmed: dimmed
@@ -212,34 +212,34 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         // 负载按核数换算成百分比，超过核数的 70% / 90% 时变色。
         var loadPercent: Double?
         if let load1 = metrics?.load1, let cores = node.cpuCores, cores > 0 { loadPercent = load1 / Double(cores) * 100 }
-        loadTile.configureText(load, secondary: nil, detail: "5 / 15 分钟 \(load5)", dimmed: dimmed,
+        loadTile.configureText(load, secondary: nil, detail: AppL10n.format("5 / 15 分钟 %@", load5), dimmed: dimmed,
                                color: dimmed ? .secondaryLabel : ProbeStyle.valueColor(percent: loadPercent))
 
         factsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let swap = metrics?.swapTotal.flatMap { $0 > 0 ? "\(ProbeFormat.bytes(metrics?.swapUsed))/\(ProbeFormat.bytes($0))" : nil } ?? "—"
-        [("运行", ProbeFormat.uptime(metrics?.uptime)), ("进程", metrics?.processCount.map(String.init) ?? "—"),
-         ("连接", metrics?.connectionCount.map(String.init) ?? "—"), ("交换", swap)].forEach {
+        [(AppL10n.text("运行"), ProbeFormat.uptime(metrics?.uptime)), (AppL10n.text("进程"), metrics?.processCount.map(String.init) ?? "—"),
+         (AppL10n.text("连接"), metrics?.connectionCount.map(String.init) ?? "—"), (AppL10n.text("交换"), swap)].forEach {
             factsStack.addArrangedSubview(Self.fact($0.0, $0.1))
         }
         renderPlan(entry, metrics: metrics)
-        footerLabel.text = "数据来自 \(entry.instanceName) · 更新于 \(ProbeFormat.relative(viewModel.fetchedAt(for: entry.instanceID)))"
+        footerLabel.text = AppL10n.format("数据来自 %1$@ · 更新于 %2$@", entry.instanceName, ProbeFormat.relative(viewModel.fetchedAt(for: entry.instanceID)))
         configureMenu(entry)
     }
 
     private func configureMenu(_ entry: ProbeListEntry) {
         let menu = UIMenu(children: [
-            UIAction(title: "重命名", image: UIImage(systemName: "pencil")) { [weak self] _ in
+            UIAction(title: AppL10n.text("重命名"), image: UIImage(systemName: "pencil")) { [weak self] _ in
                 guard let self else { return }
                 ProbeAliasPrompt.present(on: self, entry: entry) { [weak self] alias in self?.viewModel.setAlias(alias, for: entry) }
             },
-            UIAction(title: "隐藏这台服务器", image: UIImage(systemName: "eye.slash")) { [weak self] _ in
+            UIAction(title: AppL10n.text("隐藏这台服务器"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in
                 self?.viewModel.hide(entry)
                 self?.navigationController?.popViewController(animated: true)
             },
         ])
         if navigationItem.rightBarButtonItem == nil {
             navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: menu)
-            navigationItem.rightBarButtonItem?.accessibilityLabel = "更多"
+            navigationItem.rightBarButtonItem?.accessibilityLabel = AppL10n.text("更多")
         } else {
             navigationItem.rightBarButtonItem?.menu = menu
         }
@@ -251,25 +251,25 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         let summary = ProbePlanSummary(plan: node.plan, metrics: metrics)
         if let expiry = summary?.expiry {
             let value = [summary?.expiryDate, expiry].compactMap { $0 }.joined(separator: " · ")
-            planStack.addArrangedSubview(Self.planRow("到期", value, color: summary?.expiryLevel == .normal ? .label : ProbePlanStyle.color(summary?.expiryLevel ?? .normal)))
+            planStack.addArrangedSubview(Self.planRow(AppL10n.text("到期"), value, color: summary?.expiryLevel == .normal ? .label : ProbePlanStyle.color(summary?.expiryLevel ?? .normal)))
         }
         if let price = summary?.price {
-            planStack.addArrangedSubview(Self.planRow("价格", price))
+            planStack.addArrangedSubview(Self.planRow(AppL10n.text("价格"), price))
         }
         if let summary, let traffic = summary.traffic {
             planStack.addArrangedSubview(Self.trafficView(traffic, summary: summary))
         }
         switch (node.virtualization?.uppercased(), node.arch) {
-        case let (virt?, arch?): planStack.addArrangedSubview(Self.planRow("虚拟化 · 架构", "\(virt) · \(arch)"))
-        case let (virt?, nil): planStack.addArrangedSubview(Self.planRow("虚拟化", virt))
-        case let (nil, arch?): planStack.addArrangedSubview(Self.planRow("架构", arch))
+        case let (virt?, arch?): planStack.addArrangedSubview(Self.planRow(AppL10n.text("虚拟化 · 架构"), "\(virt) · \(arch)"))
+        case let (virt?, nil): planStack.addArrangedSubview(Self.planRow(AppL10n.text("虚拟化"), virt))
+        case let (nil, arch?): planStack.addArrangedSubview(Self.planRow(AppL10n.text("架构"), arch))
         case (nil, nil): break
         }
-        if let tags = node.tags, !tags.isEmpty { planStack.addArrangedSubview(Self.planRow("标签", tags.joined(separator: " · "))) }
+        if let tags = node.tags, !tags.isEmpty { planStack.addArrangedSubview(Self.planRow(AppL10n.text("标签"), tags.joined(separator: " · "))) }
         if let remark = node.remark {
             let label = ProbeStyle.label(AppTypography.font(exactPointSize: 13), .secondaryLabel, lines: 0)
             label.text = remark
-            planStack.addArrangedSubview(Self.planSection("公开备注", label))
+            planStack.addArrangedSubview(Self.planSection(AppL10n.text("公开备注"), label))
         }
         planCard.isHidden = planStack.arrangedSubviews.isEmpty
     }
@@ -299,7 +299,7 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
     }
 
     private static func trafficView(_ traffic: ProbePlanSummary.Traffic, summary: ProbePlanSummary) -> UIView {
-        let title = traffic.resetDay == nil ? "已用流量" : "本月流量"
+        let title = traffic.resetDay == nil ? AppL10n.text("已用流量") : AppL10n.text("本月流量")
         let level = summary.trafficLevel
         let header = planRow(title, "\(ProbeFormat.bytes(traffic.used)) / \(ProbeFormat.bytes(traffic.limit))",
                              color: level == .normal ? .label : ProbePlanStyle.color(level))
@@ -310,10 +310,10 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         meter.translatesAutoresizingMaskIntoConstraints = false
         meter.heightAnchor.constraint(equalToConstant: 9).isActive = true
         let remaining = traffic.isOver
-            ? "超出 \(ProbeFormat.bytes(traffic.used - traffic.limit))"
-            : "剩余 \(ProbeFormat.bytes(traffic.limit - traffic.used))"
+            ? AppL10n.format("超出 %@", ProbeFormat.bytes(traffic.used - traffic.limit))
+            : AppL10n.format("剩余 %@", ProbeFormat.bytes(traffic.limit - traffic.used))
         let detail = ProbeStyle.label(AppTypography.font(exactPointSize: 12), .secondaryLabel, lines: 0)
-        detail.text = [remaining, traffic.mode.title, traffic.resetDay.map { "每月 \($0) 日重置" }].compactMap { $0 }.joined(separator: " · ")
+        detail.text = [remaining, traffic.mode.title, traffic.resetDay.map { AppL10n.format("每月 %@ 日重置", $0) }].compactMap { $0 }.joined(separator: " · ")
         let stack = UIStackView(arrangedSubviews: [header, meter, detail])
         stack.axis = .vertical
         stack.spacing = 6
@@ -340,12 +340,12 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
     private func loadHistory() {
         guard let entry, entry.server.availability != .unknown else {
             chart.values = []
-            chartMessageLabel.text = "暂无趋势数据"
+            chartMessageLabel.text = AppL10n.text("暂无趋势数据")
             return
         }
         historyTask?.cancel()
         let range = range
-        chartMessageLabel.text = "加载中…"
+        chartMessageLabel.text = AppL10n.text("加载中…")
         historyTask = Task { [weak self] in
             guard let self else { return }
             let points: [ProbeHistoryPoint]
@@ -367,14 +367,14 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
             let ceiling = ProbeStyle.chartCeiling(values.max())
             chart.maximum = ceiling
             chart.values = values
-            chartScaleLabel.text = values.count < 2 ? nil : "纵轴 0–\(Int(ceiling))%"
-            chartMessageLabel.text = values.count < 2 ? "暂无趋势数据" : nil
+            chartScaleLabel.text = values.count < 2 ? nil : AppL10n.format("纵轴 0–%@%%", Int(ceiling))
+            chartMessageLabel.text = values.count < 2 ? AppL10n.text("暂无趋势数据") : nil
             let formatter = DateFormatter()
             formatter.dateFormat = range == .day ? "MM-dd HH:mm" : "HH:mm"
             chartStartLabel.text = points.first.map { formatter.string(from: $0.date) }
             chartEndLabel.text = points.last.map { formatter.string(from: $0.date) }
             if let peak = values.max() {
-                chart.accessibilityLabel = "最近 \(range.title) CPU 最高 \(ProbeFormat.percent(peak))%"
+                chart.accessibilityLabel = AppL10n.format("最近 %1$@ CPU 最高 %2$@%%", range.title, ProbeFormat.percent(peak))
                 chart.isAccessibilityElement = true
             }
         }

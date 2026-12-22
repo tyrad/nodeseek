@@ -43,7 +43,7 @@ extension PostDetailViewController {
         AppLog.info(.postDetail, "评论回复入口点击: commentID=\(comment.id), floor=\(comment.floorText ?? "nil")")
         ensureNodeSeekLoggedIn(context: "replyComment", allowCachedLogin: true) { [weak self] in
             AppLog.info(.postDetail, "评论回复入口登录检查完成: commentID=\(comment.id)")
-            self?.presentReplyEditor(action: "回复", for: comment)
+            self?.presentReplyEditor(adding: .reply([comment]))
         }
     }
 
@@ -62,7 +62,7 @@ extension PostDetailViewController {
         AppLog.info(.postDetail, "楼主回复入口点击: postID=\(header.postID)")
         ensureNodeSeekLoggedIn(context: "replyPostHeader", allowCachedLogin: true) { [weak self] in
             AppLog.info(.postDetail, "楼主回复入口登录检查完成: postID=\(header.postID)")
-            self?.presentReplyEditor(action: "回复", for: comment)
+            self?.presentReplyEditor(adding: .reply([comment]))
         }
     }
 
@@ -70,7 +70,7 @@ extension PostDetailViewController {
         AppLog.info(.postDetail, "评论引用入口点击: commentID=\(comment.id), floor=\(comment.floorText ?? "nil")")
         ensureNodeSeekLoggedIn(context: "quoteComment", allowCachedLogin: true) { [weak self] in
             AppLog.info(.postDetail, "评论引用入口登录检查完成: commentID=\(comment.id)")
-            self?.presentReplyEditor(action: "引用", for: comment)
+            self?.presentReplyEditor(adding: .quote([comment]))
         }
     }
 
@@ -161,8 +161,7 @@ extension PostDetailViewController {
         navigationController.pushViewController(preview, animated: true)
     }
 
-    func presentReplyEditor(action: String, for comment: Comment) {
-        let mode: CommentComposerMode = action == "引用" ? .quote([comment]) : .reply([comment])
+    func presentReplyEditor(adding mode: CommentComposerMode) {
         presentReplyEditor(mode: mergedReplyComposerMode(with: mode))
     }
 
@@ -202,9 +201,9 @@ extension PostDetailViewController {
             if account?.isLoggedIn == true {
                 action()
             } else if afterLogin {
-                showError(message: "请先登录 NodeSeek 后再继续。")
+                showError(message: AppL10n.text("请先登录 NodeSeek 后再继续。"))
             } else {
-                showToast(message: "请先登录 NodeSeek")
+                showToast(message: AppL10n.text("请先登录 NodeSeek"))
                 LoginWebViewController.open(from: self) { [weak self] in
                     // 登录页关闭前已保存确认过的账号，直接恢复最初的操作。
                     self?.checkLogin(context: context, allowCachedLogin: true, afterLogin: true, action: action)
@@ -247,16 +246,16 @@ extension PostDetailViewController {
     }
 
     func replyContextRows(for mode: CommentComposerMode) -> [String] {
-        replyContextRows(action: "回复", comments: mode.replies)
-            + replyContextRows(action: "引用", comments: mode.quotes)
+        replyContextRows(titleKey: "composer.replyTo", comments: mode.replies)
+            + replyContextRows(titleKey: "composer.quote", comments: mode.quotes)
     }
 
-    func replyContextRows(action: String, comments: [Comment]) -> [String] {
+    func replyContextRows(titleKey: String, comments: [Comment]) -> [String] {
         let targetTexts = comments.map(replyContextTargetText(comment:))
             .filter { $0.isEmpty == false }
         guard targetTexts.isEmpty == false else { return [] }
 
-        return targetTexts.map { "\(action) \($0)" }
+        return targetTexts.map { AppL10n.format(titleKey, $0) }
     }
 
     func replyContextTargetText(comment: Comment) -> String {
@@ -308,7 +307,7 @@ extension PostDetailViewController {
         button.configuration = configuration
         button.tag = index
         button.accessibilityIdentifier = "post-detail-reply-context-remove-button-\(index)"
-        button.accessibilityLabel = "取消引用"
+        button.accessibilityLabel = AppL10n.text("取消引用")
         button.addTarget(self, action: #selector(removeReplyContextTarget(_:)), for: .touchUpInside)
         button.widthAnchor.constraint(equalToConstant: 24).isActive = true
         button.heightAnchor.constraint(equalToConstant: 24).isActive = true
@@ -353,7 +352,7 @@ extension PostDetailViewController {
         AppLog.info(.postDetail, "发送回复按钮点击: rawLength=\(rawText.count), trimmedLength=\(rawText.trimmingCharacters(in: .whitespacesAndNewlines).count), replies=\(replyComposerMode.replies.count), quotes=\(replyComposerMode.quotes.count), buttonEnabled=\(inlineReplySendButton.isEnabled), buttonUserInteraction=\(inlineReplySendButton.isUserInteractionEnabled), editorEditable=\(replyTextView.isEditable)")
         guard let content = Self.trimmedNonEmpty(replyTextView.text) else {
             AppLog.warning(.postDetail, "发送回复中止: 内容为空, elapsedMs=\(AppLog.elapsedMilliseconds(since: startedAt))")
-            showError(message: "回复内容不能为空。")
+            showError(message: AppL10n.text("回复内容不能为空。"))
             return
         }
 

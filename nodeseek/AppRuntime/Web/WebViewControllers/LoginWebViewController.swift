@@ -37,7 +37,7 @@ final class LoginWebViewController: BaseWebViewController {
 
     private let hintLabel: UILabel = {
         let label = UILabel()
-        label.text = "登录成功后将自动关闭"
+        label.text = AppL10n.text("登录成功后将自动关闭")
         label.font = AppTypography.font(.footnote)
         label.textColor = .label
         label.numberOfLines = 0
@@ -58,7 +58,7 @@ final class LoginWebViewController: BaseWebViewController {
         self.readsAccountOnClose = readsAccountOnClose
         super.init(
             initialURL: NodeSeekSite.loginURL,
-            pageTitle: "登录 NodeSeek",
+            pageTitle: AppL10n.text("登录 NodeSeek"),
             automaticallyLoadsPage: automaticallyLoadsPage,
             cookieSession: cookieSession
         )
@@ -92,7 +92,7 @@ final class LoginWebViewController: BaseWebViewController {
             target: self,
             action: #selector(closeTapped)
         )
-        closeButton.accessibilityLabel = "关闭登录页"
+        closeButton.accessibilityLabel = AppL10n.text("关闭登录页")
         closeButton.tintColor = .label
         navigationItem.rightBarButtonItem = closeButton
     }

@@ -181,7 +181,7 @@ final class NodeImageAuthViewController: UIViewController, WKNavigationDelegate,
     init(onAPIKey: @escaping @MainActor (String) -> Void) {
         self.onAPIKey = onAPIKey
         super.init(nibName: nil, bundle: nil)
-        title = "授权 NodeImage"
+        title = AppL10n.text("授权 NodeImage")
     }
 
     deinit {
@@ -204,7 +204,7 @@ final class NodeImageAuthViewController: UIViewController, WKNavigationDelegate,
             }
         )
         navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: "填 Key",
+            title: AppL10n.text("填 Key"),
             primaryAction: UIAction { [weak self] _ in
                 self?.presentManualAPIKeyInput()
             }
@@ -406,8 +406,8 @@ final class NodeImageAuthViewController: UIViewController, WKNavigationDelegate,
 
     private func presentManualAPIKeyInput() {
         let alert = UIAlertController(
-            title: "填写 NodeImage API Key",
-            message: "如果自动授权没有完成，可在 NodeImage 的 API 页面复制后粘贴。",
+            title: AppL10n.text("填写 NodeImage API Key"),
+            message: AppL10n.text("如果自动授权没有完成，可在 NodeImage 的 API 页面复制后粘贴。"),
             preferredStyle: .alert
         )
         alert.addTextField { textField in
@@ -416,8 +416,8 @@ final class NodeImageAuthViewController: UIViewController, WKNavigationDelegate,
             textField.autocapitalizationType = .none
             textField.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "保存", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("保存"), style: .default) { [weak self, weak alert] _ in
             let alertController = alert
             let rawAPIKey = alertController?.textFields?.first?.text ?? ""
             Task { @MainActor in

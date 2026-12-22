@@ -76,7 +76,7 @@ final class UserConnectionCell: UITableViewCell {
         let bio = record.bio?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         bioLabel.text = bio.isEmpty ? "UID \(record.uid)" : bio
         func value(_ count: Int?) -> String { count.map { "\($0)" } ?? "—" }
-        statsLabel.text = "Lv \(value(record.rank)) · 鸡腿 \(value(record.coin)) · 星辰 \(value(record.stardust))\n帖子 \(value(record.postCount)) · 评论 \(value(record.commentCount)) · 被关注 \(value(record.fans))"
+        statsLabel.text = AppL10n.format("Lv %1$@ · 鸡腿 %2$@ · 星辰 %3$@\n帖子 %4$@ · 评论 %5$@ · 被关注 %6$@", value(record.rank), value(record.coin), value(record.stardust), value(record.postCount), value(record.commentCount), value(record.fans))
         AvatarImageLoader.shared.loadAvatar(into: avatar, postID: "connections-\(record.uid)", avatarURL: NodeSeekNotificationURLBuilder.avatarURL(memberID: record.uid))
     }
 
@@ -102,7 +102,7 @@ extension UIButton {
     /// 未关注：反色实心胶囊，作为主操作；已关注：灰底弱化，点按后确认取消
     func applyFollowStyle(followed: Bool, busy: Bool) {
         var configuration = UIButton.Configuration.plain()
-        configuration.title = followed ? "已关注" : "关注"
+        configuration.title = followed ? AppL10n.text("已关注") : AppL10n.text("follow.action")
         configuration.image = followed ? nil : UIImage(
             systemName: "plus",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
@@ -117,6 +117,6 @@ extension UIButton {
         self.configuration = configuration
         // 不用 isEnabled：禁用态会被系统换成另一套底色，请求期间只屏蔽点击、保持原样转圈
         isUserInteractionEnabled = !busy
-        accessibilityLabel = followed ? "已关注，点按取消关注" : "关注"
+        accessibilityLabel = followed ? AppL10n.text("已关注，点按取消关注") : AppL10n.text("follow.action")
     }
 }

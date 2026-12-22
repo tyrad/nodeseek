@@ -33,9 +33,9 @@ enum SpecialFollowKeywordImportError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidJSON:
-            return "文件格式不正确，请选择有效的 JSON 文件。"
+            return AppL10n.text("文件格式不正确，请选择有效的 JSON 文件。")
         case .invalidFormat:
-            return "文件内容不符合关键词导入格式，请使用本应用导出的文件。"
+            return AppL10n.text("文件内容不符合关键词导入格式，请使用本应用导出的文件。")
         }
     }
 }
@@ -59,14 +59,14 @@ struct SpecialFollowKeywordPresetColor: Equatable {
     let colorHex: String
 
     static let colors: [SpecialFollowKeywordPresetColor] = [
-        SpecialFollowKeywordPresetColor(name: "红色", colorHex: "#C62828"),
-        SpecialFollowKeywordPresetColor(name: "橙色", colorHex: "#C2410C"),
-        SpecialFollowKeywordPresetColor(name: "琥珀", colorHex: "#B45309"),
-        SpecialFollowKeywordPresetColor(name: "绿色", colorHex: "#15803D"),
-        SpecialFollowKeywordPresetColor(name: "青色", colorHex: "#0F766E"),
-        SpecialFollowKeywordPresetColor(name: "蓝色", colorHex: "#1D4ED8"),
-        SpecialFollowKeywordPresetColor(name: "紫色", colorHex: "#6D28D9"),
-        SpecialFollowKeywordPresetColor(name: "玫红", colorHex: "#BE185D")
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("红色"), colorHex: "#C62828"),
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("橙色"), colorHex: "#C2410C"),
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("琥珀"), colorHex: "#B45309"),
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("绿色"), colorHex: "#15803D"),
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("青色"), colorHex: "#0F766E"),
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("蓝色"), colorHex: "#1D4ED8"),
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("紫色"), colorHex: "#6D28D9"),
+        SpecialFollowKeywordPresetColor(name: AppL10n.text("玫红"), colorHex: "#BE185D")
     ]
 }
 

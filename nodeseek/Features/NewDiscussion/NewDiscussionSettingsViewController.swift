@@ -96,11 +96,11 @@ final class NewDiscussionSettingsViewController: UIViewController {
 
     private func setupUI() {
         let titleLabel = UILabel()
-        titleLabel.text = isCategoryLocked ? "帖子设置" : "发布到"
+        titleLabel.text = isCategoryLocked ? AppL10n.text("帖子设置") : AppL10n.text("发布到")
         titleLabel.font = AppTypography.font(.title3).withSymbolicTraits(.traitBold)
 
         var doneConfiguration = UIButton.Configuration.plain()
-        doneConfiguration.title = "完成"
+        doneConfiguration.title = AppL10n.text("完成")
         doneConfiguration.baseForegroundColor = .label
         doneConfiguration.setTitleFont(AppTypography.font(.body).withSymbolicTraits(.traitBold))
         let doneButton = UIButton(configuration: doneConfiguration)
@@ -123,10 +123,10 @@ final class NewDiscussionSettingsViewController: UIViewController {
             let current = category.flatMap { categoryPills[$0] }
             current?.isUserInteractionEnabled = false
             categoryFlow.setPills([current].compactMap { $0 })
-            feeLabel.text = "发布后不能修改板块"
+            feeLabel.text = AppL10n.text("发布后不能修改板块")
         } else {
             categoryFlow.setPills(DiscussionCategory.regularCases.compactMap { categoryPills[$0] } + [categoryPills[.inside]].compactMap { $0 })
-            feeLabel.text = "内版用于敏感话题，发帖收取 \(DiscussionCategory.inside.chickenLegFee ?? 0) 鸡腿"
+            feeLabel.text = AppL10n.format("内版用于敏感话题，发帖收取 %@ 鸡腿", DiscussionCategory.inside.chickenLegFee ?? 0)
         }
 
         rankHintLabel.font = AppTypography.font(.footnote)
@@ -139,10 +139,10 @@ final class NewDiscussionSettingsViewController: UIViewController {
         contentStack.spacing = 10
         [
             header,
-            sectionLabel("板块"),
+            sectionLabel(AppL10n.text("板块")),
             categoryFlow,
             feeLabel,
-            sectionLabel("谁可以看"),
+            sectionLabel(AppL10n.text("谁可以看")),
             rankFlow,
             rankStatusRow,
             rankHintLabel
@@ -177,7 +177,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
         rankStatusLabel.numberOfLines = 0
 
         var retryConfiguration = UIButton.Configuration.plain()
-        retryConfiguration.title = "重试"
+        retryConfiguration.title = AppL10n.text("重试")
         retryConfiguration.baseForegroundColor = .label
         rankRetryButton.configuration = retryConfiguration
         rankRetryButton.setContentHuggingPriority(.required, for: .horizontal)
@@ -238,12 +238,12 @@ final class NewDiscussionSettingsViewController: UIViewController {
         case .loading, .loaded:
             rankFlow.isHidden = true
             rankStatusRow.isHidden = false
-            rankStatusLabel.text = "正在读取你的等级…"
+            rankStatusLabel.text = AppL10n.text("正在读取你的等级…")
             rankRetryButton.isHidden = true
         case .failed:
             rankFlow.isHidden = true
             rankStatusRow.isHidden = false
-            rankStatusLabel.text = "等级读取失败，暂时保持「\(rank.title)」"
+            rankStatusLabel.text = AppL10n.format("等级读取失败，暂时保持「%@」", rank.title)
             rankRetryButton.isHidden = false
         }
         updateRankSelection()
@@ -260,9 +260,9 @@ final class NewDiscussionSettingsViewController: UIViewController {
         Self.applySelection(rankPills.map { ($0.value, $0.key == rank) })
         let hint: String
         switch rank {
-        case .everyone: hint = "所有人都能看到这篇帖子"
-        case .onlyMe: hint = "只有你自己能看到"
-        default: hint = "\(rank.title) 及以上等级的用户才能看到"
+        case .everyone: hint = AppL10n.text("所有人都能看到这篇帖子")
+        case .onlyMe: hint = AppL10n.text("只有你自己能看到")
+        default: hint = AppL10n.format("%@ 及以上等级的用户才能看到", rank.title)
         }
         // 站点只允许选到自己当前的等级，说明一下为什么没有更高的选项。
         guard case .loaded(let level) = userLevel, !rankPills.isEmpty else {
@@ -272,7 +272,7 @@ final class NewDiscussionSettingsViewController: UIViewController {
         let font = AppTypography.font(.footnote)
         let text = NSMutableAttributedString(string: hint, attributes: [.font: font, .foregroundColor: MarkdownEditorStyler.secondaryTextColor])
         text.append(NSAttributedString(
-            string: "\n最高只能选到你当前的等级 Lv\(level)",
+            string: AppL10n.format("\n最高只能选到你当前的等级 Lv%@", level),
             attributes: [.font: font, .foregroundColor: MarkdownEditorStyler.secondaryTextColor]
         ))
         rankHintLabel.attributedText = text

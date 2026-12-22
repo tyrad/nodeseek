@@ -211,7 +211,7 @@ final class SeekMailCell: UITableViewCell {
         var parts = [mail.isRead ? nil : SeekMailL10n.text("未读"), sender, subject, mail.isFlagged ? SeekMailL10n.text("已加星标") : nil,
                      mail.hasAttachments ? SeekMailL10n.text("有附件") : nil, timeLabel.text]
         if let code { parts.append(SeekMailL10n.format("验证码 %@", code)) }
-        accessibilityLabel = parts.compactMap { $0 }.joined(separator: "，")
+        accessibilityLabel = parts.compactMap { $0 }.joined(separator: AppL10n.text("，"))
     }
 }
 

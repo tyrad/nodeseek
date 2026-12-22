@@ -32,10 +32,10 @@ final class NewDiscussionDraftStripView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(title: String = "上次的草稿", summary: String, preview: String) {
+    func configure(title: String = AppL10n.text("上次的草稿"), summary: String, preview: String) {
         titleLabel.text = title
         summaryLabel.text = summary
-        previewLabel.text = preview.isEmpty ? "（正文为空）" : preview
+        previewLabel.text = preview.isEmpty ? AppL10n.text("（正文为空）") : preview
         cancelPendingDiscard()
         setExpanded(false, animated: false)
     }
@@ -60,7 +60,7 @@ final class NewDiscussionDraftStripView: UIView {
         iconView.tintColor = .secondaryLabel
         iconView.setContentHuggingPriority(.required, for: .horizontal)
 
-        titleLabel.text = "上次的草稿"
+        titleLabel.text = AppL10n.text("上次的草稿")
         titleLabel.font = AppTypography.font(.footnote).withWeight(.semibold)
         titleLabel.setContentHuggingPriority(.required, for: .horizontal)
         titleLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -84,7 +84,7 @@ final class NewDiscussionDraftStripView: UIView {
             var attributes = AttributeContainer()
             attributes.font = AppTypography.font(.footnote).withWeight(.semibold)
             attributes.foregroundColor = UIColor(named: "InvertedLabel") ?? .systemBackground
-            updated?.attributedTitle = AttributedString("恢复", attributes: attributes)
+            updated?.attributedTitle = AttributedString(AppL10n.text("恢复"), attributes: attributes)
             updated?.background.backgroundColor = .label
             button.configuration = updated
         }
@@ -97,7 +97,7 @@ final class NewDiscussionDraftStripView: UIView {
         discardConfiguration.baseForegroundColor = .secondaryLabel
         discardConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
         discardButton.configuration = discardConfiguration
-        discardButton.accessibilityLabel = "丢弃草稿"
+        discardButton.accessibilityLabel = AppL10n.text("丢弃草稿")
         discardButton.setContentHuggingPriority(.required, for: .horizontal)
         discardButton.addAction(UIAction { [weak self] _ in self?.discardTapped() }, for: .touchUpInside)
 
@@ -142,12 +142,12 @@ final class NewDiscussionDraftStripView: UIView {
 
     private func setupUndoRow() {
         let label = UILabel()
-        label.text = "已丢弃上次的草稿"
+        label.text = AppL10n.text("已丢弃上次的草稿")
         label.font = AppTypography.font(.footnote)
         label.textColor = .secondaryLabel
 
         var undoConfiguration = UIButton.Configuration.plain()
-        undoConfiguration.title = "撤销"
+        undoConfiguration.title = AppL10n.text("撤销")
         undoConfiguration.baseForegroundColor = .label
         undoConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8)
         undoConfiguration.setTitleFont(AppTypography.font(.footnote).withWeight(.semibold))

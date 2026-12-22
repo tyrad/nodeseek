@@ -78,7 +78,7 @@ nonisolated enum ProbeResourceSpotlight {
         var best: (entry: ProbeListEntry, metric: String, percent: Double)?
         for entry in entries where !entry.isStale && entry.server.availability == .online {
             guard let metrics = entry.server.status?.metrics else { continue }
-            let values = [("CPU", metrics.cpuPercent), ("内存", metrics.memPercent), ("硬盘", metrics.diskPercent)]
+            let values = [("CPU", metrics.cpuPercent), (AppL10n.text("内存"), metrics.memPercent), (AppL10n.text("硬盘"), metrics.diskPercent)]
             for case let (name, value?) in values where value > (best?.percent ?? -1) {
                 best = (entry, name, value)
             }
@@ -105,9 +105,9 @@ nonisolated enum ProbeListFilter: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .all: return "全部"
-        case .offline: return "离线"
-        case .alert: return "告警"
+        case .all: return AppL10n.text("全部")
+        case .offline: return AppL10n.text("离线")
+        case .alert: return AppL10n.text("告警")
         }
     }
 }
@@ -117,12 +117,12 @@ nonisolated enum ProbeListSort: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .problemsFirst: return "异常优先"
-        case .expiry: return "到期时间从近到远"
-        case .cpu: return "CPU 从高到低"
-        case .memory: return "内存从高到低"
-        case .network: return "网速从高到低"
-        case .name: return "名称"
+        case .problemsFirst: return AppL10n.text("异常优先")
+        case .expiry: return AppL10n.text("到期时间从近到远")
+        case .cpu: return AppL10n.text("CPU 从高到低")
+        case .memory: return AppL10n.text("内存从高到低")
+        case .network: return AppL10n.text("网速从高到低")
+        case .name: return AppL10n.text("名称")
         }
     }
 }
@@ -201,7 +201,7 @@ nonisolated enum ProbeServerList {
             return lhs.panelIndex < rhs.panelIndex
         }
         if filter != .all || !keyword.isEmpty {
-            let title = keyword.isEmpty ? filter.title : "搜索结果"
+            let title = keyword.isEmpty ? filter.title : AppL10n.text("搜索结果")
             return sorted.isEmpty ? [] : [ProbeListSection(id: "result", title: title, entries: sorted)]
         }
         // 先按探针，再按面板里的分组；分组顺序取组内第一台服务器的位置，保证异常组排在前面。
@@ -297,9 +297,9 @@ nonisolated enum ProbeFormat {
     static func relative(_ date: Date?, now: Date = Date()) -> String {
         guard let date else { return "—" }
         let seconds = max(0, now.timeIntervalSince(date))
-        if seconds < 60 { return "刚刚" }
-        if seconds < 3600 { return "\(Int(seconds / 60)) 分钟前" }
-        if seconds < 86_400 { return "\(Int(seconds / 3600)) 小时前" }
-        return "\(Int(seconds / 86_400)) 天前"
+        if seconds < 60 { return AppL10n.text("刚刚") }
+        if seconds < 3600 { return AppL10n.format("%@ 分钟前", Int(seconds / 60)) }
+        if seconds < 86_400 { return AppL10n.format("%@ 小时前", Int(seconds / 3600)) }
+        return AppL10n.format("%@ 天前", Int(seconds / 86_400))
     }
 }

@@ -28,7 +28,7 @@ final class PostCategoryPreferencesViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = UIColor.systemGroupedBackground
-        title = "首页分类"
+        title = AppL10n.text("首页分类")
         // 黑白主题：图标等跟随 tableView 着色，不用系统蓝
         tableView.tintColor = .label
         tableView.accessibilityIdentifier = "post-category-preferences-table-view"
@@ -67,9 +67,9 @@ final class PostCategoryPreferencesViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .visible:
-            return "显示"
+            return AppL10n.text("category.shown")
         case .hidden:
-            return "隐藏"
+            return AppL10n.text("隐藏")
         case .reset:
             return nil
         case .none:
@@ -79,7 +79,7 @@ final class PostCategoryPreferencesViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         guard Section(rawValue: section) == .visible else { return nil }
-        return "拖动可排序，左滑可隐藏；隐藏分类点按后恢复。“全部”始终显示并固定在第一位。"
+        return AppL10n.text("拖动可排序，左滑可隐藏；隐藏分类点按后恢复。“全部”始终显示并固定在第一位。")
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -106,8 +106,8 @@ final class PostCategoryPreferencesViewController: UITableViewController {
             cell.detailTextLabel?.text = detailText(for: category)
             cell.accessibilityIdentifier = "post-category-preferences-hidden-cell-\(indexPath.row)"
         case .reset:
-            cell.textLabel?.text = "恢复默认顺序"
-            cell.detailTextLabel?.text = "显示全部分类并恢复默认排序"
+            cell.textLabel?.text = AppL10n.text("恢复默认顺序")
+            cell.detailTextLabel?.text = AppL10n.text("显示全部分类并恢复默认排序")
             cell.imageView?.image = UIImage(systemName: "arrow.counterclockwise")
             cell.accessibilityIdentifier = "post-category-preferences-reset-cell"
         case .none:
@@ -175,7 +175,7 @@ final class PostCategoryPreferencesViewController: UITableViewController {
     ) -> String? {
         guard Section(rawValue: indexPath.section) == .visible else { return nil }
         guard indexPath.row > 0 else { return nil }
-        return "隐藏"
+        return AppL10n.text("隐藏")
     }
 
     override func tableView(
@@ -203,7 +203,7 @@ final class PostCategoryPreferencesViewController: UITableViewController {
         guard visibleCategories.indices.contains(indexPath.row) else { return nil }
         guard indexPath.row > 0 else { return nil }
 
-        let action = UIContextualAction(style: .destructive, title: "隐藏") { [weak self] _, _, completion in
+        let action = UIContextualAction(style: .destructive, title: AppL10n.text("隐藏")) { [weak self] _, _, completion in
             guard let self else {
                 completion(false)
                 return
@@ -248,7 +248,7 @@ final class PostCategoryPreferencesViewController: UITableViewController {
 
     private func detailText(for category: PostListCategoryItem) -> String? {
         if category.isAll {
-            return "固定第一位"
+            return AppL10n.text("固定第一位")
         }
         return nil
     }

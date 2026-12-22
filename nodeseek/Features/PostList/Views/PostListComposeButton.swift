@@ -28,12 +28,12 @@ final class PostListComposeButton: UIButton {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         )
         configuration.imagePadding = 6
-        configuration.title = "发帖"
+        configuration.title = AppL10n.text("发帖")
         configuration.setTitleFont(AppTypography.font(basePointSize: 15, weight: .semibold))
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 18)
         self.configuration = configuration
         accessibilityIdentifier = "post-list-compose-button"
-        accessibilityLabel = "发帖"
+        accessibilityLabel = AppL10n.text("发帖")
         translatesAutoresizingMaskIntoConstraints = false
         // 按钮常驻首页，字号变化后重新生成标题字体。
         NotificationCenter.default.addObserver(

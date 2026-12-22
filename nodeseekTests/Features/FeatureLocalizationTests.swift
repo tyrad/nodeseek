@@ -5,7 +5,7 @@ final class FeatureLocalizationTests: XCTestCase {
     func testSearchAndWidgetResourcesArePackagedInAllLanguages() throws {
         let widgetURL = try XCTUnwrap(Bundle.main.builtInPlugInsURL?.appendingPathComponent("ProbeWidget.appex"))
         let widget = try XCTUnwrap(Bundle(url: widgetURL))
-        for (bundle, table) in [(Bundle.main, "Mail"), (Bundle.main, "Search"), (Bundle.main, "Settings"), (Bundle.main, "ProbeWidget"), (widget, "ProbeWidget"), (widget, "Localizable")] {
+        for (bundle, table) in [(Bundle.main, "Mail"), (Bundle.main, "Search"), (Bundle.main, "Settings"), (Bundle.main, "App"), (Bundle.main, "ProbeWidget"), (widget, "ProbeWidget"), (widget, "Localizable")] {
             var referenceKeys: Set<String>?
             for language in ["zh-Hans", "zh-Hant", "en"] {
                 let path = try XCTUnwrap(bundle.path(forResource: table, ofType: "strings", inDirectory: nil, forLocalization: language))
@@ -29,6 +29,38 @@ final class FeatureLocalizationTests: XCTestCase {
                 referenceKeys = keys
             }
         }
+    }
+
+    /// 占位符数量或编号不一致时，运行时会显示错误内容甚至崩溃。
+    func testAppAndSettingsPlaceholdersMatchInAllLanguages() throws {
+        let pattern = try NSRegularExpression(pattern: "%(?:\\d+\\$)?(?:@|l?d)|%%")
+        func placeholders(_ text: String) -> [String] {
+            pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
+                .compactMap { Range($0.range, in: text).map { String(text[$0]) } }.sorted()
+        }
+        for table in ["App", "Settings"] {
+            var reference: [String: String] = [:]
+            for language in ["zh-Hans", "zh-Hant", "en"] {
+                let path = try XCTUnwrap(Bundle.main.path(forResource: table, ofType: "strings", inDirectory: nil, forLocalization: language))
+                let data = try Data(contentsOf: URL(fileURLWithPath: path))
+                let entries = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
+                if reference.isEmpty { reference = entries }
+                for (key, value) in entries {
+                    XCTAssertEqual(placeholders(value), placeholders(reference[key] ?? ""), "\(language) \(key)")
+                }
+            }
+        }
+    }
+
+    /// 帖子列表用网站上的中文板块名反查板块，不能随界面语言变化。
+    func testCategorySiteTitlesStayChinese() {
+        XCTAssertEqual(PostListCategory.tech.siteTitle, "技术")
+        XCTAssertEqual(PostListCategory.trade.siteTitle, "交易")
+        XCTAssertEqual(PostListCategory.localizingCategories(in: "5min ago · 日常"), "5min ago · \(PostListCategory.daily.title)")
+        XCTAssertEqual(PostListCategory.localizingCategories(in: "日常用品 · 未知板块"), "日常用品 · 未知板块")
+        XCTAssertEqual(ProbeGeo.displayName(for: "HK", language: "zh-Hant"), "香港")
+        XCTAssertEqual(ProbeGeo.displayName(for: "TW", language: "en"), "Taiwan")
+        XCTAssertEqual(ProbeGeo.displayName(for: "JP", language: "en"), "Japan")
     }
 
     func testBothProbeOverviewsHaveDistinctGalleryTitles() throws {

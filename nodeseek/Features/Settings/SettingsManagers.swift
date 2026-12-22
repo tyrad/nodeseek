@@ -14,21 +14,21 @@ struct StorageUsageItem: Equatable {
 
         var title: String {
             switch self {
-            case .postImages: "帖子原图"
-            case .postThumbnails: "帖子缩略图"
-            case .avatars: "头像"
-            case .otherImages: "私信等其他图片"
-            case .webPages: "网页缓存"
+            case .postImages: AppL10n.text("帖子原图")
+            case .postThumbnails: AppL10n.text("帖子缩略图")
+            case .avatars: AppL10n.text("头像")
+            case .otherImages: AppL10n.text("私信等其他图片")
+            case .webPages: AppL10n.text("网页缓存")
             }
         }
 
         var detail: String {
             switch self {
-            case .postImages: "超过 100 MB 或 14 天未查看时自动清理"
-            case .postThumbnails: "超过 50 MB 或 14 天未查看时自动清理"
+            case .postImages: AppL10n.text("超过 100 MB 或 14 天未查看时自动清理")
+            case .postThumbnails: AppL10n.text("超过 50 MB 或 14 天未查看时自动清理")
             case .avatars: AvatarCachePolicy.storageRuleSummary
-            case .otherImages: "7 天未查看时自动清理"
-            case .webPages: "由系统管理容量"
+            case .otherImages: AppL10n.text("7 天未查看时自动清理")
+            case .webPages: AppL10n.text("由系统管理容量")
             }
         }
     }

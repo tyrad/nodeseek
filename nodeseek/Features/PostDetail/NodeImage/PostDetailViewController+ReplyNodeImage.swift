@@ -20,9 +20,9 @@ enum ReplyImageSourceOption: Equatable {
     var title: String {
         switch self {
         case .camera:
-            return "拍照"
+            return AppL10n.text("拍照")
         case .photoLibrary:
-            return "从相册选择"
+            return AppL10n.text("从相册选择")
         }
     }
 }
@@ -45,7 +45,7 @@ extension PostDetailViewController {
             guard let self else { return }
             nodeImageAPIKeyStore.save(apiKey: apiKey)
             dismiss(animated: true) { [weak self] in
-                self?.showToast(message: "NodeImage 已授权")
+                self?.showToast(message: AppL10n.text("NodeImage 已授权"))
                 self?.presentImagePicker()
             }
         }
@@ -61,7 +61,7 @@ extension PostDetailViewController {
             return
         }
 
-        let alertController = UIAlertController(title: "上传图片", message: nil, preferredStyle: .actionSheet)
+        let alertController = UIAlertController(title: AppL10n.text("上传图片"), message: nil, preferredStyle: .actionSheet)
         for option in options {
             alertController.addAction(UIAlertAction(title: option.title, style: .default) { [weak self] _ in
                 switch option {
@@ -72,7 +72,7 @@ extension PostDetailViewController {
                 }
             })
         }
-        alertController.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alertController.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
         if let popover = alertController.popoverPresentationController {
             popover.sourceView = replyImageUploadButton
             popover.sourceRect = replyImageUploadButton.bounds
@@ -104,7 +104,7 @@ extension PostDetailViewController {
 
     func uploadPickedImage(data: Data, fileName: String, mimeType: String) {
         guard let apiKey = nodeImageAPIKeyStore.apiKey(), apiKey.isEmpty == false else {
-            showError(message: "请先完成 NodeImage 授权。")
+            showError(message: AppL10n.text("请先完成 NodeImage 授权。"))
             return
         }
         setReplyImageUploadSubmitting(true)
@@ -127,7 +127,7 @@ extension PostDetailViewController {
                 )
                 await MainActor.run { [weak self] in
                     self?.insertReplyText(result.markdownText)
-                    self?.showToast(message: "图片已上传")
+                    self?.showToast(message: AppL10n.text("图片已上传"))
                 }
             } catch {
                 await MainActor.run { [weak self] in
@@ -146,7 +146,7 @@ extension PostDetailViewController {
         configuration.showsActivityIndicator = isSubmitting
         configuration.image = isSubmitting ? nil : UIImage(systemName: "photo")
         replyImageUploadButton.configuration = configuration
-        replyImageUploadButton.accessibilityLabel = isSubmitting ? "正在上传图片" : "上传图片"
+        replyImageUploadButton.accessibilityLabel = isSubmitting ? AppL10n.text("正在上传图片") : AppL10n.text("上传图片")
     }
 
     func insertReplyText(_ insertedText: String) {
@@ -178,7 +178,7 @@ extension PostDetailViewController: PHPickerViewControllerDelegate {
         picker.dismiss(animated: true)
         guard let provider = results.first?.itemProvider else { return }
         guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
-            showError(message: "请选择图片文件。")
+            showError(message: AppL10n.text("请选择图片文件。"))
             return
         }
 
@@ -190,7 +190,7 @@ extension PostDetailViewController: PHPickerViewControllerDelegate {
                     return
                 }
                 guard let data else {
-                    self.showError(message: "读取图片失败。")
+                    self.showError(message: AppL10n.text("读取图片失败。"))
                     return
                 }
                 let typeIdentifier = provider.registeredTypeIdentifiers.first ?? UTType.jpeg.identifier
@@ -214,11 +214,11 @@ extension PostDetailViewController: UIImagePickerControllerDelegate, UINavigatio
     ) {
         picker.dismiss(animated: true)
         guard let image = info[.originalImage] as? UIImage else {
-            showError(message: "读取照片失败。")
+            showError(message: AppL10n.text("读取照片失败。"))
             return
         }
         guard let data = image.jpegData(compressionQuality: 0.9) else {
-            showError(message: "照片编码失败。")
+            showError(message: AppL10n.text("照片编码失败。"))
             return
         }
         uploadPickedImage(

@@ -46,7 +46,7 @@ struct WebViewUserFollowSubmitter: UserFollowSubmitting {
         )
         guard ok else {
             // 带上状态码，方便区分是打开页面被拦截还是接口拒绝
-            let fallback = status.map { "操作失败（HTTP \($0)），请稍后重试" } ?? "操作失败，请稍后重试"
+            let fallback = status.map { AppL10n.format("操作失败（HTTP %@），请稍后重试", $0) } ?? AppL10n.text("操作失败，请稍后重试")
             throw UserContentClientError.rejected(message ?? fallback)
         }
     }

@@ -78,6 +78,7 @@
 				Resources/ProbeAdapters/probe-adapter-komari.json,
 				Resources/ProbeAdapters/probe-adapter-monitor.json,
 				SharedCore/Domain/ProbeModels.swift,
+				SharedCore/Localization/AppL10n.swift,
 				SharedCore/Probe/ProbeAdapterEngine.swift,
 				SharedCore/Probe/ProbeAdapterSpec.swift,
 				SharedCore/Probe/ProbeDatacenter.swift,

@@ -92,7 +92,7 @@ final class VoteViewModel {
                 vote = nil
                 selected = []
             }
-            message = error is CancellationError ? "登录状态已改变，请重新进入页面。" : error.localizedDescription
+            message = error is CancellationError ? AppL10n.text("登录状态已改变，请重新进入页面。") : error.localizedDescription
         }
         busy = false
         onChange?()
@@ -102,7 +102,7 @@ final class VoteViewModel {
         guard canSubmit else { return }
         let current = generation
         busy = true
-        message = "正在提交…"
+        message = AppL10n.text("正在提交…")
         onChange?()
         var submissionError: Error?
         do { try await service.submit(id: id, ids: selected) }
@@ -123,7 +123,7 @@ final class VoteViewModel {
             let result = try await service.load(id: id)
             guard current == generation else { return }
             apply(result)
-            message = result.hasVoted ? "已投票" : (submissionError?.localizedDescription ?? "已提交，请稍后重新进入页面确认结果。")
+            message = result.hasVoted ? AppL10n.text("已投票") : (submissionError?.localizedDescription ?? AppL10n.text("已提交，请稍后重新进入页面确认结果。"))
             if submissionError == nil && !result.hasVoted { requiresRefresh = true }
         } catch is VoteAuthenticationError {
             guard current == generation else { return }
@@ -132,7 +132,7 @@ final class VoteViewModel {
             message = nil
         } catch {
             guard current == generation else { return }
-            message = "提交结果尚未确认，请重新进入页面后查看。"
+            message = AppL10n.text("提交结果尚未确认，请重新进入页面后查看。")
         }
         busy = false
         onChange?()

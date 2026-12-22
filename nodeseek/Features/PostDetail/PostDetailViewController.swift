@@ -36,17 +36,17 @@ enum PostDetailActionConfirmationContext: Equatable {
         case .pinComment: return DetailListStrings.text("pin")
         case .unpinComment: return DetailListStrings.text("unpin")
         case .postLike:
-            return "点赞帖子？"
+            return AppL10n.text("点赞帖子？")
         case .commentLike:
-            return "点赞评论？"
+            return AppL10n.text("点赞评论？")
         case .postChickenLeg:
-            return "给帖子投放鸡腿？"
+            return AppL10n.text("给帖子投放鸡腿？")
         case .commentChickenLeg:
-            return "给评论投放鸡腿？"
+            return AppL10n.text("给评论投放鸡腿？")
         case .postOppose:
-            return "反对帖子？"
+            return AppL10n.text("反对帖子？")
         case .commentOppose:
-            return "反对评论？"
+            return AppL10n.text("反对评论？")
         }
     }
 
@@ -55,11 +55,11 @@ enum PostDetailActionConfirmationContext: Equatable {
         case .pinComment: return DetailListStrings.text("pin-confirm")
         case .unpinComment: return DetailListStrings.text("unpin-confirm")
         case .postLike, .commentLike:
-            return "操作成功后会标记为已点赞。"
+            return AppL10n.text("操作成功后会标记为已点赞。")
         case .postChickenLeg, .commentChickenLeg:
-            return "将投放 1 个鸡腿，成功后会标记为已投放。"
+            return AppL10n.text("将投放 1 个鸡腿，成功后会标记为已投放。")
         case .postOppose, .commentOppose:
-            return "操作成功后会标记为已反对。"
+            return AppL10n.text("操作成功后会标记为已反对。")
         }
     }
 
@@ -68,11 +68,11 @@ enum PostDetailActionConfirmationContext: Equatable {
         case .pinComment: return DetailListStrings.text("pin")
         case .unpinComment: return DetailListStrings.text("unpin")
         case .postLike, .commentLike:
-            return "确认点赞"
+            return AppL10n.text("确认点赞")
         case .postChickenLeg, .commentChickenLeg:
-            return "投放 1 个"
+            return AppL10n.text("投放 1 个")
         case .postOppose, .commentOppose:
-            return "确认反对"
+            return AppL10n.text("确认反对")
         }
     }
 }
@@ -295,7 +295,7 @@ class PostDetailViewController: UIViewController {
     private(set) lazy var verticalReplyBarItem: UIBarButtonItem = {
         // 图标和标题都给：竖排用图标，溢出菜单用标题。
         let item = UIBarButtonItem(
-            title: "写评论",
+            title: AppL10n.text("写评论"),
             image: UIImage(systemName: "text.bubble"),
             primaryAction: UIAction { [weak self] _ in self?.replyButtonTapped() }
         )
@@ -395,7 +395,7 @@ class PostDetailViewController: UIViewController {
     let loginButton: UIButton = {
         let button = UIButton(type: .system)
         var configuration = UIButton.Configuration.filled()
-        configuration.title = "登录查看"
+        configuration.title = AppL10n.text("登录查看")
         configuration.image = UIImage(systemName: "person.crop.circle.badge.plus")
         configuration.imagePadding = 8
         configuration.baseBackgroundColor = .label
@@ -521,7 +521,7 @@ class PostDetailViewController: UIViewController {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
         button.configuration = configuration
         button.accessibilityIdentifier = "post-detail-reply-image-upload-button"
-        button.accessibilityLabel = "上传图片"
+        button.accessibilityLabel = AppL10n.text("上传图片")
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
@@ -529,7 +529,7 @@ class PostDetailViewController: UIViewController {
     let inlineReplySendButton: UIButton = {
         let button = UIButton(type: .system)
         var configuration = UIButton.Configuration.filled()
-        configuration.title = "发送"
+        configuration.title = AppL10n.text("发送")
         configuration.baseForegroundColor = PostDetailReplySendButtonStyle.foregroundColor
         configuration.background.backgroundColor = PostDetailReplySendButtonStyle.backgroundColor
         configuration.background.cornerRadius = 8
@@ -543,7 +543,7 @@ class PostDetailViewController: UIViewController {
         button.layer.cornerRadius = 8
         button.clipsToBounds = true
         button.accessibilityIdentifier = "post-detail-reply-send-button"
-        button.accessibilityLabel = "发送"
+        button.accessibilityLabel = AppL10n.text("发送")
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
@@ -558,7 +558,7 @@ class PostDetailViewController: UIViewController {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
         button.configuration = configuration
         button.accessibilityIdentifier = "post-detail-reply-sticker-button"
-        button.accessibilityLabel = "表情"
+        button.accessibilityLabel = AppL10n.text("表情")
         button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
@@ -756,19 +756,19 @@ class PostDetailViewController: UIViewController {
 
         var moreButton: UIBarButtonItem?
         let refreshAction = UIAction(
-            title: "刷新",
+            title: AppL10n.text("刷新"),
             image: UIImage(systemName: "arrow.clockwise")
         ) { [weak self] _ in
             self?.refreshTapped()
         }
         let shareAction = UIAction(
-            title: "分享",
+            title: AppL10n.text("分享"),
             image: UIImage(systemName: "square.and.arrow.up")
         ) { [weak self] _ in
             self?.shareCurrentPost(sourceItem: moreButton)
         }
         let copyLinkAction = UIAction(
-            title: "复制链接",
+            title: AppL10n.text("复制链接"),
             image: UIImage(systemName: "link")
         ) { [weak self] _ in
             self?.copyCurrentPostLink()
@@ -781,7 +781,7 @@ class PostDetailViewController: UIViewController {
                 return
             }
             completion([
-                UIAction(title: "编辑帖子", image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in
+                UIAction(title: AppL10n.text("编辑帖子"), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in
                     self?.presenter.didTapEditPost()
                 }
             ])
@@ -791,7 +791,7 @@ class PostDetailViewController: UIViewController {
             image: UIImage(systemName: "ellipsis.circle"),
             menu: UIMenu(children: [editAction, refreshAction, copyLinkAction, shareAction, browserAction])
         )
-        moreButton?.accessibilityLabel = "更多"
+        moreButton?.accessibilityLabel = AppL10n.text("更多")
 
         navigationItem.rightBarButtonItem = moreButton
         updateVerticalReplyBarItem(visible: false)

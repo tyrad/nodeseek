@@ -15,11 +15,11 @@ nonisolated enum NodeSeekNotificationTab: Int, CaseIterable, Hashable, Sendable 
     var title: String {
         switch self {
         case .atMe:
-            return "@我"
+            return AppL10n.text("@我")
         case .reply:
-            return "回复主题"
+            return AppL10n.text("回复主题")
         case .message:
-            return "私信"
+            return AppL10n.text("私信")
         }
     }
 

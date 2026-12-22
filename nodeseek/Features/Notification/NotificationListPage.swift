@@ -22,9 +22,9 @@ final class NotificationListPage: UIViewController {
         emptyLabel.textAlignment = .center
         emptyLabel.numberOfLines = 0
         switch tab {
-        case .atMe: emptyLabel.text = "没有@消息"
-        case .reply: emptyLabel.text = "没有新的评论"
-        case .message: emptyLabel.text = "没有私信"
+        case .atMe: emptyLabel.text = AppL10n.text("没有@消息")
+        case .reply: emptyLabel.text = AppL10n.text("没有新的评论")
+        case .message: emptyLabel.text = AppL10n.text("没有私信")
         }
     }
 
@@ -62,7 +62,7 @@ private final class NotificationLoadingView: UIView {
         super.init(frame: frame)
         backgroundColor = UIColor.systemBackground
 
-        label.text = "加载中"
+        label.text = AppL10n.text("加载中")
         label.font = AppTypography.font(.subheadline)
         label.textColor = .secondaryLabel
 

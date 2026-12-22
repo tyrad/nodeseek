@@ -38,13 +38,13 @@ actor NodeSeekSessionStore {
     private static func message(for challenge: ChallengeKind) -> String {
         switch challenge {
         case .loginRequired:
-            return "本帖需要注册用户才能查看😭"
+            return AppL10n.text("本帖需要注册用户才能查看😭")
         case .cloudflare:
-            return "站点当前需要 Cloudflare 验证，请稍后重试。"
+            return AppL10n.text("站点当前需要 Cloudflare 验证，请稍后重试。")
         case .blocked:
-            return "站点当前返回了拦截页面，请稍后重试。"
+            return AppL10n.text("站点当前返回了拦截页面，请稍后重试。")
         case .unsupported:
-            return "站点当前返回了无法处理的验证页面，请稍后重试。"
+            return AppL10n.text("站点当前返回了无法处理的验证页面，请稍后重试。")
         }
     }
 }

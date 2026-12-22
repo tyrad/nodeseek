@@ -35,7 +35,7 @@ extension PostListViewController {
         button.layer.cornerRadius = 0
         button.layer.borderWidth = 0
         button.accessibilityIdentifier = "post-list-category-edit-button"
-        button.accessibilityLabel = "编辑首页分类"
+        button.accessibilityLabel = AppL10n.text("编辑首页分类")
         button.configurationUpdateHandler = { updateButton in
             updateButton.alpha = updateButton.isHighlighted ? 0.72 : 1.0
         }

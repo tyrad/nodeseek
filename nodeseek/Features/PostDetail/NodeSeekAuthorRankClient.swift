@@ -55,5 +55,5 @@ final class NodeSeekAuthorRankClient: PostAuthorRankLoading {
 enum NodeSeekAuthorRankClientError: LocalizedError {
     case unsuccessfulResponse
 
-    var errorDescription: String? { "楼主等级接口返回失败" }
+    var errorDescription: String? { AppL10n.text("楼主等级接口返回失败") }
 }

@@ -26,7 +26,7 @@ final class StorageAnalysisViewController: UITableViewController {
         self.confirmsActionsImmediately = confirmsActionsImmediately
         self.onCacheCleared = onCacheCleared
         super.init(style: .insetGrouped)
-        title = "缓存管理"
+        title = AppL10n.text("缓存管理")
     }
 
     required init?(coder: NSCoder) {
@@ -54,7 +54,7 @@ final class StorageAnalysisViewController: UITableViewController {
     }
 
     private func sizeText(_ bytes: UInt64?) -> String {
-        guard let bytes else { return "计算中" }
+        guard let bytes else { return AppL10n.text("计算中") }
         return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
@@ -79,8 +79,8 @@ final class StorageAnalysisViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch Section(rawValue: section) {
-        case .cache: "可清除的缓存"
-        case .log: showsLogSection ? "其他" : nil
+        case .cache: AppL10n.text("可清除的缓存")
+        case .log: showsLogSection ? AppL10n.text("其他") : nil
         default: nil
         }
     }
@@ -88,11 +88,11 @@ final class StorageAnalysisViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .cache:
-            "合计 \(sizeText(usage?.cacheBytes))。图片会按上面的规则自动清理，一般不需要手动清除。"
+            AppL10n.format("合计 %@。图片会按上面的规则自动清理，一般不需要手动清除。", sizeText(usage?.cacheBytes))
         case .log:
-            showsLogSection ? "调试日志不随清除缓存删除，超过 10 MB 时只保留最新内容，可在日志页删除。" : nil
+            showsLogSection ? AppL10n.text("调试日志不随清除缓存删除，超过 10 MB 时只保留最新内容，可在日志页删除。") : nil
         case .action:
-            "清除后会保留登录状态，图片再次打开时重新下载。"
+            AppL10n.text("清除后会保留登录状态，图片再次打开时重新下载。")
         case .none:
             nil
         }
@@ -112,7 +112,7 @@ final class StorageAnalysisViewController: UITableViewController {
             return usageCell(title: kind.title, detail: kind.detail, size: sizeText(bytes),
                              identifier: "storage-analysis-item-\(indexPath.row)")
         case .log:
-            return usageCell(title: "调试日志", detail: nil, size: sizeText(usage?.logBytes),
+            return usageCell(title: AppL10n.text("调试日志"), detail: nil, size: sizeText(usage?.logBytes),
                              identifier: "storage-analysis-log")
         case .action, .none:
             return clearCell()
@@ -148,14 +148,14 @@ final class StorageAnalysisViewController: UITableViewController {
         cell.selectionStyle = .none
         cell.accessibilityIdentifier = identifier
         cell.isAccessibilityElement = true
-        cell.accessibilityLabel = [title, size, detail].compactMap { $0 }.joined(separator: "，")
+        cell.accessibilityLabel = [title, size, detail].compactMap { $0 }.joined(separator: AppL10n.text("，"))
         return cell
     }
 
     private func clearCell() -> UITableViewCell {
         let cell = UITableViewCell()
         var content = cell.defaultContentConfiguration()
-        content.text = isClearing ? "正在清除缓存..." : "清除全部缓存"
+        content.text = isClearing ? AppL10n.text("正在清除缓存...") : AppL10n.text("清除全部缓存")
         // 破坏性操作沿用系统红色语义。
         content.textProperties.color = isClearing ? .secondaryLabel : .systemRed
         content.textProperties.alignment = .center
@@ -174,12 +174,12 @@ final class StorageAnalysisViewController: UITableViewController {
             return
         }
         let alert = UIAlertController(
-            title: "清除全部缓存",
-            message: "将清除图片、网页和网络缓存，但会保留登录状态。",
+            title: AppL10n.text("清除全部缓存"),
+            message: AppL10n.text("将清除图片、网页和网络缓存，但会保留登录状态。"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "清除", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("清除"), style: .destructive) { [weak self] _ in
             self?.performClear()
         })
         present(alert, animated: true)
@@ -196,11 +196,11 @@ final class StorageAnalysisViewController: UITableViewController {
                 isClearing = false
                 tableView.reloadData()
                 onCacheCleared()
-                showAlert(title: "已清除缓存", message: "登录状态已保留。")
+                showAlert(title: AppL10n.text("已清除缓存"), message: AppL10n.text("登录状态已保留。"))
             } catch {
                 isClearing = false
                 tableView.reloadData()
-                showAlert(title: "清除失败", message: error.localizedDescription)
+                showAlert(title: AppL10n.text("清除失败"), message: error.localizedDescription)
             }
         }
     }
@@ -208,7 +208,7 @@ final class StorageAnalysisViewController: UITableViewController {
     private func showAlert(title: String, message: String) {
         guard !confirmsActionsImmediately else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "确定", style: .default))
+        alert.addAction(UIAlertAction(title: AppL10n.text("确定"), style: .default))
         present(alert, animated: true)
     }
 }

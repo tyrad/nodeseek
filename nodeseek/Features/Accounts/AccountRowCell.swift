@@ -101,7 +101,7 @@ final class AccountRowCell: UITableViewCell {
         let stateDesc = isActive ? AccountsL10n.text("当前使用") : (account.credentialState == .expired ? AccountsL10n.text("登录已失效") : "")
         accessibilityLabel = [account.displayName, "UID \(account.uid)", stateDesc]
             .filter { !$0.isEmpty }
-            .joined(separator: "，")
+            .joined(separator: AppL10n.text("，"))
     }
 
     private func setupLayout() {

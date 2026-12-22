@@ -150,7 +150,7 @@ class BalanceHistoryViewController<Model: BalanceHistoryModel>: UIViewController
         let footerVisible = !model.records.isEmpty && !skeleton
         footerButton.isHidden = !footerVisible || model.isLoading
         footerButton.isEnabled = model.hasMore || model.failedRefresh
-        footerButton.setTitle(model.errorMessage ?? (model.hasMore ? "加载更多" : "没有更多记录"), for: .normal)
+        footerButton.setTitle(model.errorMessage ?? (model.hasMore ? AppL10n.text("加载更多") : AppL10n.text("没有更多记录")), for: .normal)
         footerButton.setTitleColor(.secondaryLabel, for: .disabled)
         if footerVisible && model.isLoading { footerSpinner.startAnimating() } else { footerSpinner.stopAnimating() }
     }

@@ -19,7 +19,7 @@ final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPr
     init(viewModel: ProbeMonitorViewModel? = nil) {
         self.viewModel = viewModel ?? ProbeMonitorViewModel()
         super.init(nibName: nil, bundle: nil)
-        title = "探针"
+        title = AppL10n.text("探针")
         hidesBottomBarWhenPushed = true
     }
 
@@ -221,18 +221,18 @@ final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPr
         }
         let compact = viewModel.usesCompactList
         let density = UIMenu(options: .displayInline, children: [
-            UIAction(title: "卡片", image: UIImage(systemName: "rectangle.grid.1x2"), state: compact ? .off : .on) { [weak self] _ in self?.viewModel.setCompact(false) },
-            UIAction(title: "紧凑", image: UIImage(systemName: "list.bullet"), state: compact ? .on : .off) { [weak self] _ in self?.viewModel.setCompact(true) },
+            UIAction(title: AppL10n.text("卡片"), image: UIImage(systemName: "rectangle.grid.1x2"), state: compact ? .off : .on) { [weak self] _ in self?.viewModel.setCompact(false) },
+            UIAction(title: AppL10n.text("紧凑"), image: UIImage(systemName: "list.bullet"), state: compact ? .on : .off) { [weak self] _ in self?.viewModel.setCompact(true) },
         ])
         let current = viewModel.refreshInterval
         let intervals = ProbeInstanceStore.refreshIntervalOptions.map { seconds in
-            UIAction(title: "\(Int(seconds)) 秒", state: seconds == current ? .on : .off) { [weak self] _ in
+            UIAction(title: AppL10n.format("%@ 秒", Int(seconds)), state: seconds == current ? .on : .off) { [weak self] _ in
                 self?.viewModel.setRefreshInterval(seconds)
             }
         }
-        let refresh = UIMenu(title: "刷新频率", subtitle: "\(Int(current)) 秒", image: UIImage(systemName: "arrow.clockwise"), children: intervals)
+        let refresh = UIMenu(title: AppL10n.text("刷新频率"), subtitle: AppL10n.format("%@ 秒", Int(current)), image: UIImage(systemName: "arrow.clockwise"), children: intervals)
         // 排序在筛选胶囊右侧。添加、编辑、删除放在最上面，连接失败、没有服务器时也能用。
-        let addProbe = UIAction(title: "添加探针", image: UIImage(systemName: "plus")) { [weak self] _ in
+        let addProbe = UIAction(title: AppL10n.text("添加探针"), image: UIImage(systemName: "plus")) { [weak self] _ in
             self?.presentEditor(for: nil)
         }
         var probeActions = [addProbe]
@@ -246,13 +246,13 @@ final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPr
         ]
         let menu = UIMenu(children: sections)
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: menu)
-        more.accessibilityLabel = "更多"
+        more.accessibilityLabel = AppL10n.text("更多")
         more.accessibilityIdentifier = "probe-more-menu"
         let globe = UIBarButtonItem(image: UIImage(systemName: "globe.asia.australia"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             navigationController?.pushViewController(ProbeGlobeViewController(viewModel: viewModel), animated: true)
         })
-        globe.accessibilityLabel = "地球"
+        globe.accessibilityLabel = AppL10n.text("地球")
         globe.accessibilityIdentifier = "probe-globe-button"
         // 从右往左依次是：更多、地球。添加探针在「⋯」里。
         navigationItem.rightBarButtonItems = [more, globe]
@@ -307,10 +307,10 @@ final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPr
     /// 当前卡片用「当前探针」，分组标题用短标题。两组都是编辑和删除。
     private func manageActions(for id: UUID, current: Bool) -> [UIAction] {
         guard viewModel.instance(id: id) != nil else { return [] }
-        let edit = UIAction(title: current ? "编辑当前探针" : "编辑探针", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
+        let edit = UIAction(title: current ? AppL10n.text("编辑当前探针") : AppL10n.text("编辑探针"), image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
             self?.presentEditor(for: id)
         }
-        let delete = UIAction(title: current ? "删除当前探针" : "删除探针", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+        let delete = UIAction(title: current ? AppL10n.text("删除当前探针") : AppL10n.text("删除探针"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.confirmDelete(id: id)
         }
         return [edit, delete]
@@ -318,8 +318,8 @@ final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPr
 
     private func confirmDelete(id: UUID) {
         guard let instance = viewModel.instance(id: id) else { return }
-        let alert = UIAlertController(title: "删除“\(instance.name)”？", message: "只删除本机的配置和缓存，不影响面板。", preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "删除探针", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: AppL10n.format("删除“%@”？", instance.name), message: AppL10n.text("只删除本机的配置和缓存，不影响面板。"), preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: AppL10n.text("删除探针"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             Task {
                 if await self.viewModel.deleteInstance(id: id) { return }
@@ -328,7 +328,7 @@ final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPr
                 self.present(alert, animated: true)
             }
         })
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
         if let popover = alert.popoverPresentationController {
             popover.sourceView = view
             popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -366,7 +366,7 @@ final class ProbeMonitorViewController: UIViewController, TableStateBackgroundPr
     }
 
     private func makeNoResultView() -> EmptyStateView {
-        let message = viewModel.query.isEmpty ? "没有\(viewModel.filter.title)的服务器" : "没有匹配的服务器"
+        let message = viewModel.query.isEmpty ? AppL10n.format("没有%@的服务器", viewModel.filter.title) : AppL10n.text("没有匹配的服务器")
         let state = EmptyStateView(message: message)
         state.verticalOffset = 80
         return state
@@ -432,8 +432,8 @@ extension ProbeMonitorViewController: UITableViewDataSource, UITableViewDelegate
         guard let entry = visibleEntry(at: indexPath) else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
             UIMenu(children: [
-                UIAction(title: "重命名", image: UIImage(systemName: "pencil")) { _ in self?.promptAlias(for: entry) },
-                UIAction(title: "隐藏这台服务器", image: UIImage(systemName: "eye.slash")) { _ in self?.viewModel.hide(entry) },
+                UIAction(title: AppL10n.text("重命名"), image: UIImage(systemName: "pencil")) { _ in self?.promptAlias(for: entry) },
+                UIAction(title: AppL10n.text("隐藏这台服务器"), image: UIImage(systemName: "eye.slash")) { _ in self?.viewModel.hide(entry) },
             ])
         })
     }
@@ -449,14 +449,14 @@ extension ProbeMonitorViewController: UITableViewDataSource, UITableViewDelegate
 enum ProbeAliasPrompt {
     @MainActor
     static func present(on viewController: UIViewController, entry: ProbeListEntry, completion: @escaping (String?) -> Void) {
-        let alert = UIAlertController(title: "重命名", message: "只在本机显示，不会修改面板上的名称。留空则恢复为“\(entry.server.node.name)”。", preferredStyle: .alert)
+        let alert = UIAlertController(title: AppL10n.text("重命名"), message: AppL10n.format("只在本机显示，不会修改面板上的名称。留空则恢复为“%@”。", entry.server.node.name), preferredStyle: .alert)
         alert.addTextField { field in
             field.text = entry.displayName
             field.placeholder = entry.server.node.name
             field.clearButtonMode = .whileEditing
         }
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "保存", style: .default) { _ in completion(alert.textFields?.first?.text) })
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("保存"), style: .default) { _ in completion(alert.textFields?.first?.text) })
         viewController.present(alert, animated: true)
     }
 }

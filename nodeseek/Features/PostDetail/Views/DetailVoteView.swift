@@ -95,10 +95,10 @@ final class DetailVoteView: UIView {
 
     private func updateContent() {
         stack.arrangedSubviews.forEach { stack.removeArrangedSubview($0); $0.removeFromSuperview() }
-        stack.addArrangedSubview(label(model.vote?.title ?? "投票 #\(model.id)", style: .headline))
+        stack.addArrangedSubview(label(model.vote?.title ?? AppL10n.format("投票 #%@", model.id), style: .headline))
         if let vote = model.vote {
-            let mode = "\(vote.isPublic ? "公开" : "匿名") · \(vote.multiple ? "多选" : "单选")"
-            stack.addArrangedSubview(label(mode + (vote.locked ? " · 已锁定" : ""), style: .caption1, color: .secondaryLabel))
+            let mode = "\(vote.isPublic ? AppL10n.text("公开") : AppL10n.text("匿名")) · \(vote.multiple ? AppL10n.text("多选") : AppL10n.text("单选"))"
+            stack.addArrangedSubview(label(mode + (vote.locked ? AppL10n.text(" · 已锁定") : ""), style: .caption1, color: .secondaryLabel))
             for item in vote.items {
                 let selected = model.selected.contains(item.vote_item_id)
                 let option = button(item.text, identifier: "vote-option-\(item.vote_item_id)") { [weak self] in
@@ -114,12 +114,12 @@ final class DetailVoteView: UIView {
                 if !option.isUserInteractionEnabled { option.accessibilityTraits.insert(.notEnabled) }
                 stack.addArrangedSubview(option)
                 if vote.hasVoted, let count = item.count {
-                    stack.addArrangedSubview(label("\(count) 票", style: .caption1, color: .secondaryLabel))
+                    stack.addArrangedSubview(label(AppL10n.format("%@ 票", count), style: .caption1, color: .secondaryLabel))
                 }
             }
             if vote.canSubmit && !model.viewerIsGuest {
-                stack.addArrangedSubview(label(vote.isPublic ? "公开投票，选择可被他人查看。提交后不可修改。" : "提交后不可修改。", style: .caption1, color: .secondaryLabel))
-                let submit = button("提交投票", identifier: "vote-submit") { [weak self] in self?.confirmSubmission() }
+                stack.addArrangedSubview(label(vote.isPublic ? AppL10n.text("公开投票，选择可被他人查看。提交后不可修改。") : AppL10n.text("提交后不可修改。"), style: .caption1, color: .secondaryLabel))
+                let submit = button(AppL10n.text("提交投票"), identifier: "vote-submit") { [weak self] in self?.confirmSubmission() }
                 submit.configuration?.background.backgroundColor = .tertiarySystemFill
                 submit.contentHorizontalAlignment = .center
                 submit.isEnabled = model.canSubmit && !confirming
@@ -129,7 +129,7 @@ final class DetailVoteView: UIView {
         let showsLoginHint = model.viewerIsGuest && model.vote?.locked != true && model.vote?.hasVoted != true
         let message = showsLoginHint ? VoteAuthenticationError.loginRequired.localizedDescription : model.message
         let isLoading = model.busy && model.vote == nil
-        if let message = message ?? (isLoading ? "正在加载投票…" : (model.vote?.hasVoted == true ? "已投票" : nil)) {
+        if let message = message ?? (isLoading ? AppL10n.text("正在加载投票…") : (model.vote?.hasVoted == true ? AppL10n.text("已投票") : nil)) {
             let status = label(message, style: .footnote, color: .secondaryLabel)
             status.accessibilityIdentifier = "vote-status"
             stack.addArrangedSubview(status)
@@ -141,13 +141,13 @@ final class DetailVoteView: UIView {
         guard !confirming, model.canSubmit, let vote = model.vote,
               let controller = owningViewController(), controller.presentedViewController == nil else { return }
         confirming = true
-        let choices = vote.items.filter { model.selected.contains($0.vote_item_id) }.map(\.text).joined(separator: "、")
-        let alert = UIAlertController(title: "确认提交投票？", message: "已选择：\(choices)\n\(vote.isPublic ? "公开投票，选择可被他人查看。" : "")提交后不可修改。", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel) { [weak self] _ in
+        let choices = vote.items.filter { model.selected.contains($0.vote_item_id) }.map(\.text).joined(separator: AppL10n.text("、"))
+        let alert = UIAlertController(title: AppL10n.text("确认提交投票？"), message: AppL10n.format("已选择：%1$@\n%2$@提交后不可修改。", choices, vote.isPublic ? AppL10n.text("公开投票，选择可被他人查看。") : ""), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel) { [weak self] _ in
             self?.confirming = false
             self?.updateContent()
         })
-        alert.addAction(UIAlertAction(title: "提交", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("提交"), style: .default) { [weak self] _ in
             guard let self else { return }
             self.confirming = false
             Task { await self.model.submit() }

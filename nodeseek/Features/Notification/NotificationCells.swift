@@ -66,7 +66,7 @@ final class NotificationMentionCell: UITableViewCell {
         self.onProfileTapped = onProfileTapped
         self.onMarkReadTapped = onMarkReadTapped
         nameButton.setTitle(record.commenterName, for: .normal)
-        actionLabel.text = tab == .atMe ? "在帖子中@了我" : "回复了我的帖子"
+        actionLabel.text = tab == .atMe ? AppL10n.text("在帖子中@了我") : AppL10n.text("回复了我的帖子")
         titleLabel.text = record.title
         timeLabel.text = timeText
         unreadDotView.isHidden = record.isViewed
@@ -107,7 +107,7 @@ final class NotificationMentionCell: UITableViewCell {
         unreadDotView.isHidden = true
 
         profileButton.translatesAutoresizingMaskIntoConstraints = false
-        profileButton.accessibilityLabel = "打开用户主页"
+        profileButton.accessibilityLabel = AppL10n.text("打开用户主页")
         profileButton.addTarget(self, action: #selector(profileTapped), for: .touchUpInside)
 
         nameButton.contentHorizontalAlignment = .leading
@@ -128,7 +128,7 @@ final class NotificationMentionCell: UITableViewCell {
         markReadButton.translatesAutoresizingMaskIntoConstraints = false
         markReadButton.setImage(UIImage(systemName: "envelope.open", withConfiguration: symbolConfiguration), for: .normal)
         markReadButton.tintColor = .secondaryLabel
-        markReadButton.accessibilityLabel = "标为已读"
+        markReadButton.accessibilityLabel = AppL10n.text("标为已读")
         markReadButton.accessibilityIdentifier = "notification-mark-read-button"
         markReadButton.addTarget(self, action: #selector(markReadTapped), for: .touchUpInside)
 

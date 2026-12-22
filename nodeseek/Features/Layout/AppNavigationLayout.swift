@@ -22,9 +22,9 @@ enum AppNavigationLayout: String, CaseIterable {
     var subtitle: String {
         switch self {
         case .reading:
-            return "入口收在侧边栏，\n列表满屏，专心看帖"
+            return AppL10n.text("入口收在侧边栏，\n列表满屏，专心看帖")
         case .tabs:
-            return "首页、通知、我的\n在底部一点即达"
+            return AppL10n.text("首页、通知、我的\n在底部一点即达")
         }
     }
 }
@@ -50,17 +50,17 @@ enum MainTabItem: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .home: return "首页"
-        case .notification: return "通知"
-        case .recent: return "最近浏览"
+        case .home: return AppL10n.text("首页")
+        case .notification: return AppL10n.text("通知")
+        case .recent: return AppL10n.text("最近浏览")
         case .hot: return HotListL10n.text("热榜")
-        case .discussions: return "我的帖子"
-        case .collections: return "我的收藏"
-        case .comments: return "我的评论"
-        case .search: return "搜一搜"
-        case .probe: return "探针"
+        case .discussions: return AppL10n.text("我的帖子")
+        case .collections: return AppL10n.text("我的收藏")
+        case .comments: return AppL10n.text("我的评论")
+        case .search: return AppL10n.text("搜一搜")
+        case .probe: return AppL10n.text("探针")
         case .mail: return SeekMailL10n.text("邮箱")
-        case .me: return "我的"
+        case .me: return AppL10n.text("我的")
         }
     }
 

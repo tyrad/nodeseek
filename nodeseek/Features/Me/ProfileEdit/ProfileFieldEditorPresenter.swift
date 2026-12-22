@@ -115,7 +115,7 @@ final class ProfileFieldEditorPresenter: NewDiscussionPresenterProtocol {
     func didTapPublish() {
         guard !isSubmitting, hasChanges else { return }
         guard uploadingImageCount == 0 else {
-            view?.showValidationMessage("图片还在上传，传完再保存")
+            view?.showValidationMessage(AppL10n.text("图片还在上传，传完再保存"))
             return
         }
         if field == .signature, let message = ProfileSignatureValidator.validationMessage(for: content) {

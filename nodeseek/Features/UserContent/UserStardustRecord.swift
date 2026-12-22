@@ -18,11 +18,11 @@ nonisolated struct UserStardustRecord: Decodable, Equatable, Sendable {
 
     var typeText: String {
         switch type {
-        case "system": return "系统"
-        case "admin": return "管理"
-        case "transfer": return "转账"
-        case "upvote": return "点赞"
-        case "buyCode": return "购买邀请码"
+        case "system": return AppL10n.text("系统")
+        case "admin": return AppL10n.text("管理")
+        case "transfer": return AppL10n.text("转账")
+        case "upvote": return AppL10n.text("点赞")
+        case "buyCode": return AppL10n.text("购买邀请码")
         default: return type
         }
     }
@@ -101,7 +101,7 @@ final class UserStardustViewModel {
         } catch {
             guard generation == token, !Task.isCancelled else { return }
             failedRefresh = refresh
-            errorMessage = records.isEmpty ? "星辰记录加载失败" : "加载失败，点按重试"
+            errorMessage = records.isEmpty ? AppL10n.text("星辰记录加载失败") : AppL10n.text("加载失败，点按重试")
         }
         isLoading = false
         onChange?()

@@ -78,7 +78,7 @@ final class DetailCodeBlockView: UIView {
 
     private func configureCopyButton() {
         copyButton.accessibilityIdentifier = "detail-code-copy-button"
-        copyButton.accessibilityLabel = "复制代码"
+        copyButton.accessibilityLabel = AppL10n.text("复制代码")
         copyButton.tintColor = .secondaryLabel
         copyButton.setImage(copyIcon(named: "doc.on.doc"), for: .normal)
         copyButton.addTarget(self, action: #selector(copyCode), for: .touchUpInside)

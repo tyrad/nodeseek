@@ -24,19 +24,19 @@ enum NodeSeekDiscussionSubmitError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notLoggedIn:
-            return "登录状态已失效，请重新登录后再发帖。"
+            return AppL10n.text("登录状态已失效，请重新登录后再发帖。")
         case .challenge(let message), .serverMessage(let message):
             return message
         case .submissionTimedOut:
-            return "提交超时，请刷新确认是否成功。"
+            return AppL10n.text("提交超时，请刷新确认是否成功。")
         case .resultUnknown:
-            return "操作结果未确认，请刷新查看。"
+            return AppL10n.text("操作结果未确认，请刷新查看。")
         case .network(let message):
-            return "网络异常，帖子没有发出：\(message)"
+            return AppL10n.format("网络异常，帖子没有发出：%@", message)
         case .unexpected(let message):
-            return "发帖失败：\(message)"
+            return AppL10n.format("发帖失败：%@", message)
         case .notOwner:
-            return "只能编辑自己发的内容。"
+            return AppL10n.text("只能编辑自己发的内容。")
         }
     }
 }
@@ -72,7 +72,7 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
         )
         try Self.throwIfFailed(object)
         guard let rank = (object["rank"] as? NSNumber)?.intValue else {
-            throw NodeSeekDiscussionSubmitError.unexpected("没有读到用户等级")
+            throw NodeSeekDiscussionSubmitError.unexpected(AppL10n.text("没有读到用户等级"))
         }
         return rank
     }
@@ -92,7 +92,7 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
 
         guard let body else {
             try Self.throwIfFailed(object)
-            throw NodeSeekDiscussionSubmitError.unexpected("接口没有返回内容")
+            throw NodeSeekDiscussionSubmitError.unexpected(AppL10n.text("接口没有返回内容"))
         }
         let response: NewDiscussionResponse
         do {
@@ -102,10 +102,10 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
             if let statusCode, (200..<300).contains(statusCode) {
                 throw NodeSeekDiscussionSubmitError.resultUnknown
             }
-            throw NodeSeekDiscussionSubmitError.unexpected("状态码 \(statusCode.map(String.init) ?? "未知")，返回内容无法识别")
+            throw NodeSeekDiscussionSubmitError.unexpected(AppL10n.format("状态码 %@，返回内容无法识别", statusCode.map(String.init) ?? AppL10n.text("未知")))
         }
         guard response.success else {
-            throw NodeSeekDiscussionSubmitError.serverMessage(response.message ?? "发帖失败，请稍后重试。")
+            throw NodeSeekDiscussionSubmitError.serverMessage(response.message ?? AppL10n.text("发帖失败，请稍后重试。"))
         }
         return response
     }
@@ -122,7 +122,7 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
         )
         try Self.throwIfFailed(object)
         guard let content = object["content"] as? String else {
-            throw NodeSeekDiscussionSubmitError.unexpected("没有读到帖子原文")
+            throw NodeSeekDiscussionSubmitError.unexpected(AppL10n.text("没有读到帖子原文"))
         }
         return EditableDiscussion(
             postID: postID,
@@ -154,7 +154,7 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
         )
         try Self.throwIfFailed(object)
         guard let content = object["content"] as? String else {
-            throw NodeSeekDiscussionSubmitError.unexpected("没有读到评论原文")
+            throw NodeSeekDiscussionSubmitError.unexpected(AppL10n.text("没有读到评论原文"))
         }
         return EditableComment(
             postID: postID,
@@ -189,7 +189,7 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
 
         guard let body else {
             try Self.throwIfFailed(object)
-            throw NodeSeekDiscussionSubmitError.unexpected("接口没有返回内容")
+            throw NodeSeekDiscussionSubmitError.unexpected(AppL10n.text("接口没有返回内容"))
         }
         let response: NewDiscussionResponse
         do {
@@ -198,10 +198,10 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
             if let statusCode, (200..<300).contains(statusCode) {
                 throw NodeSeekDiscussionSubmitError.resultUnknown
             }
-            throw NodeSeekDiscussionSubmitError.unexpected("状态码 \(statusCode.map(String.init) ?? "未知")，返回内容无法识别")
+            throw NodeSeekDiscussionSubmitError.unexpected(AppL10n.format("状态码 %@，返回内容无法识别", statusCode.map(String.init) ?? AppL10n.text("未知")))
         }
         guard response.success else {
-            throw NodeSeekDiscussionSubmitError.serverMessage(response.message ?? "保存失败，请稍后重试。")
+            throw NodeSeekDiscussionSubmitError.serverMessage(response.message ?? AppL10n.text("保存失败，请稍后重试。"))
         }
     }
 
@@ -238,7 +238,7 @@ final class WebViewNodeSeekDiscussionSubmitter: NodeSeekDiscussionSubmitting, No
         case "not_owner":
             throw NodeSeekDiscussionSubmitError.notOwner
         case "challenge":
-            throw NodeSeekDiscussionSubmitError.challenge(message ?? "需要先通过站点验证，请稍后重试。")
+            throw NodeSeekDiscussionSubmitError.challenge(message ?? AppL10n.text("需要先通过站点验证，请稍后重试。"))
         case "submit_timeout":
             throw NodeSeekDiscussionSubmitError.submissionTimedOut
         case "response_unreadable":

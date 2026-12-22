@@ -90,13 +90,13 @@ final class LinkSelectionSheetViewController: UITableViewController {
         container.backgroundColor = .systemBackground
 
         let titleLabel = UILabel()
-        titleLabel.text = "选择链接"
+        titleLabel.text = AppL10n.text("选择链接")
         titleLabel.font = AppTypography.font(.headline)
         titleLabel.textColor = .label
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let subtitleLabel = UILabel()
-        subtitleLabel.text = "签名档里有多个可点击链接"
+        subtitleLabel.text = AppL10n.text("签名档里有多个可点击链接")
         subtitleLabel.font = AppTypography.font(.subheadline)
         subtitleLabel.textColor = .secondaryLabel
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false

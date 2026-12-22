@@ -252,13 +252,13 @@ final class ProbeHeroCardView: UIView {
 
         let status: (String, UIColor)
         if card.hasError {
-            status = ("连接失败", .systemRed)
+            status = (AppL10n.text("连接失败"), .systemRed)
         } else if summary.total == 0 {
-            status = ("暂无数据", palette.secondary)
+            status = (AppL10n.text("暂无数据"), palette.secondary)
         } else if summary.offline > 0 {
-            status = ("● \(summary.offline) 台离线", .systemRed)
+            status = (AppL10n.format("● %@ 台离线", summary.offline), .systemRed)
         } else {
-            status = ("● 全部在线", .systemGreen)
+            status = (AppL10n.text("● 全部在线"), .systemGreen)
         }
         statusTag.text = status.0
         statusTag.textColor = status.1
@@ -273,13 +273,13 @@ final class ProbeHeroCardView: UIView {
         count.append(NSAttributedString(string: "/\(summary.total)", attributes: [
             .font: ProbeStyle.digits(17, .semibold), .foregroundColor: palette.secondary,
         ]))
-        count.append(NSAttributedString(string: "  在线", attributes: [
+        count.append(NSAttributedString(string: AppL10n.text("  在线"), attributes: [
             .font: AppTypography.font(exactPointSize: 12, weight: .semibold), .foregroundColor: palette.secondary,
         ]))
         countLabel.attributedText = count
 
         let values: [(Double?, ProbeStyle.Metric, String)] = [
-            (card.averageCPU, .cpu, "CPU"), (card.averageMemory, .memory, "内存"), (card.averageDisk, .disk, "硬盘"),
+            (card.averageCPU, .cpu, "CPU"), (card.averageMemory, .memory, AppL10n.text("内存")), (card.averageDisk, .disk, AppL10n.text("硬盘")),
         ]
         for (index, value) in values.enumerated() {
             rings[index].configure(percent: value.0, metric: value.1, textColor: palette.primary, trackColor: palette.track)
@@ -289,7 +289,7 @@ final class ProbeHeroCardView: UIView {
 
         divider.backgroundColor = palette.divider
         applyFooter(card, palette: palette)
-        accessibilityLabel = "\(card.name)，在线 \(summary.online) 台，共 \(summary.total) 台，\(status.0.replacingOccurrences(of: "● ", with: ""))，\(card.updated)"
+        accessibilityLabel = AppL10n.format("%1$@，在线 %2$@ 台，共 %3$@ 台，%4$@，%5$@", card.name, summary.online, summary.total, status.0.replacingOccurrences(of: "● ", with: ""), card.updated)
     }
 
     private func applyFooter(_ card: ProbeCard, palette: ProbeHeroPalette.Type) {
@@ -297,7 +297,7 @@ final class ProbeHeroCardView: UIView {
             footerTag.isHidden = true
             chevron.isHidden = true
             footerDetail.text = nil
-            footerTitle.text = card.hasError ? "连接失败，下拉可重试" : "暂无在线服务器的数据"
+            footerTitle.text = card.hasError ? AppL10n.text("连接失败，下拉可重试") : AppL10n.text("暂无在线服务器的数据")
             footerTitle.font = AppTypography.font(exactPointSize: 13, weight: .regular)
             footerTitle.textColor = palette.secondary
             footer.accessibilityLabel = footerTitle.text
@@ -312,14 +312,14 @@ final class ProbeHeroCardView: UIView {
         chevron.tintColor = palette.secondary
         switch spotlight.kind {
         case .offline:
-            footerTag.text = "离线"
+            footerTag.text = AppL10n.text("离线")
             footerTag.insets = Self.tagInsets
             footerTag.textColor = .systemRed
             footerTag.backgroundColor = UIColor.systemRed.withAlphaComponent(0.15)
             footerDetail.textColor = .systemRed
         case .busiest:
             // 玻璃上的浅灰底色会把同色系文字吃掉（真机上只剩空胶囊），这里只用文字。
-            footerTag.text = "最忙"
+            footerTag.text = AppL10n.text("最忙")
             footerTag.insets = .zero
             footerTag.textColor = palette.secondary
             footerTag.backgroundColor = .clear

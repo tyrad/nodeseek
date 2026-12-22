@@ -752,7 +752,7 @@ final class AuthorBadgeLabel: UILabel {
 
 /// 楼主等级过低时的交易提醒卡片。
 final class DetailRiskWarningView: UIView {
-    static let message = "『温馨提醒』检测到楼主用户等级在lv1以下，交易需要通过中介，禁止发起拼车"
+    static let message = AppL10n.text("『温馨提醒』检测到楼主用户等级在lv1以下，交易需要通过中介，禁止发起拼车")
     private let label = UILabel()
 
     override init(frame: CGRect) {

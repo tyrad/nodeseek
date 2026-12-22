@@ -144,7 +144,7 @@ extension PostListHostViewController: PostListHostViewProtocol {
     func showTabRefreshLoading() {
         listView.playRefreshFeedback()
         // 时长只是兜底，正常由刷新结束时收起
-        tabRefreshToast = BottomToast.show("正在刷新…", style: .progress, in: view, duration: 15)
+        tabRefreshToast = BottomToast.show(AppL10n.text("正在刷新…"), style: .progress, in: view, duration: 15)
     }
 
     func hideTabRefreshLoading(failureMessage: String?) {

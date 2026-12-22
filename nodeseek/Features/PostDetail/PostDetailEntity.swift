@@ -86,7 +86,7 @@ struct PostDetailHeaderContent: Equatable {
         let metadata = [
             post.nodeName,
             post.lastActivityText,
-            post.replyCount > 0 ? "回复 \(post.replyCount)" : nil
+            post.replyCount > 0 ? AppL10n.format("回复 %@", post.replyCount) : nil
         ].compactMap(\.self).joined(separator: " · ")
 
         self.init(

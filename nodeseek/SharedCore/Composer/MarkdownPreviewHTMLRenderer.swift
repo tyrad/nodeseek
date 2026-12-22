@@ -176,7 +176,7 @@ nonisolated enum MarkdownPreviewHTMLRenderer {
         }
         result = replace(#"!\[([^\]]*)\]\(([^)\s]+)\)"#, in: result) { groups in
             if groups[2].hasPrefix("uploading:") {
-                return stashed("<em>（图片上传中）</em>")
+                return stashed(AppL10n.text("<em>（图片上传中）</em>"))
             }
             return stashed("<img src=\"\(escape(groups[2]))\" alt=\"\(escape(groups[1]))\">")
         }

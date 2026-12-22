@@ -32,6 +32,6 @@ nonisolated enum AvatarCachePolicy {
     static var storageRuleSummary: String {
         let hours = Int(diskExpirationSeconds / 3600)
         let megabytes = diskSizeLimitBytes / (1024 * 1024)
-        return "超过 \(megabytes) MB 或缓存满 \(hours) 小时后自动清理"
+        return AppL10n.format("超过 %1$@ MB 或缓存满 %2$@ 小时后自动清理", megabytes, hours)
     }
 }

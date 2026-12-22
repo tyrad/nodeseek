@@ -13,7 +13,7 @@ final class NewDiscussionPreviewViewController: UIViewController {
     private let preview = DetailFloorPreviewScrollView()
     private var headerContent: PostDetailHeaderContent
 
-    init(draft: NewDiscussionDraft, publishTitle: String = "发布", onPublish: @escaping () -> Void) {
+    init(draft: NewDiscussionDraft, publishTitle: String = AppL10n.text("发布"), onPublish: @escaping () -> Void) {
         self.draft = draft
         self.publishTitle = publishTitle
         self.onPublish = onPublish
@@ -27,7 +27,7 @@ final class NewDiscussionPreviewViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "预览"
+        title = AppL10n.text("预览")
         view.backgroundColor = .systemBackground
         setupPublishButton()
 
@@ -42,7 +42,7 @@ final class NewDiscussionPreviewViewController: UIViewController {
         let emptyColor = MarkdownEditorStyler.secondaryTextColor
         preview.loadContent = DetailFloorPreviewScrollView.background { width in
             guard !markdown.isEmpty else {
-                return [.text(NSAttributedString(string: "正文还是空的", attributes: [
+                return [.text(NSAttributedString(string: AppL10n.text("正文还是空的"), attributes: [
                     .font: AppTypography.commentBodyFont(), .foregroundColor: emptyColor
                 ]))]
             }
@@ -89,7 +89,7 @@ final class NewDiscussionPreviewViewController: UIViewController {
 
     private static func headerContent(for draft: NewDiscussionDraft, account: AccountResponse?) -> PostDetailHeaderContent {
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let metadata = [draft.category?.title, draft.rank == .onlyMe ? "私有" : nil, "刚刚"]
+        let metadata = [draft.category?.title, draft.rank == .onlyMe ? AppL10n.text("私有") : nil, AppL10n.text("刚刚")]
             .compactMap { $0 }
             .joined(separator: " · ")
         var requiredLevel: Int?
@@ -98,8 +98,8 @@ final class NewDiscussionPreviewViewController: UIViewController {
         }
         return PostDetailHeaderContent(
             postID: "new-discussion-preview",
-            title: title.isEmpty ? "（无标题）" : title,
-            authorName: account?.displayName ?? "我",
+            title: title.isEmpty ? AppL10n.text("（无标题）") : title,
+            authorName: account?.displayName ?? AppL10n.text("我"),
             avatarURL: account?.avatarURL,
             metadataText: metadata,
             requiredReadingLevel: requiredLevel

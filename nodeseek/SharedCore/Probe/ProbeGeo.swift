@@ -26,11 +26,15 @@ nonisolated enum ProbeGeo {
         String(String.UnicodeScalarView(code.unicodeScalars.compactMap { Unicode.Scalar($0.value - 65 + 0x1F1E6) }))
     }
 
-    /// 中文国家名；港澳台用简称，系统名称太长。
-    static func displayName(for code: String) -> String {
-        let short = ["HK": "香港", "MO": "澳门", "TW": "台湾"]
-        if let name = short[code] { return name }
-        return Locale(identifier: "zh_Hans").localizedString(forRegionCode: code) ?? code
+    /// 按界面语言显示国家名；中文里港澳台用简称，系统名称太长。
+    static func displayName(for code: String, language: String = AppL10n.language) -> String {
+        if language.hasPrefix("zh") {
+            let short = language.hasPrefix("zh-Hant")
+                ? ["HK": "香港", "MO": "澳門", "TW": "台灣"]
+                : ["HK": "香港", "MO": "澳门", "TW": "台湾"]
+            if let name = short[code] { return name }
+        }
+        return Locale(identifier: language).localizedString(forRegionCode: code) ?? code
     }
 
     /// 国家中心点（纬度, 经度）。由 echarts 世界轮廓（Apache-2.0）的最大陆块求重心得到；

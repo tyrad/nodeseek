@@ -61,6 +61,6 @@
 "将清除 NodeSeek 登录 Cookie 和本地账号状态。" = "This clears your NodeSeek sign-in cookies and local account state.";
 "语言" = "Language";
 "跟随系统" = "System";
-"切换后需要重新打开 App 才会生效。部分页面还没有翻译，会继续显示中文。" = "Reopen the app for the change to take effect. Some screens aren’t translated yet and stay in Chinese.";
+"切换后需要重新打开 App 才会生效。帖子、评论等网站内容保持原文。" = "Reopen the app for the change to take effect. Posts, comments and other site content stay in their original language.";
 "重新打开 App 后生效" = "Reopen the App to Apply";
 "请从多任务界面关闭 NS Connect，再重新打开。" = "Close NS Connect from the App Switcher, then open it again.";

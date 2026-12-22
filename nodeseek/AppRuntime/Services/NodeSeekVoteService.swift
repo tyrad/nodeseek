@@ -90,7 +90,7 @@ final class NodeSeekVoteService: NodeSeekVoteServing {
 
     func submit(id: Int, ids: Set<Int>) async throws {
         try Task.checkCancellation()
-        guard submissions[id] == nil else { throw NodeSeekVoteError(message: "正在提交该投票，请稍候。") }
+        guard submissions[id] == nil else { throw NodeSeekVoteError(message: AppL10n.text("正在提交该投票，请稍候。")) }
         let generation = sessionGeneration
         let task = Task { [client] in
             try Task.checkCancellation()

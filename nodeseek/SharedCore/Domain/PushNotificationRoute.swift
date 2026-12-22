@@ -55,7 +55,7 @@ enum PushNotificationRoute: Equatable, Sendable {
             if let resolvedID, let resolvedURL, post != nil || postID != nil {
                 self = .atMe(postID: resolvedID, page: page, floor: floor, url: resolvedURL)
             } else if let url, NodeSeekSite.isNodeSeekHost(url) {
-                self = .webPage(url: url, title: "提到我")
+                self = .webPage(url: url, title: AppL10n.text("提到我"))
             } else {
                 self = .bannerOnly
             }
@@ -120,8 +120,8 @@ enum PushNotificationRoute: Equatable, Sendable {
 
     private nonisolated static func webTitle(for url: URL) -> String {
         let fragment = url.fragment ?? ""
-        if fragment.contains("atMe") { return "提到我" }
-        return "系统提醒"
+        if fragment.contains("atMe") { return AppL10n.text("提到我") }
+        return AppL10n.text("系统提醒")
     }
 
     private nonisolated static func page(forFloor floor: String?) -> Int {

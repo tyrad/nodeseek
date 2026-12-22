@@ -66,7 +66,7 @@ final class CommentCopySheetViewController: UIViewController {
     }
 
     private func configureTitleLabel() {
-        titleLabel.text = "复制内容"
+        titleLabel.text = AppL10n.text("复制内容")
         titleLabel.font = AppTypography.font(.headline)
         titleLabel.textColor = .label
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -86,11 +86,11 @@ final class CommentCopySheetViewController: UIViewController {
     }
 
     private func configureButtons() {
-        configureFilledButton(copyButton, title: "复制")
+        configureFilledButton(copyButton, title: AppL10n.text("复制"))
         copyButton.accessibilityIdentifier = "comment-copy-selected-button"
         copyButton.addTarget(self, action: #selector(copySelectionTapped), for: .touchUpInside)
 
-        configurePlainButton(cancelButton, title: "取消")
+        configurePlainButton(cancelButton, title: AppL10n.text("取消"))
         cancelButton.accessibilityIdentifier = "comment-copy-cancel-button"
         cancelButton.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
     }

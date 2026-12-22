@@ -25,7 +25,7 @@ final class ProbeLocationProvider: NSObject, ProbeLocating, CLLocationManagerDel
     static let shared = ProbeLocationProvider()
 
     struct TimeoutError: LocalizedError {
-        var errorDescription: String? { "定位超时" }
+        var errorDescription: String? { AppL10n.text("定位超时") }
     }
 
     var onAuthorizationChange: (() -> Void)?

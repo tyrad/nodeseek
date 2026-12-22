@@ -146,8 +146,8 @@ struct PostSummaryLayout: @unchecked Sendable {
 
     private static func categoryText(_ rawName: String?, font: UIFont) -> NSAttributedString? {
         guard let name = rawName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
-        let category = PostListCategory.allCases.first { $0.title == name || $0.rawValue == name.lowercased() }
-        let title = category.map { NSLocalizedString($0.title, tableName: "Search", comment: "") } ?? name
+        let category = PostListCategory.allCases.first { $0.siteTitle == name || $0.rawValue == name.lowercased() }
+        let title = category?.title ?? name
         return NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel])
     }
 

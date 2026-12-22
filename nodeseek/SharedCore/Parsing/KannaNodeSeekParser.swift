@@ -15,9 +15,9 @@ nonisolated enum NodeSeekParserError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notImplemented:
-            return "暂不支持读取此内容。"
+            return AppL10n.text("暂不支持读取此内容。")
         case .postDetailNotFound:
-            return "无法读取帖子内容，请刷新后重试。"
+            return AppL10n.text("无法读取帖子内容，请刷新后重试。")
         }
     }
 }
@@ -43,7 +43,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         }
 
         postAccountParserDebug("parser: account user-card/config missing or decode failed")
-        return AccountResponse(displayName: "游客", isLoggedIn: false, notification: notification)
+        return AccountResponse(displayName: AppL10n.text("游客"), isLoggedIn: false, notification: notification)
     }
 
     private func parseAccountNotification(_ document: HTMLDocument) -> AccountNotification? {
@@ -84,7 +84,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         let displayName = usernameNode?.text?.normalizedNonEmpty
             ?? usernameNode?["title"]?.trimmedNonEmpty
             ?? userCard.at_xpath(XPathRules.accountAvatar)?["alt"]?.trimmedNonEmpty
-            ?? "已登录"
+            ?? AppL10n.text("已登录")
         let profileURL = (usernameNode?["href"] ?? userCard.at_xpath(XPathRules.accountProfileLink)?["href"])
             .flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL }
         let avatarURL = userCard.at_xpath(XPathRules.accountAvatar)?["src"]?
@@ -157,9 +157,9 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         let avatarURL = URL(string: avatarPath, relativeTo: baseURL)?.absoluteURL
         let profileURL = URL(string: profilePath, relativeTo: baseURL)?.absoluteURL
         let stats = [
-            intValue(in: user, keys: ["rank"]).map { "等级 Lv \($0)" },
-            intValue(in: user, keys: ["coin"]).map { "鸡腿 \($0)" },
-            intValue(in: user, keys: ["stardust"]).map { "星辰 \($0)" }
+            intValue(in: user, keys: ["rank"]).map { AppL10n.format("等级 Lv %@", $0) },
+            intValue(in: user, keys: ["coin"]).map { AppL10n.format("鸡腿 %@", $0) },
+            intValue(in: user, keys: ["stardust"]).map { AppL10n.format("星辰 %@", $0) }
         ].compactMap(\.self)
 
         return AccountResponse(
@@ -612,7 +612,7 @@ nonisolated struct KannaNodeSeekParser: NodeSeekParser {
         if notice.range(of: #"(?i)^404\s+not\s+found\b"#, options: .regularExpression) != nil {
             return NSLocalizedString("帖子不存在", tableName: "DetailPrototype", comment: "站点返回帖子不存在提示")
         }
-        return "受限帖子"
+        return AppL10n.text("受限帖子")
     }
 
     private static func requiredLevelFromNotice(_ notice: String) -> Int? {

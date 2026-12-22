@@ -47,7 +47,7 @@ class BalanceHistoryCell: UITableViewCell {
         balanceLabel.font = timeLabel.font
         reasonLabel.text = reason
         changeLabel.text = change
-        balanceLabel.text = "余额 \(balance)"
+        balanceLabel.text = AppL10n.format("余额 %@", balance)
         let date = Self.fractional.date(from: createdAt) ?? Self.standard.date(from: createdAt)
         timeLabel.text = date.map { Self.display.string(from: $0) } ?? createdAt
     }

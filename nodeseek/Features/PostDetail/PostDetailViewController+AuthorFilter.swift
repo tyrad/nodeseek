@@ -24,7 +24,7 @@ extension PostDetailViewController {
     var authorFilterBannerText: String {
         guard let authorFilter else { return "" }
         if authorFilterMatchedCount == 0, pagination?.nextPage == nil {
-            return "\(authorFilter.bannerText) · 暂无"
+            return AppL10n.format("%@ · 暂无", authorFilter.bannerText)
         }
         return authorFilter.bannerText
     }

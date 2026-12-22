@@ -61,10 +61,10 @@ final class TerminalSnapshotRenderer {
         case tooLarge, unavailable, timedOut, invalidOutput
         var errorDescription: String? {
             switch self {
-            case .tooLarge: return "报告过长，请前往网页查看"
-            case .unavailable: return "渲染资源不可用"
-            case .timedOut: return "图片生成超时，请重试"
-            case .invalidOutput: return "报告渲染失败，请重试"
+            case .tooLarge: return AppL10n.text("报告过长，请前往网页查看")
+            case .unavailable: return AppL10n.text("渲染资源不可用")
+            case .timedOut: return AppL10n.text("图片生成超时，请重试")
+            case .invalidOutput: return AppL10n.text("报告渲染失败，请重试")
             }
         }
     }

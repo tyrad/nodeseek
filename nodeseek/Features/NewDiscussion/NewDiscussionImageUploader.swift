@@ -222,7 +222,7 @@ final class NewDiscussionImageUploader: NSObject {
         guard currentTask == nil, !queue.isEmpty else { return }
         let job = queue.removeFirst()
         guard let apiKey = apiKeyStore.apiKey(), !apiKey.isEmpty else {
-            finish(job, result: .failure(NodeImageUploadError.uploadFailed("请先完成 NodeImage 授权。")))
+            finish(job, result: .failure(NodeImageUploadError.uploadFailed(AppL10n.text("请先完成 NodeImage 授权。"))))
             return
         }
         let uploadClient = uploadClient

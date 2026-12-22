@@ -35,7 +35,7 @@ final class UserCommentsViewController: UIViewController {
     /// 不传 uid 时取当前账号，供侧边栏「我的」入口使用
     init(
         uid: Int? = nil,
-        title: String = "评论",
+        title: String = AppL10n.text("评论"),
         client: NodeSeekUserContentClient? = nil,
         currentAccountStore: CurrentAccountStore = .shared
     ) {

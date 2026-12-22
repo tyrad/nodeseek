@@ -88,13 +88,13 @@ final class PostDetailPagePickerViewController: UIViewController {
     }
 
     private func configureLabels() {
-        titleLabel.text = "跳到第几页"
+        titleLabel.text = AppL10n.text("跳到第几页")
         titleLabel.font = AppTypography.font(.headline)
         titleLabel.textColor = .label
 
-        var subtitle = "共 \(totalPages) 页 · 当前第 \(currentPage) 页"
+        var subtitle = AppL10n.format("共 %1$@ 页 · 当前第 %2$@ 页", totalPages, currentPage)
         if exitsAuthorFilter {
-            subtitle += " · 跳页后退出只看楼主"
+            subtitle += AppL10n.text(" · 跳页后退出只看楼主")
         }
         subtitleLabel.text = subtitle
         subtitleLabel.font = AppTypography.font(.footnote)
@@ -103,9 +103,9 @@ final class PostDetailPagePickerViewController: UIViewController {
     }
 
     private func configureQuickButtons() {
-        configureQuickButton(firstPageButton, title: "首页", page: 1)
+        configureQuickButton(firstPageButton, title: AppL10n.text("page.first"), page: 1)
         firstPageButton.accessibilityIdentifier = "post-detail-page-picker-first"
-        configureQuickButton(lastPageButton, title: "末页 · \(totalPages)", page: totalPages)
+        configureQuickButton(lastPageButton, title: AppL10n.format("末页 · %@", totalPages), page: totalPages)
         lastPageButton.accessibilityIdentifier = "post-detail-page-picker-last"
     }
 
@@ -263,7 +263,7 @@ private final class PageCell: UICollectionViewCell {
         contentView.backgroundColor = isCurrent ? .systemGray3 : .secondarySystemBackground
         loadedDot.backgroundColor = isCurrent ? .label : .secondaryLabel
         loadedDot.isHidden = isLoaded == false
-        accessibilityLabel = isCurrent ? "第 \(page) 页，当前页" : "第 \(page) 页"
+        accessibilityLabel = isCurrent ? AppL10n.format("第 %@ 页，当前页", page) : AppL10n.format("第 %@ 页", page)
         accessibilityTraits = isCurrent ? [.button, .selected] : .button
         isAccessibilityElement = true
     }

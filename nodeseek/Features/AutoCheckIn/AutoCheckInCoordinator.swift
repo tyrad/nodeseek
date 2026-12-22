@@ -500,7 +500,7 @@ final class AutoCheckInCoordinator {
         let toastMessage: String
         if submittedResults.count == 1 {
             let raw = submittedResults[0].message
-            toastMessage = (raw?.isEmpty == false) ? raw! : "已完成今日签到。"
+            toastMessage = (raw?.isEmpty == false) ? raw! : AppL10n.text("已完成今日签到。")
         } else {
             let names = submittedResults.compactMap(\.name).filter { !$0.isEmpty }
             if names.isEmpty {
@@ -509,14 +509,14 @@ final class AutoCheckInCoordinator {
                 toastMessage = AccountsL10n.format(
                     "已完成 %d 个账号签到（%@）",
                     submittedResults.count,
-                    names.joined(separator: "、")
+                    names.joined(separator: AppL10n.text("、"))
                 )
             }
         }
 
         if let presentationContext {
             let didShow = toastPresenter.show(
-                AutoCheckInToast(title: "自动签到成功", message: toastMessage),
+                AutoCheckInToast(title: AppL10n.text("自动签到成功"), message: toastMessage),
                 from: presentationContext
             )
             if didShow {

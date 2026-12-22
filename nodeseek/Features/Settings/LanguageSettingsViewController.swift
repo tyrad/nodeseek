@@ -35,7 +35,7 @@ final class LanguageSettingsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        SettingsL10n.text("切换后需要重新打开 App 才会生效。部分页面还没有翻译，会继续显示中文。")
+        SettingsL10n.text("切换后需要重新打开 App 才会生效。帖子、评论等网站内容保持原文。")
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

@@ -10,10 +10,10 @@ import WebKit
 
 final class UserInfoWebViewController: BaseWebViewController {
     override var moreMenuAccessibilityLabel: String {
-        "用户页更多操作"
+        AppL10n.text("用户页更多操作")
     }
 
-    init(profileURL: URL, title: String = "用户主页", automaticallyLoadsPage: Bool = true) {
+    init(profileURL: URL, title: String = AppL10n.text("用户主页"), automaticallyLoadsPage: Bool = true) {
         super.init(
             initialURL: Self.normalizedProfileURL(profileURL),
             pageTitle: title,
@@ -101,7 +101,7 @@ final class UserInfoWebViewController: BaseWebViewController {
     private func openNativePost(_ route: NodeSeekPostRoute) {
         let post = PostSummary(
             id: route.postID,
-            title: "帖子 #\(route.postID)",
+            title: AppL10n.format("帖子 #%@", route.postID),
             url: route.url,
             authorName: "",
             nodeName: nil,

@@ -9,7 +9,7 @@ import Foundation
 
 @MainActor
 final class PostListSideMenuAccountController {
-    private static let guestAccount = AccountResponse(displayName: "游客", isLoggedIn: false)
+    private static let guestAccount = AccountResponse(displayName: AppL10n.text("游客"), isLoggedIn: false)
 
     var canRefresh: () -> Bool = { true }
     var isSideMenuVisible: () -> Bool = { false }
@@ -18,7 +18,7 @@ final class PostListSideMenuAccountController {
     private let currentAccountStore: CurrentAccountStore
     private let accountRefresher: any CurrentAccountRefreshing
     private let refreshMaxAge: TimeInterval
-    private var latestAccount = AccountResponse(displayName: "游客", isLoggedIn: false)
+    private var latestAccount = AccountResponse(displayName: AppL10n.text("游客"), isLoggedIn: false)
     private var shouldForceRefreshOnNextShow = false
     private var refreshTask: Task<Void, Never>?
     private var loginCloseObserver: NSObjectProtocol?
