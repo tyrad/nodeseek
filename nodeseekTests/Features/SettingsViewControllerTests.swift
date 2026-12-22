@@ -43,7 +43,7 @@ struct SettingsViewControllerTests {
 
             let tableView = try #require(viewController.tableView)
             #expect(viewController.title == "设置")
-            #expect((0..<7).map { tableView.numberOfRows(inSection: $0) } == [1, 3, 2, 2, 3, 2, 1])
+            #expect((0..<7).map { tableView.numberOfRows(inSection: $0) } == [1, 4, 2, 2, 3, 2, 1])
             #expect((0..<7).map { tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: $0) } == [
                 "账号", "显示", "浏览", "通知与签到", "数据与服务", "其他", nil
             ])
@@ -54,6 +54,7 @@ struct SettingsViewControllerTests {
             try await waitUntil { settingsRow("settings-clear-cache-cell", in: viewController)?.value == "4 KB" }
             let expected: [(identifier: String, title: String, value: String?)] = [
                 ("settings-text-size-cell", "字体大小", "标准"),
+                ("settings-language-cell", "语言", AppLanguage.saved().title),
                 ("settings-home-cell", "首页", nil),
                 ("settings-posts-messages-cell", "帖子与私信", nil),
                 ("settings-push-notification-cell", PushNotificationSettingsCopy.title, PushNotificationSettingsCopy.listSummary(for: .notDetermined)),

@@ -1,8 +1,8 @@
 import UIKit
 
 nonisolated enum SettingsL10n {
-    static func text(_ key: String) -> String {
-        NSLocalizedString(key, tableName: "Settings", bundle: .main, value: key, comment: "")
+    static func text(_ key: String, bundle: Bundle = .main) -> String {
+        NSLocalizedString(key, tableName: "Settings", bundle: bundle, value: key, comment: "")
     }
 
     static func format(_ key: String, _ arguments: CVarArg...) -> String {

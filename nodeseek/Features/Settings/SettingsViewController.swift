@@ -116,6 +116,7 @@ class SettingsViewController: UITableViewController {
         case appearance
         case textSize
         case navigationLayout
+        case language
         case home
         case postsAndMessages
         case pushNotification
@@ -275,7 +276,7 @@ class SettingsViewController: UITableViewController {
         case .account:
             return isLoggedIn || accountVaultStore.accounts.isEmpty == false ? [.accountManagement] : []
         case .display:
-            return [.appearance, .textSize, .navigationLayout]
+            return [.appearance, .textSize, .navigationLayout, .language]
         case .browsing:
             return [.home, .postsAndMessages]
         case .alerts:
@@ -383,6 +384,13 @@ class SettingsViewController: UITableViewController {
                 symbol: "rectangle.split.3x1",
                 identifier: "settings-navigation-layout-cell"
             )
+        case .language:
+            return SettingsCells.disclosure(
+                SettingsL10n.text("语言"),
+                value: AppLanguage.saved().title,
+                symbol: "globe",
+                identifier: "settings-language-cell"
+            )
         case .home:
             return SettingsCells.disclosure(
                 SettingsL10n.text("首页"),
@@ -486,6 +494,8 @@ class SettingsViewController: UITableViewController {
             push(SettingsTextSizeViewController(textSizeSettings: textSizeSettings))
         case .navigationLayout:
             push(LayoutChooserViewController(mode: .settings))
+        case .language:
+            push(LanguageSettingsViewController())
         case .home:
             push(SettingsHomeViewController(
                 searchEntrySettings: searchEntrySettings,
