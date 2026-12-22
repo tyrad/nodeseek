@@ -24,6 +24,10 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     /// 已建好的 Tab 根页面，底部栏调整时复用，避免正在看的页面被重建。
     private var rootViewControllersByItem: [MainTabItem: UIViewController] = [:]
     private(set) var tabItems: [MainTabItem] = []
+    /// 首页反向滑动已触发过展开，再次往下看之前不重复触发。
+    private var isHomeTabBarExpanded = false
+    /// 展开动画期间暂停自动收起，结束后恢复；不为空表示正在展开。
+    private var homeTabBarExpansion: Task<Void, Never>?
 
     init(
         layoutSettings: AppNavigationLayoutSettings = .shared,
@@ -88,11 +92,33 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         view.tintColor = usesVerticalBar ? .label : nil
         if #available(iOS 26.0, *), traitCollection.userInterfaceIdiom == .phone {
             if !usesVerticalBar, selectedViewController is PostListViewController {
-                tabBarMinimizeBehavior = layoutSettings.minimizesHomeTabBar ? .onScrollDown : .never
+                let minimizes = layoutSettings.minimizesHomeTabBar && homeTabBarExpansion == nil
+                let behavior: UITabBarController.MinimizeBehavior = minimizes ? .onScrollDown : .never
+                if tabBarMinimizeBehavior != behavior { tabBarMinimizeBehavior = behavior }
             } else {
                 tabBarMinimizeBehavior = .automatic
             }
         }
+    }
+
+    /// 系统的 onScrollDown 收起后，要滑回顶部才会展开。首页反向滑动时短暂改为不收起，让系统展开底部栏。
+    /// 展开后马上恢复：系统只在手势开始时判断是否收起，拖到下次往下滑才恢复，那一次就收不起来。
+    func setHomeTabBarExpanded(_ expanded: Bool) {
+        guard layoutSettings.minimizesHomeTabBar, isHomeTabBarExpanded != expanded else { return }
+        isHomeTabBarExpanded = expanded
+        guard expanded, homeTabBarExpansion == nil else { return }
+        homeTabBarExpansion = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            self?.endHomeTabBarExpansion()
+        }
+        updateTabBarAppearance()
+    }
+
+    private func endHomeTabBarExpansion() {
+        homeTabBarExpansion?.cancel()
+        homeTabBarExpansion = nil
+        if isViewLoaded { updateTabBarAppearance() }
     }
 
     @objc private func mailBadgeSettingChanged() {
@@ -183,7 +209,8 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     }
 
     private func syncBarsAfterTabSelection() {
-        if isViewLoaded { updateTabBarAppearance() }
+        isHomeTabBarExpanded = false
+        endHomeTabBarExpansion()
         syncNavigationItemWithSelectedTab()
         syncNavigationBarVisibility()
     }

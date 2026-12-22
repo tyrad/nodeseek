@@ -81,7 +81,7 @@ struct AppNavigationLayoutTests {
         #expect(settings.hasConfirmedChoice)
     }
 
-    @Test func homeTabBarMinimizationIsOptInAndOnlyAppliesToHome() throws {
+    @Test func homeTabBarMinimizationIsOptInAndOnlyAppliesToHome() async throws {
         guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return }
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -112,6 +112,17 @@ struct AppNavigationLayoutTests {
         toggle.isOn = true
         toggle.sendActions(for: .valueChanged)
         #expect(AppNavigationLayoutSettings(userDefaults: defaults).minimizesHomeTabBar)
+        tabs.select(.home)
+        #expect(tabs.tabBarMinimizeBehavior == .onScrollDown)
+        // 反向滑动时短暂停用自动收起，让系统展开底部栏，动画结束后恢复
+        tabs.setHomeTabBarExpanded(true)
+        #expect(tabs.tabBarMinimizeBehavior == .never)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        #expect(tabs.tabBarMinimizeBehavior == .onScrollDown)
+        // 展开途中切换 Tab 立即恢复，回到首页仍会自动收起
+        tabs.setHomeTabBarExpanded(false)
+        tabs.setHomeTabBarExpanded(true)
+        tabs.select(.me)
         tabs.select(.home)
         #expect(tabs.tabBarMinimizeBehavior == .onScrollDown)
         tabs.select(.me)
