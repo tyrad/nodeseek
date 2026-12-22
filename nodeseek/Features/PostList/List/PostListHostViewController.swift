@@ -19,6 +19,11 @@ final class PostListHostViewController: UIViewController {
         set { listView.onScroll = newValue }
     }
 
+    var onEndDragging: ((CGFloat) -> Void)? {
+        get { listView.onEndDragging }
+        set { listView.onEndDragging = newValue }
+    }
+
     init(
         category: PostListCategoryItem,
         presenter: PostListHostPresenterProtocol

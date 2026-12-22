@@ -173,6 +173,22 @@ struct PostListCategoryTabTests {
         #expect(presenter.selectedCategories.isEmpty)
     }
 
+    /// 快速甩动时手指按着的时间太短，拖动距离来不及累计，要靠松手速度判断方向。
+    @Test func flickTogglesComposeButtonWithoutTrackedDrag() throws {
+        let list = makePostListViewController(presenter: SpyPostListPresenter(), layout: .tabs)
+        list.loadViewIfNeeded()
+        let pages = list.pageContainerViewController
+        let compose = try #require(list.view.subviews.compactMap { $0 as? PostListComposeButton }.first)
+        #expect(compose.isUserInteractionEnabled)
+        pages.onListEndDragging?(1.5)
+        #expect(!compose.isUserInteractionEnabled)
+        // 轻轻松手不算甩动，保持原状态
+        pages.onListEndDragging?(-0.05)
+        #expect(!compose.isUserInteractionEnabled)
+        pages.onListEndDragging?(-1.5)
+        #expect(compose.isUserInteractionEnabled)
+    }
+
     @Test func bottomBarTracksOnlyTheVisibleCategoryAfterRapidTaps() async throws {
         guard #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .phone else { return }
         let list = makePostListViewController(presenter: SpyPostListPresenter(), layout: .tabs)

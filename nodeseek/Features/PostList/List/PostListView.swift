@@ -25,6 +25,8 @@ final class PostListView: UIView {
     weak var delegate: PostListViewDelegate?
     var onOpenAuthorPreview: ((UIViewController) -> Void)?
     var onScroll: ((UIScrollView) -> Void)?
+    /// 松手时的纵向甩动速度，正值表示继续往下看。快速甩动时手指按着的时间太短，只能靠它判断方向。
+    var onEndDragging: ((CGFloat) -> Void)?
 
     var keyboardDismissBackgrounds: [UIView] { [self, tableView, errorStackView] }
     /// 搜索页设置后，标题里命中的关键词会高亮；首页不设置，保持为空。
@@ -559,6 +561,14 @@ extension PostListView: UITableViewDelegate {
             scrollView.setContentOffset(topContentOffset, animated: false)
             tableView.layoutIfNeeded()
         }
+    }
+
+    func scrollViewWillEndDragging(
+        _ scrollView: UIScrollView,
+        withVelocity velocity: CGPoint,
+        targetContentOffset: UnsafeMutablePointer<CGPoint>
+    ) {
+        onEndDragging?(velocity.y)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {

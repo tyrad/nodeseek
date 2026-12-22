@@ -36,7 +36,9 @@ class PostListViewController: UIViewController {
         /// 滚动超过这个距离才切换发帖按钮显隐，避免手指轻微抖动时闪烁。
         static let composeToggleScrollDelta: CGFloat = 6
         /// 同一次拖动中累计超过这个距离才切换，过滤手指抖动和松手时的回带。
-        static let composeToggleDragDistance: CGFloat = 24
+        static let composeToggleDragDistance: CGFloat = 12
+        /// 松手速度（点/毫秒）超过这个值才算甩动。
+        static let flickVelocity: CGFloat = 0.2
     }
 
     // MARK: - Properties
@@ -72,6 +74,8 @@ class PostListViewController: UIViewController {
     }
     /// 本次拖动中上一次切换发帖按钮时的手指位置。
     private var composeDragAnchorY: CGFloat?
+    /// 用户正在往回滑（含松手后的惯性）。
+    private var isListScrollingBack = false
     let sideMenuViewController: PostListSideMenuViewController
     let menuButtonFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
     let categoryReselectFeedbackGenerator = UIImpactFeedbackGenerator(style: .light)
@@ -635,6 +639,9 @@ class PostListViewController: UIViewController {
         pageContainerViewController.onListScroll = { [weak self] scrollView in
             self?.handleListScroll(scrollView)
         }
+        pageContainerViewController.onListEndDragging = { [weak self] velocityY in
+            self?.handleListEndDragging(velocityY: velocityY)
+        }
     }
 
     private var showsComposeInNavigationBar: Bool {
@@ -664,35 +671,41 @@ class PostListViewController: UIViewController {
         }
     }
 
-    /// 向下滚动收起发帖按钮，向上滚动或回到顶部时再出现。
-    /// 方向只看手指拖动的累计距离：行高校正、回弹会改动 contentOffset，按逐帧位移判断会让按钮来回闪。
+    /// 往下看时收起发帖按钮，反向滑动或回到顶部时再出现；底部栏自动收起后也在反向时展开。
+    /// 方向只看手指：按着时看拖动距离，松手时看甩动速度（见 handleListEndDragging）。
+    /// 行高校正、回弹会改动 contentOffset，按逐帧位移判断会让按钮来回闪。
     private func handleListScroll(_ scrollView: UIScrollView) {
         let offsetY = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         if offsetY <= FloatingControlLayout.composeToggleScrollDelta {
             composeDragAnchorY = nil
+            isListScrollingBack = false
             setComposeButtonHidden(false, animated: true)
             return
         }
-        guard scrollView.isTracking else {
+        if scrollView.isTracking, scrollView.isDragging {
+            // 新的一次拖动从 0 算起，不丢掉第一次回调之前已经划过的距离
+            let anchorY = composeDragAnchorY ?? 0
+            let translationY = scrollView.panGestureRecognizer.translation(in: scrollView.superview).y
+            composeDragAnchorY = anchorY
+            if abs(translationY - anchorY) > FloatingControlLayout.composeToggleDragDistance {
+                composeDragAnchorY = translationY
+                isListScrollingBack = translationY > anchorY
+                setComposeButtonHidden(translationY < anchorY, animated: true)
+            }
+        } else {
             composeDragAnchorY = nil
-            return
         }
-
-        let translationY = scrollView.panGestureRecognizer.translation(in: scrollView.superview).y
-        guard let anchorY = composeDragAnchorY else {
-            composeDragAnchorY = translationY
-            return
-        }
-        let distance = translationY - anchorY
-        if distance < -FloatingControlLayout.composeToggleDragDistance {
-            // 手指上推：内容向下，收起
-            composeDragAnchorY = translationY
-            setComposeButtonHidden(true, animated: true)
-        } else if distance > FloatingControlLayout.composeToggleDragDistance {
-            composeDragAnchorY = translationY
-            setComposeButtonHidden(false, animated: true)
+        // 系统的收起动画比手势晚，反向时可能还没收起，所以整个反向滚动期间（含惯性）都要检查
+        if isListScrollingBack {
             (tabBarController as? MainTabBarController)?.expandHomeTabBarIfMinimized()
         }
+    }
+
+    /// 快速甩动时手指按着的时间很短，拖动距离来不及累计，松手时按甩动方向补判一次。
+    private func handleListEndDragging(velocityY: CGFloat) {
+        guard abs(velocityY) > FloatingControlLayout.flickVelocity else { return }
+        isListScrollingBack = velocityY < 0
+        setComposeButtonHidden(velocityY > 0, animated: true)
     }
 
     func setComposeButtonHidden(_ hidden: Bool, animated: Bool) {

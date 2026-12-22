@@ -22,6 +22,7 @@ final class PostPageContainerViewController: UIViewController {
     var onListAppear: ((UIScrollView) -> Void)?
     /// 当前分类列表的纵向滚动，用于首页悬浮按钮跟随滚动显隐。
     var onListScroll: ((UIScrollView) -> Void)?
+    var onListEndDragging: ((CGFloat) -> Void)?
 
     private(set) var categories: [PostListCategoryItem] = []
     private(set) var hostViewControllers: [PostListCategoryItem: PostListHostViewController] = [:]
@@ -78,6 +79,10 @@ final class PostPageContainerViewController: UIViewController {
                 }
                 host.onListScroll = { [weak self] scrollView in
                     self?.onListScroll?(scrollView)
+                }
+                host.onEndDragging = { [weak self, weak host] velocity in
+                    guard let self, currentCategory == category, hostViewControllers[category] === host else { return }
+                    onListEndDragging?(velocity)
                 }
             }
         }
