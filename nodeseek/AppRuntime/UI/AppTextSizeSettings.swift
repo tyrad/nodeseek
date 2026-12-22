@@ -67,7 +67,7 @@ nonisolated final class AppTextSizeSettings {
     static func displayText(for pointOffset: CGFloat) -> String {
         let normalized = normalizedPointOffset(pointOffset)
         if normalized == 0 {
-            return "标准"
+            return SettingsL10n.text("标准")
         }
         return normalized > 0 ? "+\(Int(normalized))" : "\(Int(normalized))"
     }

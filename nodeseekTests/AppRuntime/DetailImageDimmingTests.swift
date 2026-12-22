@@ -87,7 +87,7 @@ final class DetailImageDimmingTests: XCTestCase {
         settings.setEnabled(true)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let controller = SettingsViewController(imageDimmingSettings: settings)
+        let controller = AppearanceSettingsViewController(imageDimmingSettings: settings)
         window.rootViewController = UINavigationController(rootViewController: controller)
         window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil }

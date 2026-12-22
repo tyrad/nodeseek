@@ -8,9 +8,9 @@ final class DetailImageDimmingSettings {
 
         var title: String {
             switch self {
-            case .light: return "轻"
-            case .standard: return "标准"
-            case .strong: return "强"
+            case .light: return SettingsL10n.text("轻")
+            case .standard: return SettingsL10n.text("标准")
+            case .strong: return SettingsL10n.text("强")
             }
         }
 

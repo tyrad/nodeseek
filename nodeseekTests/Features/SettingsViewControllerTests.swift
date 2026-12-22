@@ -39,132 +39,75 @@ struct SettingsViewControllerTests {
             viewController.loadViewIfNeeded()
             viewController.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
             viewController.view.layoutIfNeeded()
-            try await waitUntil { viewController.tableView.numberOfRows(inSection: 6) == 2 }
+            try await waitUntil { viewController.tableView.numberOfSections == 7 }
 
             let tableView = try #require(viewController.tableView)
             #expect(viewController.title == "设置")
-            #expect(tableView.numberOfSections == 7)
-            #expect(tableView.numberOfRows(inSection: 0) == 10)
-            #expect(tableView.numberOfRows(inSection: 1) == 5)
-            #expect(tableView.numberOfRows(inSection: 2) == 1)
-            #expect(tableView.numberOfRows(inSection: 3) == 1)
-            #expect(tableView.numberOfRows(inSection: 4) == 1)
-            #expect(tableView.numberOfRows(inSection: 5) == 1)
-            #expect(tableView.numberOfRows(inSection: 6) == 2)
-            #expect(tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: 0) == "阅读")
-            #expect(tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: 1) == "功能")
-            #expect(tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: 2) == "通知")
-            #expect(tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: 3) == "存储")
-            #expect(tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: 4) == nil)
-            #expect(tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: 5) == nil)
+            #expect((0..<7).map { tableView.numberOfRows(inSection: $0) } == [1, 3, 2, 2, 3, 2, 1])
+            #expect((0..<7).map { tableView.dataSource?.tableView?(tableView, titleForHeaderInSection: $0) } == [
+                "账号", "显示", "浏览", "通知与签到", "数据与服务", "其他", nil
+            ])
+            // 主页面就要说清 App 关闭时不会签到（#50）
+            let alertsFooter = tableView.dataSource?.tableView?(tableView, titleForFooterInSection: 3)
+            #expect(alertsFooter == "自动签到只在打开 App 时进行，App 关闭或在后台时不会签到。")
 
-            let cacheCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 0, section: 3)
-            ))
-            let nodeImageCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 0, section: 1)
-            ))
-            let specialFollowCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 1, section: 1)
-            ))
-            let autoCheckInCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 2, section: 1)
-            ))
-            let pushNotificationCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 0, section: 2)
-            ))
-            let categoryPreferencesCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 1, section: 0)
-            ))
-            let textSizeCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 4, section: 0)
-            ))
-            let searchEntryCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 2, section: 0)
-            ))
-            let signatureCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 5, section: 0)
-            ))
-            let debugCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 0, section: 4)
-            ))
-            let aboutCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 0, section: 5)
-            ))
-            let accountManagementCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 0, section: 6)
-            ))
-            let logoutCell = try #require(tableView.dataSource?.tableView(
-                tableView,
-                cellForRowAt: IndexPath(row: 1, section: 6)
-            ))
-
-            #expect(cacheCell.textLabel?.text == "缓存管理")
-            #expect(cacheCell.detailTextLabel?.text == "4 KB")
-            #expect(nodeImageCell.textLabel?.text == "NodeImage 授权")
-            #expect(nodeImageCell.accessoryType == .disclosureIndicator)
-            #expect(specialFollowCell.textLabel?.text == "特别关注")
-            #expect(specialFollowCell.detailTextLabel?.text == "帖子列表关键字高亮展示")
-            #expect(categoryPreferencesCell.textLabel?.text == "首页分类")
-            #expect(categoryPreferencesCell.detailTextLabel?.text == "全部、日常、技术等 16 个")
-            #expect(categoryPreferencesCell.accessoryType == .disclosureIndicator)
-            #expect(textSizeCell.textLabel?.text == "字体大小")
-            #expect(textSizeCell.detailTextLabel?.text == "标准")
-            #expect(textSizeCell.accessoryType == .disclosureIndicator)
-            #expect(searchEntryCell.textLabel?.text == "首页搜索入口")
-            let searchEntrySwitch = try #require(searchEntryCell.accessoryView as? UISwitch)
-            #expect(searchEntrySwitch.isOn == true)
-            #expect(autoCheckInCell.textLabel?.text == "自动签到")
-            #expect(autoCheckInCell.detailTextLabel?.text == "Beta · 未开启")
-            #expect(autoCheckInCell.accessoryType == .disclosureIndicator)
-            #expect(pushNotificationCell.textLabel?.text == PushNotificationSettingsCopy.title)
-            #expect(pushNotificationCell.detailTextLabel?.text == PushNotificationSettingsCopy.listSummary(for: .notDetermined))
-            #expect(pushNotificationCell.accessoryType == .disclosureIndicator)
-            #expect(signatureCell.textLabel?.text == "显示帖子签名")
-            let signatureSwitch = try #require(signatureCell.accessoryView as? UISwitch)
-            #expect(signatureSwitch.isOn == true)
-            #expect(debugCell.textLabel?.text == "调试")
-            #expect(debugCell.accessoryType == .disclosureIndicator)
-            #expect(aboutCell.textLabel?.text == "关于")
-            #expect(aboutCell.accessoryType == .disclosureIndicator)
-            #expect(accountManagementCell.textLabel?.text == "账号管理")
-            #expect(accountManagementCell.accessoryType == .disclosureIndicator)
-            #expect(logoutCell.textLabel?.text == "退出登录")
-            #expect(logoutCell.textLabel?.textColor == .systemRed)
+            try await waitUntil { settingsRow("settings-clear-cache-cell", in: viewController)?.value == "4 KB" }
+            let expected: [(identifier: String, title: String, value: String?)] = [
+                ("settings-text-size-cell", "字体大小", "标准"),
+                ("settings-home-cell", "首页", nil),
+                ("settings-posts-messages-cell", "帖子与私信", nil),
+                ("settings-push-notification-cell", PushNotificationSettingsCopy.title, PushNotificationSettingsCopy.listSummary(for: .notDetermined)),
+                ("settings-auto-check-in-cell", "自动签到 Beta", "未开启"),
+                ("settings-nodeimage-authorization-cell", "NodeImage 图床", "未授权"),
+                ("settings-clear-cache-cell", "缓存管理", "4 KB"),
+                ("settings-debug-cell", "调试", nil),
+                ("settings-about-cell", "关于", nil)
+            ]
+            for item in expected {
+                let row = try #require(settingsRow(item.identifier, in: viewController), "\(item.identifier)")
+                #expect(row.title == item.title)
+                #expect(row.value == item.value)
+                #expect(row.cell.accessoryType == .disclosureIndicator)
+            }
+            let logout = try #require(settingsRow("settings-logout-cell", in: viewController))
+            #expect(logout.indexPath == IndexPath(row: 0, section: 6))
+            #expect(logout.title == "退出登录")
+            #expect(logout.content.textProperties.color == .systemRed)
+            // 除退出登录外每行都有等宽图标，标题左边缘才能对齐
+            for section in 0..<6 {
+                for row in 0..<tableView.numberOfRows(inSection: section) {
+                    let cell = viewController.tableView(tableView, cellForRowAt: IndexPath(row: row, section: section))
+                    let content = try #require(cell.contentConfiguration as? UIListContentConfiguration)
+                    #expect(content.image != nil)
+                    #expect(content.imageProperties.reservedLayoutSize.width == SettingsCells.iconWidth)
+                    #expect(content.imageProperties.tintColor == .label)
+                }
+            }
         }
     }
 
-    @Test func settingsIconsUseMonochromeTint() throws {
-        let defaults = try #require(UserDefaults(suiteName: "settings-tint-\(UUID().uuidString)"))
+    @Test func rowRefreshStaysConsistentWhenAccountsChangeUnderneath() throws {
+        let defaults = try #require(UserDefaults(suiteName: "settings-account-change-\(UUID().uuidString)"))
+        let vaultStore = AccountVaultStore(userDefaults: defaults)
         let viewController = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 4_096),
+            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
             sessionManager: FakeSettingsSessionManager(),
             currentAccountStore: CurrentAccountStore(userDefaults: defaults, storageKey: "account"),
+            accountVaultStore: vaultStore,
             nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore()
         )
         viewController.loadViewIfNeeded()
+        viewController.tableView.layoutIfNeeded()
+        #expect(viewController.tableView.numberOfSections == 5)
 
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 0)
-        ))
-        #expect(cell.imageView?.image != nil)
-        viewController.tableView.addSubview(cell)
-        let light = UITraitCollection(userInterfaceStyle: .light)
-        let iconTint = try #require(cell.imageView?.tintColor).resolvedColor(with: light)
-        #expect(iconTint.cgColor.components == UIColor.label.resolvedColor(with: light).cgColor.components)
+        let profileURL = try #require(URL(string: "https://www.nodeseek.com/space/1"))
+        _ = vaultStore.upsert(SavedAccount(uid: 1, displayName: "mistj", profileURL: profileURL), setActive: false)
+        NotificationCenter.default.post(name: CollectionFolderCloudSync.statusChanged, object: nil)
+        #expect(viewController.tableView.numberOfSections == 5)
+
+        viewController.viewWillAppear(false)
+        #expect(viewController.tableView.numberOfSections == 6)
+        #expect(settingsRow("settings-account-management-cell", in: viewController)?.indexPath.section == 0)
     }
 
     @Test func settingsPageHidesLogoutWhenNotLoggedIn() async throws {
@@ -180,9 +123,11 @@ struct SettingsViewControllerTests {
         )
 
         viewController.loadViewIfNeeded()
-        try await waitUntil { viewController.tableView.numberOfRows(inSection: 6) == 0 }
+        try await Task.sleep(nanoseconds: 100_000_000)
 
-        #expect(viewController.tableView.numberOfRows(inSection: 6) == 0)
+        #expect(viewController.tableView.numberOfSections == 5)
+        #expect(settingsRow("settings-logout-cell", in: viewController) == nil)
+        #expect(settingsRow("settings-account-management-cell", in: viewController) == nil)
     }
 
     @Test func imageDimmingDefaultsOnAndLevelRowFollowsSwitch() throws {
@@ -190,23 +135,18 @@ struct SettingsViewControllerTests {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = DetailImageDimmingSettings(userDefaults: defaults)
-        let controller = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
-            imageDimmingSettings: settings
-        )
+        let controller = AppearanceSettingsViewController(imageDimmingSettings: settings)
         controller.loadViewIfNeeded()
         let tableView = try #require(controller.tableView)
-        let cell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 8, section: 0))
-        let control = try #require(cell.accessoryView as? UISwitch)
-        #expect(cell.textLabel?.text == "深色模式图片变暗")
+        let row = try #require(settingsRow("settings-image-dimming-cell", in: controller))
+        let control = try #require(row.cell.accessoryView as? UISwitch)
+        #expect(row.title == "图片变暗")
         #expect(control.isOn)
-        #expect(tableView.numberOfRows(inSection: 0) == 10)
+        #expect(tableView.numberOfRows(inSection: 1) == 2)
 
-        let levelCell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 9, section: 0))
-        let levelControl = try #require(levelCell.accessoryView as? UISegmentedControl)
-        #expect(levelCell.textLabel?.text == "变暗程度")
+        let levelRow = try #require(settingsRow("settings-image-dimming-level-cell", in: controller))
+        let levelControl = try #require(levelRow.cell.accessoryView as? UISegmentedControl)
+        #expect(levelRow.title == "变暗程度")
         #expect(levelControl.numberOfSegments == 3)
         #expect(levelControl.selectedSegmentIndex == 1)
         levelControl.selectedSegmentIndex = 2
@@ -216,11 +156,11 @@ struct SettingsViewControllerTests {
         control.isOn = false
         control.sendActions(for: .valueChanged)
         #expect(!DetailImageDimmingSettings(userDefaults: defaults).isEnabled)
-        #expect(tableView.numberOfRows(inSection: 0) == 9)
+        #expect(tableView.numberOfRows(inSection: 1) == 1)
         control.isOn = true
         control.sendActions(for: .valueChanged)
         #expect(DetailImageDimmingSettings(userDefaults: defaults).isEnabled)
-        #expect(tableView.numberOfRows(inSection: 0) == 10)
+        #expect(tableView.numberOfRows(inSection: 1) == 2)
         #expect(DetailImageDimmingSettings(userDefaults: defaults).level == .strong)
     }
 
@@ -240,19 +180,14 @@ struct SettingsViewControllerTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = DirectMessagePeerReadSettings(userDefaults: defaults, storageKey: "peer-unread")
         #expect(settings.showsPeerUnread == true)
-        let controller = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+        let controller = SettingsPostsMessagesViewController(
             peerReadSettings: settings
         )
         controller.loadViewIfNeeded()
-        let tableView = try #require(controller.tableView)
-        let cell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 4, section: 1))
-        #expect(cell.accessibilityIdentifier == "settings-dm-peer-unread-cell")
-        let toggle = try #require(cell.accessoryView as? UISwitch)
+        let row = try #require(settingsRow("settings-dm-peer-unread-cell", in: controller))
+        let toggle = try #require(row.cell.accessoryView as? UISwitch)
         #expect(toggle.isOn)
-        #expect(cell.textLabel?.text == "私信显示对方未读")
+        #expect(row.title == "显示对方未读")
 
         toggle.isOn = false
         toggle.sendActions(for: .valueChanged)
@@ -266,17 +201,13 @@ struct SettingsViewControllerTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let settings = ReplyPaginationDisplaySettings(userDefaults: defaults, storageKey: "reply-pagination")
         #expect(settings.showsInlineBar == true)
-        let controller = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+        let controller = SettingsPostsMessagesViewController(
             replyPaginationSettings: settings
         )
         controller.loadViewIfNeeded()
-        let tableView = try #require(controller.tableView)
-        let cell = controller.tableView(tableView, cellForRowAt: IndexPath(row: 6, section: 0))
-        let control = try #require(cell.accessoryView as? UISwitch)
-        #expect(cell.textLabel?.text == "主帖下方显示回复页码")
+        let row = try #require(settingsRow("settings-reply-pagination-cell", in: controller))
+        let control = try #require(row.cell.accessoryView as? UISwitch)
+        #expect(row.title == "主帖下方显示回复页码")
         #expect(control.isOn)
 
         control.isOn = false
@@ -289,19 +220,13 @@ struct SettingsViewControllerTests {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let signatureSettings = PostSignatureDisplaySettings(userDefaults: defaults, storageKey: "show-signatures")
-        let viewController = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+        let viewController = SettingsPostsMessagesViewController(
             signatureDisplaySettings: signatureSettings
         )
         viewController.loadViewIfNeeded()
 
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 5, section: 0)
-        ))
-        let signatureSwitch = try #require(cell.accessoryView as? UISwitch)
+        let row = try #require(settingsRow("settings-post-signature-cell", in: viewController))
+        let signatureSwitch = try #require(row.cell.accessoryView as? UISwitch)
         #expect(signatureSwitch.isOn == true)
 
         signatureSwitch.isOn = false
@@ -342,26 +267,18 @@ struct SettingsViewControllerTests {
     @Test func settingsPageShowsHomeSortSummaryAndPushesSortSettingsWithInjectedStore() throws {
         let sortStore = InMemoryPostListSortPreferenceStore()
         sortStore.sortMode = .postTime
-        let viewController = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+        let viewController = SettingsHomeViewController(
             sortPreferenceStore: sortStore
         )
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        let indexPath = IndexPath(row: 3, section: 0)
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: indexPath
-        ))
-        #expect(cell.accessibilityIdentifier == "settings-post-list-sort-cell")
-        #expect(cell.textLabel?.textColor == ReadingColors.text)
-        #expect(cell.detailTextLabel?.text == PostListSortMode.postTime.accessibilityTitle)
-        #expect(cell.accessoryType == .disclosureIndicator)
+        let row = try #require(settingsRow("settings-post-list-sort-cell", in: viewController))
+        #expect(row.content.textProperties.color == ReadingColors.text)
+        #expect(row.value == PostListSortMode.postTime.accessibilityTitle)
+        #expect(row.cell.accessoryType == .disclosureIndicator)
 
-        viewController.tableView.delegate?.tableView?(viewController.tableView, didSelectRowAt: indexPath)
+        try selectSettingsRow("settings-post-list-sort-cell", in: viewController)
         let pushed = try #require(navigationController.topViewController as? PostListSortSettingsViewController)
         pushed.loadViewIfNeeded()
         let pushedTable = try #require(pushed.tableView)
@@ -369,11 +286,8 @@ struct SettingsViewControllerTests {
         #expect(sortStore.sortMode == .replyTime)
 
         viewController.viewWillAppear(false)
-        let refreshedCell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: indexPath
-        ))
-        #expect(refreshedCell.detailTextLabel?.text == PostListSortMode.replyTime.accessibilityTitle)
+        let refreshed = try #require(settingsRow("settings-post-list-sort-cell", in: viewController))
+        #expect(refreshed.value == PostListSortMode.replyTime.accessibilityTitle)
     }
 
     @Test func postListSearchEntryDefaultsToEnabledWhenUnset() throws {
@@ -391,10 +305,7 @@ struct SettingsViewControllerTests {
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let searchEntrySettings = PostListSearchEntrySettings(userDefaults: defaults, storageKey: "home-search-entry")
-        let viewController = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+        let viewController = SettingsHomeViewController(
             searchEntrySettings: searchEntrySettings
         )
         var notificationCount = 0
@@ -408,12 +319,9 @@ struct SettingsViewControllerTests {
         defer { NotificationCenter.default.removeObserver(observer) }
         viewController.loadViewIfNeeded()
 
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 2, section: 0)
-        ))
-        #expect(cell.textLabel?.text == "首页搜索入口")
-        let searchEntrySwitch = try #require(cell.accessoryView as? UISwitch)
+        let row = try #require(settingsRow("settings-home-search-entry-cell", in: viewController))
+        #expect(row.title == "搜索入口")
+        let searchEntrySwitch = try #require(row.cell.accessoryView as? UISwitch)
         #expect(searchEntrySwitch.isOn == true)
 
         searchEntrySwitch.isOn = false
@@ -461,10 +369,7 @@ struct SettingsViewControllerTests {
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 4, section: 0)
-        )
+        try selectSettingsRow("settings-text-size-cell", in: viewController)
 
         #expect(navigationController.topViewController is SettingsTextSizeViewController)
     }
@@ -502,27 +407,18 @@ struct SettingsViewControllerTests {
         let store = makeSpecialFollowStore()
         try store.save(keyword: "NodeImage")
         try store.save(keyword: "mist", colorHex: "#34C759")
-        let viewController = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+        let viewController = SettingsHomeViewController(
             specialFollowKeywordStore: store
         )
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 1)
-        ))
-        #expect(cell.textLabel?.text == "特别关注")
-        #expect(cell.detailTextLabel?.text == "帖子列表关键字高亮展示 · 2 个")
-        #expect(cell.accessoryType == .disclosureIndicator)
+        let row = try #require(settingsRow("settings-special-follow-cell", in: viewController))
+        #expect(row.title == "特别关注")
+        #expect(row.value == "2 个关键字")
+        #expect(row.cell.accessoryType == .disclosureIndicator)
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 1, section: 1)
-        )
+        try selectSettingsRow("settings-special-follow-cell", in: viewController)
 
         #expect(navigationController.topViewController is SpecialFollowKeywordsViewController)
     }
@@ -530,70 +426,58 @@ struct SettingsViewControllerTests {
     @Test func settingsPageShowsPostCategoryPreferencesSummaryAndPushesEditor() throws {
         let categoryStore = makeCategoryPreferenceStore()
         categoryStore.hideCategory(.tech)
-        let viewController = SettingsViewController(
-            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
-            sessionManager: FakeSettingsSessionManager(),
-            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
+        let viewController = SettingsHomeViewController(
             categoryPreferenceStore: categoryStore
         )
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 0)
-        ))
-        #expect(cell.textLabel?.text == "首页分类")
-        #expect(cell.detailTextLabel?.text == "显示 15 个，隐藏 1 个")
-        #expect(cell.accessoryType == .disclosureIndicator)
+        let row = try #require(settingsRow("settings-post-category-preferences-cell", in: viewController))
+        #expect(row.title == "分类")
+        #expect(row.value == "显示 15 个，隐藏 1 个")
+        #expect(row.cell.accessoryType == .disclosureIndicator)
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 1, section: 0)
-        )
+        try selectSettingsRow("settings-post-category-preferences-cell", in: viewController)
 
         #expect(navigationController.topViewController is PostCategoryPreferencesViewController)
     }
 
-    @Test func settingsPageRefreshesPostCategoryPreferencesSummaryWhenInjectedStoreChanges() async throws {
+    @Test func homeSettingsRefreshCategorySummaryWhenReturning() throws {
         let categoryStore = makeCategoryPreferenceStore()
-        let otherCategoryStore = makeCategoryPreferenceStore()
-        let viewController = SpySettingsViewController(
+        let viewController = SettingsHomeViewController(categoryPreferenceStore: categoryStore)
+        viewController.loadViewIfNeeded()
+        viewController.viewWillAppear(false)
+        #expect(settingsRow("settings-post-category-preferences-cell", in: viewController)?.value == "16 个")
+
+        categoryStore.hideCategory(.tech)
+        viewController.viewWillAppear(false)
+        #expect(settingsRow("settings-post-category-preferences-cell", in: viewController)?.value == "显示 15 个，隐藏 1 个")
+    }
+
+    @Test func selectingGroupedRowsPushesSubpagesWithInjectedStores() throws {
+        let sortStore = InMemoryPostListSortPreferenceStore()
+        sortStore.sortMode = .postTime
+        let viewController = SettingsViewController(
             cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
             sessionManager: FakeSettingsSessionManager(),
             nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore(),
-            categoryPreferenceStore: categoryStore
+            sortPreferenceStore: sortStore
         )
-        let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = viewController
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        viewController.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        viewController.view.layoutIfNeeded()
-        viewController.tableView.layoutIfNeeded()
+        let navigationController = UINavigationController(rootViewController: viewController)
+        viewController.loadViewIfNeeded()
 
-        let indexPath = IndexPath(row: 1, section: 0)
-        let initialCell = try #require(viewController.tableView.cellForRow(at: indexPath))
-        #expect(initialCell.detailTextLabel?.text == "全部、日常、技术等 16 个")
-        let initialRequestCount = viewController.categoryPreferencesCellRequestCount
+        try selectSettingsRow("settings-home-cell", in: viewController)
+        let home = try #require(navigationController.topViewController as? SettingsHomeViewController)
+        home.loadViewIfNeeded()
+        #expect(settingsRow("settings-post-list-sort-cell", in: home)?.value == PostListSortMode.postTime.accessibilityTitle)
 
-        otherCategoryStore.hideCategory(.tech)
-        try await Task.sleep(nanoseconds: 50_000_000)
-        #expect(viewController.categoryPreferencesCellRequestCount == initialRequestCount)
-        #expect(viewController.tableView.cellForRow(at: indexPath)?.detailTextLabel?.text == "全部、日常、技术等 16 个")
+        navigationController.popViewController(animated: false)
+        try selectSettingsRow("settings-posts-messages-cell", in: viewController)
+        #expect(navigationController.topViewController is SettingsPostsMessagesViewController)
 
-        let animationsEnabled = UIView.areAnimationsEnabled
-        UIView.setAnimationsEnabled(false)
-        defer { UIView.setAnimationsEnabled(animationsEnabled) }
-        categoryStore.hideCategory(.tech)
-        viewController.tableView.layoutIfNeeded()
-        try await waitUntil {
-            viewController.categoryPreferencesCellRequestCount > initialRequestCount
-                && viewController.tableView.cellForRow(at: indexPath)?.detailTextLabel?.text == "显示 15 个，隐藏 1 个"
-        }
-
-        #expect(viewController.categoryPreferencesCellRequestCount > initialRequestCount)
-        #expect(viewController.tableView.cellForRow(at: indexPath)?.detailTextLabel?.text == "显示 15 个，隐藏 1 个")
+        navigationController.popViewController(animated: false)
+        try selectSettingsRow("settings-appearance-cell", in: viewController)
+        #expect(navigationController.topViewController is AppearanceSettingsViewController)
     }
 
     @Test func selectingAboutPushesAboutScreen() throws {
@@ -606,10 +490,7 @@ struct SettingsViewControllerTests {
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 0, section: 5)
-        )
+        try selectSettingsRow("settings-about-cell", in: viewController)
 
         #expect(navigationController.topViewController is SettingsAboutViewController)
     }
@@ -687,10 +568,7 @@ struct SettingsViewControllerTests {
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 2, section: 1)
-        )
+        try selectSettingsRow("settings-auto-check-in-cell", in: viewController)
 
         #expect(navigationController.topViewController is AutoCheckInSettingsViewController)
     }
@@ -704,10 +582,7 @@ struct SettingsViewControllerTests {
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 0, section: 2)
-        )
+        try selectSettingsRow("settings-push-notification-cell", in: viewController)
 
         #expect(navigationController.topViewController is PushNotificationSettingsViewController)
     }
@@ -721,10 +596,7 @@ struct SettingsViewControllerTests {
         )
         viewController.loadViewIfNeeded()
         try await waitUntil {
-            viewController.tableView.dataSource?.tableView(
-                viewController.tableView,
-                cellForRowAt: IndexPath(row: 0, section: 2)
-            ).detailTextLabel?.text == "系统已关闭"
+            settingsRow("settings-push-notification-cell", in: viewController)?.value == "系统已关闭"
         }
     }
 
@@ -745,20 +617,15 @@ struct SettingsViewControllerTests {
         viewController.loadViewIfNeeded()
         viewController.view.frame = window.bounds
         viewController.view.layoutIfNeeded()
-        let indexPath = IndexPath(row: 2, section: 1)
-        viewController.tableView.scrollToRow(at: indexPath, at: .middle, animated: false)
-        viewController.tableView.layoutIfNeeded()
-
-        let cell = try #require(viewController.tableView.cellForRow(at: indexPath))
-        #expect(cell.detailTextLabel?.text == "Beta · 未开启")
+        #expect(settingsRow("settings-auto-check-in-cell", in: viewController)?.value == "未开启")
 
         summary.value = "已开启 · 试试手气"
-        #expect(cell.detailTextLabel?.text == "Beta · 未开启")
         viewController.viewWillAppear(false)
+        let indexPath = try #require(settingsRow("settings-auto-check-in-cell", in: viewController)).indexPath
+        viewController.tableView.scrollToRow(at: indexPath, at: .middle, animated: false)
         viewController.tableView.layoutIfNeeded()
-        let refreshedCell = try #require(viewController.tableView.cellForRow(at: indexPath))
-
-        #expect(refreshedCell.detailTextLabel?.text == "Beta · 已开启 · 试试手气")
+        let visibleCell = try #require(viewController.tableView.cellForRow(at: indexPath))
+        #expect((visibleCell.contentConfiguration as? UIListContentConfiguration)?.secondaryText == "已开启 · 试试手气")
     }
 
     @Test func specialFollowKeywordListEditsAndDeletesKeywords() throws {
@@ -804,10 +671,7 @@ struct SettingsViewControllerTests {
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 0, section: 3)
-        )
+        try selectSettingsRow("settings-clear-cache-cell", in: viewController)
         try await Task.sleep(nanoseconds: 100_000_000)
 
         #expect(navigationController.topViewController is StorageAnalysisViewController)
@@ -872,12 +736,9 @@ struct SettingsViewControllerTests {
             }
         )
         viewController.loadViewIfNeeded()
-        try await waitUntil { viewController.tableView.numberOfRows(inSection: 6) == 2 }
+        try await waitUntil { viewController.tableView.numberOfSections == 7 }
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 1, section: 6)
-        )
+        try selectSettingsRow("settings-logout-cell", in: viewController)
         try await Task.sleep(nanoseconds: 100_000_000)
 
         #expect(cacheManager.clearCount == 0)
@@ -894,10 +755,7 @@ struct SettingsViewControllerTests {
         let navigationController = UINavigationController(rootViewController: viewController)
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 0, section: 4)
-        )
+        try selectSettingsRow("settings-debug-cell", in: viewController)
 
         #expect(navigationController.topViewController is SettingsDebugViewController)
     }
@@ -1014,7 +872,7 @@ struct SettingsViewControllerTests {
         }
     }
 
-    @Test func nodeImageCellShowsCancelAuthorizationWhenAPIKeyExists() throws {
+    @Test func nodeImageCellShowsAuthorizedStateWhenAPIKeyExists() throws {
         let nodeImageAPIKeyStore = FakeNodeImageAPIKeyStore()
         nodeImageAPIKeyStore.save(apiKey: "nodeimage-key")
         let viewController = SettingsViewController(
@@ -1024,14 +882,10 @@ struct SettingsViewControllerTests {
         )
         viewController.loadViewIfNeeded()
 
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 1)
-        ))
+        let row = try #require(settingsRow("settings-nodeimage-authorization-cell", in: viewController))
 
-        #expect(cell.textLabel?.text == "取消 NodeImage 授权")
-        #expect(cell.textLabel?.textColor == .systemRed)
-        #expect(cell.accessoryType == .none)
+        #expect(row.value == "已授权")
+        #expect(row.content.textProperties.color == ReadingColors.text)
     }
 
     @Test func selectingNodeImageAuthorizationStoresAPIKeyAndRefreshesCell() throws {
@@ -1046,18 +900,12 @@ struct SettingsViewControllerTests {
         )
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 0, section: 1)
-        )
+        try selectSettingsRow("settings-nodeimage-authorization-cell", in: viewController)
 
         #expect(authorizationPresenter.presentCount == 1)
         #expect(nodeImageAPIKeyStore.apiKey() == "new-nodeimage-key")
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 1)
-        ))
-        #expect(cell.textLabel?.text == "取消 NodeImage 授权")
+        let row = try #require(settingsRow("settings-nodeimage-authorization-cell", in: viewController))
+        #expect(row.value == "已授权")
     }
 
     @Test func selectingNodeImageAuthorizationDoesNotShowSuccessAlertAfterSavingAPIKey() throws {
@@ -1071,10 +919,7 @@ struct SettingsViewControllerTests {
         )
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 0, section: 1)
-        )
+        try selectSettingsRow("settings-nodeimage-authorization-cell", in: viewController)
 
         #expect(nodeImageAPIKeyStore.apiKey() == "new-nodeimage-key")
         #expect(viewController.presentedViewController == nil)
@@ -1091,18 +936,12 @@ struct SettingsViewControllerTests {
         )
         viewController.loadViewIfNeeded()
 
-        viewController.tableView.delegate?.tableView?(
-            viewController.tableView,
-            didSelectRowAt: IndexPath(row: 0, section: 1)
-        )
+        try selectSettingsRow("settings-nodeimage-authorization-cell", in: viewController)
 
         #expect(nodeImageAPIKeyStore.clearCount == 1)
         #expect(nodeImageAPIKeyStore.apiKey() == nil)
-        let cell = try #require(viewController.tableView.dataSource?.tableView(
-            viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 1)
-        ))
-        #expect(cell.textLabel?.text == "NodeImage 授权")
+        let row = try #require(settingsRow("settings-nodeimage-authorization-cell", in: viewController))
+        #expect(row.value == "未授权")
     }
 
     @Test func logoutCleansSessionAgainAtLaunchUnlessLoginSucceeded() async throws {
@@ -1167,17 +1006,34 @@ private func makeCategoryPreferenceStore() -> PostCategoryPreferenceStore {
     return PostCategoryPreferenceStore(userDefaults: defaults, storageKey: "categories")
 }
 
-@MainActor
-private final class SpySettingsViewController: SettingsViewController {
-    private(set) var categoryPreferencesCellRequestCount = 0
+private struct SettingsRowSnapshot {
+    let indexPath: IndexPath
+    let cell: UITableViewCell
+    let content: UIListContentConfiguration
+    var title: String? { content.text }
+    var value: String? { content.secondaryText }
+}
 
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = super.tableView(tableView, cellForRowAt: indexPath)
-        if indexPath == IndexPath(row: 1, section: 0) {
-            categoryPreferencesCellRequestCount += 1
+/// 按标识查找行，分组和顺序调整时不用逐个改测试里的行号。
+@MainActor
+private func settingsRow(_ identifier: String, in viewController: UITableViewController) -> SettingsRowSnapshot? {
+    guard let tableView = viewController.tableView else { return nil }
+    for section in 0..<tableView.numberOfSections {
+        for row in 0..<tableView.numberOfRows(inSection: section) {
+            let indexPath = IndexPath(row: row, section: section)
+            let cell = viewController.tableView(tableView, cellForRowAt: indexPath)
+            guard cell.accessibilityIdentifier == identifier,
+                  let content = cell.contentConfiguration as? UIListContentConfiguration else { continue }
+            return SettingsRowSnapshot(indexPath: indexPath, cell: cell, content: content)
         }
-        return cell
     }
+    return nil
+}
+
+@MainActor
+private func selectSettingsRow(_ identifier: String, in viewController: UITableViewController) throws {
+    let row = try #require(settingsRow(identifier, in: viewController))
+    viewController.tableView(viewController.tableView, didSelectRowAt: row.indexPath)
 }
 
 @MainActor

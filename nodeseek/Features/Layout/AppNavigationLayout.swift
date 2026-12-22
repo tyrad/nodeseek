@@ -13,9 +13,9 @@ enum AppNavigationLayout: String, CaseIterable {
     var title: String {
         switch self {
         case .reading:
-            return "阅读模式"
+            return SettingsL10n.text("阅读模式")
         case .tabs:
-            return "多 Tab 模式"
+            return SettingsL10n.text("多 Tab 模式")
         }
     }
 
