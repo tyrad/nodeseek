@@ -37,9 +37,9 @@ enum AutoCheckInMode: String, Codable, CaseIterable, Sendable {
     var displayName: String {
         switch self {
         case .fixedChickenLeg:
-            return "鸡腿 x 5"
+            return SettingsL10n.text("鸡腿 x 5")
         case .random:
-            return "试试手气"
+            return SettingsL10n.text("试试手气")
         }
     }
 

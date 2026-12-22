@@ -26,6 +26,11 @@ struct AutoCheckInSettingsViewControllerTests {
             viewController.tableView,
             titleForHeaderInSection: 1
         ) == "签到方式")
+        // 开关下方要说清触发时机：App 关闭或在后台时不会签到（#50）
+        let footer = try #require(viewController.tableView(viewController.tableView, titleForFooterInSection: 0))
+        #expect(footer.contains("App 关闭或在后台时不会签到"))
+        #expect(footer.contains("每天需要打开一次 App"))
+        #expect(viewController.tableView(viewController.tableView, titleForFooterInSection: 1) == nil)
 
         let enableCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,

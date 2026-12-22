@@ -29,8 +29,8 @@ final class AutoCheckInSettingsStore {
 
     var summary: String {
         let current = settings
-        guard current.isEnabled else { return "未开启" }
-        return "已开启 · \(current.mode.displayName)"
+        guard current.isEnabled else { return SettingsL10n.text("未开启") }
+        return SettingsL10n.format("已开启 · %@", current.mode.displayName)
     }
 
     func setEnabled(_ isEnabled: Bool) {

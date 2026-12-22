@@ -35,7 +35,9 @@ final class AutoCheckInSettingsViewController: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "自动签到"
+        title = SettingsL10n.text("自动签到")
+        // 黑白主题：勾选标记跟随 tableView 着色，不用系统蓝
+        tableView.tintColor = .label
         tableView.accessibilityIdentifier = "auto-check-in-settings-table-view"
     }
 
@@ -62,12 +64,18 @@ final class AutoCheckInSettingsViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .enable:
-            return "开关"
+            return SettingsL10n.text("开关")
         case .mode:
-            return "签到方式"
+            return SettingsL10n.text("签到方式")
         case .none:
             return nil
         }
+    }
+
+    /// 不少用户以为 App 关闭后也会签到（#50），在开关下直接写明触发时机。
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        guard Section(rawValue: section) == .enable else { return nil }
+        return SettingsL10n.text("auto-check-in.how-it-works")
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -103,7 +111,7 @@ final class AutoCheckInSettingsViewController: UITableViewController {
 
     private func enableCell() -> UITableViewCell {
         let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
-        cell.textLabel?.text = "自动签到"
+        cell.textLabel?.text = SettingsL10n.text("自动签到")
         let toggle = UISwitch()
         toggle.isOn = settingsStore.settings.isEnabled
         toggle.accessibilityIdentifier = "auto-check-in-enabled-switch"
