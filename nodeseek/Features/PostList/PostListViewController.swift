@@ -460,6 +460,7 @@ class PostListViewController: UIViewController {
         currentSortMode = pageContainerViewController.toggleSortMode(for: selectedCategory)
         setSortToggleExpanded(true, animated: true)
         pageContainerViewController.scrollToTop(for: selectedCategory, animated: false)
+        resetFloatingControls()
         scheduleSortToggleCollapse()
     }
 
@@ -675,9 +676,13 @@ class PostListViewController: UIViewController {
     /// 方向只看手指：按着时看拖动距离，松手时看甩动速度（见 handleListEndDragging）。
     /// 行高校正、回弹会改动 contentOffset，按逐帧位移判断会让按钮来回闪。
     private func handleListScroll(_ scrollView: UIScrollView) {
+        (tabBarController as? MainTabBarController)?.observeTabBarMinimization()
         let offsetY = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         if offsetY <= FloatingControlLayout.composeToggleScrollDelta {
-            composeDragAnchorY = nil
+            // 手指没抬起就接着往下拖时，从这里重新计算距离
+            composeDragAnchorY = scrollView.isTracking && scrollView.isDragging
+                ? scrollView.panGestureRecognizer.translation(in: scrollView.superview).y
+                : nil
             isListScrollingBack = false
             setComposeButtonHidden(false, animated: true)
             return
@@ -697,20 +702,26 @@ class PostListViewController: UIViewController {
         // 系统的收起动画比手势晚，反向时可能还没收起，所以整个反向滚动期间（含惯性）都要检查
         if isListScrollingBack {
             (tabBarController as? MainTabBarController)?.expandHomeTabBarIfMinimized()
-        } else if !isComposeButtonHidden, composeFollowsTabBar {
-            // 系统在这次滚动回调之后才开始收起底部栏，下一轮再看，两者就能同时收
-            DispatchQueue.main.async { [weak self] in self?.hideComposeButtonWithTabBar() }
         }
     }
 
-    /// 底部栏会自动收起时，发帖按钮跟着它一起收，不按手指距离提前走。
+    /// 底部栏会自动收起时，发帖按钮跟着它一起收放，不按手指距离提前走。
     private var composeFollowsTabBar: Bool {
-        (tabBarController as? MainTabBarController)?.minimizesTabBarOnScroll == true
+        (tabBarController as? MainTabBarController)?.reportsTabBarMinimization == true
     }
 
-    private func hideComposeButtonWithTabBar() {
-        guard !isListScrollingBack, (tabBarController as? MainTabBarController)?.isTabBarMinimized == true else { return }
-        setComposeButtonHidden(true, animated: true)
+    /// 底部栏开始收起或展开。点左下角小图标、滚动停止后才收起时没有滚动回调，只能靠它同步。
+    func tabBarMinimizationDidChange(isMinimized: Bool) {
+        guard composeFollowsTabBar else { return }
+        setComposeButtonHidden(isMinimized, animated: true)
+    }
+
+    /// 切换分类或主动回顶：上一次滑动的方向不再有效，底部栏和发帖按钮一起恢复显示。
+    func resetFloatingControls() {
+        composeDragAnchorY = nil
+        isListScrollingBack = false
+        (tabBarController as? MainTabBarController)?.expandHomeTabBarIfMinimized()
+        setComposeButtonHidden(false, animated: true)
     }
 
     private func applyScrollDirection(isBack: Bool) {
@@ -817,7 +828,7 @@ extension PostListViewController: TabReselectHandling {
     /// 已在首页时再点“首页”Tab：回到顶部、刷新当前分类，并重新显示发帖按钮。
     func handleTabReselect() {
         pageContainerViewController.refreshFromTabReselect(for: selectedCategory)
-        setComposeButtonHidden(false, animated: true)
+        resetFloatingControls()
     }
 }
 

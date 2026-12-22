@@ -49,7 +49,7 @@ extension PostListViewController {
             guard let self, let category = categories.first(where: { $0.rawValue == id }) else { return }
             let changed = category != selectedCategory
             pageContainerViewController.pager.select(category)
-            if changed { setComposeButtonHidden(false, animated: true) }
+            if changed { resetFloatingControls() }
         }
         pageContainerViewController.pager.onReselect = { [weak self] _ in
             self?.reselectCurrentCategory()
@@ -74,6 +74,7 @@ extension PostListViewController {
     private func reselectCurrentCategory() {
         categoryReselectFeedbackGenerator.impactOccurred()
         pageContainerViewController.scrollToTop(for: selectedCategory, animated: false)
+        resetFloatingControls()
         presenter.didReselectCategory(selectedCategory)
     }
 
@@ -93,6 +94,7 @@ extension PostListViewController {
         guard category != selectedCategory else { return }
         selectedCategory = category
         applySelectedCategory(category)
+        resetFloatingControls()
         presenter.didSelectCategory(category)
     }
 }

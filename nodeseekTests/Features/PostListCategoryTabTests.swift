@@ -173,6 +173,29 @@ struct PostListCategoryTabTests {
         #expect(presenter.selectedCategories.isEmpty)
     }
 
+    /// 其他分类加载数据、回顶时也会滚动，不能让当前页的发帖按钮跟着变；左右滑到别的分类后恢复显示。
+    @Test func composeButtonIgnoresHiddenCategoriesAndReappearsAfterPaging() throws {
+        let list = makePostListViewController(presenter: SpyPostListPresenter(), layout: .tabs)
+        list.loadViewIfNeeded()
+        list.renderCategories([.all, .daily, .tech], selected: .all)
+        let pages = list.pageContainerViewController
+        let compose = try #require(list.view.subviews.compactMap { $0 as? PostListComposeButton }.first)
+        pages.onListEndDragging?(1.5)
+        #expect(!compose.isUserInteractionEnabled)
+
+        // 停在顶部的滚动视图原本会让按钮出现
+        let atTop = UIScrollView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+        try #require(pages.hostViewControllers[.tech]).onListScroll?(atTop)
+        #expect(!compose.isUserInteractionEnabled)
+        try #require(pages.hostViewControllers[.all]).onListScroll?(atTop)
+        #expect(compose.isUserInteractionEnabled)
+
+        pages.onListEndDragging?(1.5)
+        #expect(!compose.isUserInteractionEnabled)
+        list.syncSelectedCategoryFromPageContainerIfNeeded(.daily)
+        #expect(compose.isUserInteractionEnabled)
+    }
+
     /// 快速甩动时手指按着的时间太短，拖动距离来不及累计，要靠松手速度判断方向。
     @Test func flickTogglesComposeButtonWithoutTrackedDrag() throws {
         let list = makePostListViewController(presenter: SpyPostListPresenter(), layout: .tabs)

@@ -31,6 +31,10 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     /// 已建好的 Tab 根页面，底部栏调整时复用，避免正在看的页面被重建。
     private var rootViewControllersByItem: [MainTabItem: UIViewController] = [:]
     private(set) var tabItems: [MainTabItem] = []
+    private weak var observedCompactItem: UIView?
+    private var compactItemObservation: NSKeyValueObservation?
+    private weak var expansionSnapshot: UIView?
+    private var isMinimizationStateUnreliable = false
 
     init(
         layoutSettings: AppNavigationLayoutSettings = .shared,
@@ -110,29 +114,80 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         animateTabBarExpansion()
     }
 
-    /// 首页底部栏是否会随滚动自动收起；发帖按钮据此决定跟着底部栏还是跟着手指。
-    var minimizesTabBarOnScroll: Bool {
+    private var minimizesTabBarOnScroll: Bool {
         guard #available(iOS 26.0, *) else { return false }
         return tabBarMinimizeBehavior == .onScrollDown
     }
 
-    /// 底部栏已收起或正在收起。系统没有提供这个状态：收起一开始，起始边的圆形小图标就从隐藏变为可见。
-    /// 找不到小图标时（系统改了内部结构）退回按点击判断：收起后底部栏中间点不到任何按钮。
-    var isTabBarMinimized: Bool {
-        guard minimizesTabBarOnScroll, view.window != nil else { return false }
-        let compactItem = tabBar.subviews.first { item in
+    /// 能否及时得知底部栏收起和展开；不能时发帖按钮仍按手指方向收放。
+    var reportsTabBarMinimization: Bool {
+        minimizesTabBarOnScroll && !isMinimizationStateUnreliable && compactTabBarItem != nil
+    }
+
+    /// 收起后留在起始边的圆形小图标，展开时处于隐藏状态。系统没有提供收起状态，只能从它判断。
+    private var compactTabBarItem: UIView? {
+        tabBar.subviews.first { item in
             let size = item.bounds.size
             return size.width > 0 && size.width < 80 && abs(size.width - size.height) < 4
         }
-        if let compactItem { return !compactItem.isHidden }
+    }
+
+    /// 底部栏已收起或正在收起。
+    /// 找不到小图标时（系统改了内部结构）退回按点击判断：收起后底部栏中间点不到任何按钮。
+    private var isTabBarMinimized: Bool {
+        guard minimizesTabBarOnScroll, !isMinimizationStateUnreliable,
+              view.window != nil, tabBar.bounds.width > 0 else { return false }
+        if let compactTabBarItem { return !compactTabBarItem.isHidden }
         return [0.4, 0.5, 0.6].allSatisfy { ratio in
-            tabBar.hitTest(CGPoint(x: tabBar.bounds.width * ratio, y: 30), with: nil) == nil
+            tabBar.hitTest(CGPoint(x: tabBar.bounds.width * ratio, y: tabBar.bounds.midY), with: nil) == nil
         }
+    }
+
+    /// 点小图标展开、滚动停止后才收起时，系统没有任何回调，所以监听小图标的显隐。
+    /// 系统展开后会换一个新的小图标且不触发布局，首页滚动时也要调用，换了就重新监听。
+    func observeTabBarMinimization() {
+        guard minimizesTabBarOnScroll, !isMinimizationStateUnreliable else {
+            compactItemObservation = nil
+            observedCompactItem = nil
+            return
+        }
+        let item = compactTabBarItem
+        guard item !== observedCompactItem else { return }
+        observedCompactItem = item
+        compactItemObservation = item?.observe(\.isHidden) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.reportTabBarMinimization() }
+        }
+        reportTabBarMinimization()
+    }
+
+    private func reportTabBarMinimization() {
+        guard let home = selectedViewController as? PostListViewController else { return }
+        home.tabBarMinimizationDidChange(isMinimized: isTabBarMinimized)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        observeTabBarMinimization()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        cancelTabBarExpansionAnimation()
+        super.viewWillTransition(to: size, with: coordinator)
+    }
+
+    private func cancelTabBarExpansionAnimation() {
+        expansionSnapshot?.removeFromSuperview()
+        // 动画播放期间 transform 和 alpha 已是最终值，不能靠它们判断是否在播，直接移除
+        tabBar.layer.removeAllAnimations()
+        tabBar.transform = .identity
+        tabBar.alpha = 1
     }
 
     /// 系统在这里会一帧内换成整条底部栏，放进动画块也没有过渡，看起来是突然蹦出来的。
     /// 自己补上：原来的小图标淡出，整条底部栏从它的位置弹开。
     private func animateTabBarExpansion() {
+        // 上一次动画可能还没播完，先复位，否则快照和位置都会按缩放中的样子计算
+        cancelTabBarExpansionAnimation()
         let compactBar = tabBar.snapshotView(afterScreenUpdates: false)
         if #available(iOS 26.0, *) {
             // 改为不收起会让系统立刻展开；随即恢复，下一次往下滑才能照常收起
@@ -140,11 +195,18 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
             view.layoutIfNeeded()
         }
         updateTabBarAppearance()
+        guard !isTabBarMinimized else {
+            // 已经要求展开却仍显示为收起，说明判断不适用于当前系统；停用，避免滚动时反复播放动画
+            isMinimizationStateUnreliable = true
+            return
+        }
+        observeTabBarMinimization()
 
         if let compactBar {
             compactBar.frame = tabBar.frame
             compactBar.isUserInteractionEnabled = false
-            view.insertSubview(compactBar, aboveSubview: tabBar)
+            tabBar.superview?.insertSubview(compactBar, aboveSubview: tabBar)
+            expansionSnapshot = compactBar
         }
         if UIAccessibility.isReduceMotionEnabled {
             tabBar.alpha = 0
@@ -153,7 +215,7 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
             // 收起后的小图标贴在起始边，以它的中心为缩放基点。
             let scale = HomeBarExpansion.initialScale
             let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
-            let offset = (tabBar.bounds.width / 2 - 48) * (1 - scale)
+            let offset = max(0, tabBar.bounds.width / 2 - 48) * (1 - scale)
             tabBar.transform = CGAffineTransform(translationX: isRightToLeft ? offset : -offset, y: 0).scaledBy(x: scale, y: scale)
         }
         UIView.animate(withDuration: 0.12) { compactBar?.alpha = 0 }
@@ -259,7 +321,10 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     }
 
     private func syncBarsAfterTabSelection() {
-        if isViewLoaded { updateTabBarAppearance() }
+        if isViewLoaded {
+            updateTabBarAppearance()
+            observeTabBarMinimization()
+        }
         syncNavigationItemWithSelectedTab()
         syncNavigationBarVisibility()
     }
