@@ -689,8 +689,7 @@ class PostListViewController: UIViewController {
             composeDragAnchorY = anchorY
             if abs(translationY - anchorY) > FloatingControlLayout.composeToggleDragDistance {
                 composeDragAnchorY = translationY
-                isListScrollingBack = translationY > anchorY
-                setComposeButtonHidden(translationY < anchorY, animated: true)
+                applyScrollDirection(isBack: translationY > anchorY)
             }
         } else {
             composeDragAnchorY = nil
@@ -698,34 +697,60 @@ class PostListViewController: UIViewController {
         // 系统的收起动画比手势晚，反向时可能还没收起，所以整个反向滚动期间（含惯性）都要检查
         if isListScrollingBack {
             (tabBarController as? MainTabBarController)?.expandHomeTabBarIfMinimized()
+        } else if !isComposeButtonHidden, composeFollowsTabBar {
+            // 系统在这次滚动回调之后才开始收起底部栏，下一轮再看，两者就能同时收
+            DispatchQueue.main.async { [weak self] in self?.hideComposeButtonWithTabBar() }
+        }
+    }
+
+    /// 底部栏会自动收起时，发帖按钮跟着它一起收，不按手指距离提前走。
+    private var composeFollowsTabBar: Bool {
+        (tabBarController as? MainTabBarController)?.minimizesTabBarOnScroll == true
+    }
+
+    private func hideComposeButtonWithTabBar() {
+        guard !isListScrollingBack, (tabBarController as? MainTabBarController)?.isTabBarMinimized == true else { return }
+        setComposeButtonHidden(true, animated: true)
+    }
+
+    private func applyScrollDirection(isBack: Bool) {
+        isListScrollingBack = isBack
+        if isBack || !composeFollowsTabBar {
+            setComposeButtonHidden(!isBack, animated: true)
         }
     }
 
     /// 快速甩动时手指按着的时间很短，拖动距离来不及累计，松手时按甩动方向补判一次。
     private func handleListEndDragging(velocityY: CGFloat) {
         guard abs(velocityY) > FloatingControlLayout.flickVelocity else { return }
-        isListScrollingBack = velocityY < 0
-        setComposeButtonHidden(velocityY > 0, animated: true)
+        applyScrollDirection(isBack: velocityY < 0)
     }
 
     func setComposeButtonHidden(_ hidden: Bool, animated: Bool) {
         guard isComposeButtonHidden != hidden else { return }
         isComposeButtonHidden = hidden
         composeButton.isUserInteractionEnabled = !hidden
+        typealias Expansion = MainTabBarController.HomeBarExpansion
+        let reducesMotion = UIAccessibility.isReduceMotionEnabled
+        let hiddenTransform = reducesMotion
+            ? CGAffineTransform.identity
+            : CGAffineTransform(scaleX: Expansion.initialScale, y: Expansion.initialScale)
         let animations = { [composeButton] in
             composeButton.alpha = hidden ? 0 : 1
-            composeButton.transform = hidden
-                ? CGAffineTransform(translationX: 0, y: 24).scaledBy(x: 0.6, y: 0.6)
-                : .identity
+            composeButton.transform = hidden ? hiddenTransform : .identity
         }
         guard animated else {
             animations()
             return
         }
+        if !hidden, !reducesMotion {
+            // 和底部栏一样只缩放、不淡入：半透明时系统不画玻璃底，会先看到悬空的文字
+            composeButton.alpha = 1
+        }
         UIView.animate(
-            withDuration: 0.25,
+            withDuration: hidden ? 0.25 : Expansion.duration,
             delay: 0,
-            usingSpringWithDamping: 0.85,
+            usingSpringWithDamping: hidden ? 1 : Expansion.damping,
             initialSpringVelocity: 0,
             options: [.allowUserInteraction, .beginFromCurrentState],
             animations: animations

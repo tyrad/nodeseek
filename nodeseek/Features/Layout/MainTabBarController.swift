@@ -21,6 +21,13 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     private var unreadCountObserver: NSObjectProtocol?
     private var tabItemsObserver: NSObjectProtocol?
     private var latestUnreadCount: NodeSeekNotificationUnreadCount?
+    /// 底部栏展开和发帖按钮出现共用的动画参数，两者同时开始、同时到位。
+    enum HomeBarExpansion {
+        static let duration: TimeInterval = 0.38
+        static let damping: CGFloat = 0.82
+        static let initialScale: CGFloat = 0.45
+    }
+
     /// 已建好的 Tab 根页面，底部栏调整时复用，避免正在看的页面被重建。
     private var rootViewControllersByItem: [MainTabItem: UIViewController] = [:]
     private(set) var tabItems: [MainTabItem] = []
@@ -103,9 +110,21 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         animateTabBarExpansion()
     }
 
-    /// 系统没有提供收起状态。收起后只剩起始边的小图标，底部栏中间点不到任何按钮，据此判断。
-    private var isTabBarMinimized: Bool {
-        guard #available(iOS 26.0, *), tabBarMinimizeBehavior == .onScrollDown, view.window != nil else { return false }
+    /// 首页底部栏是否会随滚动自动收起；发帖按钮据此决定跟着底部栏还是跟着手指。
+    var minimizesTabBarOnScroll: Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        return tabBarMinimizeBehavior == .onScrollDown
+    }
+
+    /// 底部栏已收起或正在收起。系统没有提供这个状态：收起一开始，起始边的圆形小图标就从隐藏变为可见。
+    /// 找不到小图标时（系统改了内部结构）退回按点击判断：收起后底部栏中间点不到任何按钮。
+    var isTabBarMinimized: Bool {
+        guard minimizesTabBarOnScroll, view.window != nil else { return false }
+        let compactItem = tabBar.subviews.first { item in
+            let size = item.bounds.size
+            return size.width > 0 && size.width < 80 && abs(size.width - size.height) < 4
+        }
+        if let compactItem { return !compactItem.isHidden }
         return [0.4, 0.5, 0.6].allSatisfy { ratio in
             tabBar.hitTest(CGPoint(x: tabBar.bounds.width * ratio, y: 30), with: nil) == nil
         }
@@ -132,16 +151,16 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         } else {
             // 只缩放、不淡入：半透明时系统不画玻璃底，会先看到几个悬空的图标。
             // 收起后的小图标贴在起始边，以它的中心为缩放基点。
-            let scale: CGFloat = 0.45
+            let scale = HomeBarExpansion.initialScale
             let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
             let offset = (tabBar.bounds.width / 2 - 48) * (1 - scale)
             tabBar.transform = CGAffineTransform(translationX: isRightToLeft ? offset : -offset, y: 0).scaledBy(x: scale, y: scale)
         }
         UIView.animate(withDuration: 0.12) { compactBar?.alpha = 0 }
         UIView.animate(
-            withDuration: 0.38,
+            withDuration: HomeBarExpansion.duration,
             delay: 0,
-            usingSpringWithDamping: 0.82,
+            usingSpringWithDamping: HomeBarExpansion.damping,
             initialSpringVelocity: 0,
             options: [.allowUserInteraction, .beginFromCurrentState]
         ) { [tabBar] in
