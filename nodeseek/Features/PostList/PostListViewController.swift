@@ -671,7 +671,6 @@ class PostListViewController: UIViewController {
         if offsetY <= FloatingControlLayout.composeToggleScrollDelta {
             composeDragAnchorY = nil
             setComposeButtonHidden(false, animated: true)
-            setHomeTabBarExpanded(false)
             return
         }
         guard scrollView.isTracking else {
@@ -689,17 +688,11 @@ class PostListViewController: UIViewController {
             // 手指上推：内容向下，收起
             composeDragAnchorY = translationY
             setComposeButtonHidden(true, animated: true)
-            setHomeTabBarExpanded(false)
         } else if distance > FloatingControlLayout.composeToggleDragDistance {
             composeDragAnchorY = translationY
             setComposeButtonHidden(false, animated: true)
-            setHomeTabBarExpanded(true)
+            (tabBarController as? MainTabBarController)?.expandHomeTabBarIfMinimized()
         }
-    }
-
-    /// 和发帖按钮一起变化：反向滑动展开底部栏，继续往下看时交还系统自动收起。
-    private func setHomeTabBarExpanded(_ expanded: Bool) {
-        (tabBarController as? MainTabBarController)?.setHomeTabBarExpanded(expanded)
     }
 
     func setComposeButtonHidden(_ hidden: Bool, animated: Bool) {

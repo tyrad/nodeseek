@@ -24,8 +24,6 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     /// 已建好的 Tab 根页面，底部栏调整时复用，避免正在看的页面被重建。
     private var rootViewControllersByItem: [MainTabItem: UIViewController] = [:]
     private(set) var tabItems: [MainTabItem] = []
-    /// 首页反向滑动已触发过展开，再次往下看之前不重复触发。
-    private var isHomeTabBarExpanded = false
     /// 展开动画期间暂停自动收起，结束后恢复；不为空表示正在展开。
     private var homeTabBarExpansion: Task<Void, Never>?
 
@@ -103,16 +101,60 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
 
     /// 系统的 onScrollDown 收起后，要滑回顶部才会展开。首页反向滑动时短暂改为不收起，让系统展开底部栏。
     /// 展开后马上恢复：系统只在手势开始时判断是否收起，拖到下次往下滑才恢复，那一次就收不起来。
-    func setHomeTabBarExpanded(_ expanded: Bool) {
-        guard layoutSettings.minimizesHomeTabBar, isHomeTabBarExpanded != expanded else { return }
-        isHomeTabBarExpanded = expanded
-        guard expanded, homeTabBarExpansion == nil else { return }
+    func expandHomeTabBarIfMinimized() {
+        guard homeTabBarExpansion == nil, isTabBarMinimized else { return }
         homeTabBarExpansion = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 350_000_000)
+            try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
             self?.endHomeTabBarExpansion()
         }
+        animateTabBarExpansion()
+    }
+
+    /// 系统没有提供收起状态。收起后只剩起始边的小图标，底部栏中间点不到任何按钮，据此判断。
+    private var isTabBarMinimized: Bool {
+        guard #available(iOS 26.0, *), tabBarMinimizeBehavior == .onScrollDown, view.window != nil else { return false }
+        return [0.4, 0.5, 0.6].allSatisfy { ratio in
+            tabBar.hitTest(CGPoint(x: tabBar.bounds.width * ratio, y: 30), with: nil) == nil
+        }
+    }
+
+    /// 系统在这里会一帧内换成整条底部栏，放进动画块也没有过渡，看起来是突然蹦出来的。
+    /// 自己补上：原来的小图标淡出，整条底部栏从它的位置弹开。
+    private func animateTabBarExpansion() {
+        let compactBar = tabBar.snapshotView(afterScreenUpdates: false)
         updateTabBarAppearance()
+        view.layoutIfNeeded()
+        guard view.window != nil else { return }
+
+        if let compactBar {
+            compactBar.frame = tabBar.frame
+            compactBar.isUserInteractionEnabled = false
+            view.insertSubview(compactBar, aboveSubview: tabBar)
+        }
+        if UIAccessibility.isReduceMotionEnabled {
+            tabBar.alpha = 0
+        } else {
+            // 只缩放、不淡入：半透明时系统不画玻璃底，会先看到几个悬空的图标。
+            // 收起后的小图标贴在起始边，以它的中心为缩放基点。
+            let scale: CGFloat = 0.45
+            let isRightToLeft = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let offset = (tabBar.bounds.width / 2 - 48) * (1 - scale)
+            tabBar.transform = CGAffineTransform(translationX: isRightToLeft ? offset : -offset, y: 0).scaledBy(x: scale, y: scale)
+        }
+        UIView.animate(withDuration: 0.12) { compactBar?.alpha = 0 }
+        UIView.animate(
+            withDuration: 0.38,
+            delay: 0,
+            usingSpringWithDamping: 0.82,
+            initialSpringVelocity: 0,
+            options: [.allowUserInteraction, .beginFromCurrentState]
+        ) { [tabBar] in
+            tabBar.alpha = 1
+            tabBar.transform = .identity
+        } completion: { _ in
+            compactBar?.removeFromSuperview()
+        }
     }
 
     private func endHomeTabBarExpansion() {
@@ -209,7 +251,6 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     }
 
     private func syncBarsAfterTabSelection() {
-        isHomeTabBarExpanded = false
         endHomeTabBarExpansion()
         syncNavigationItemWithSelectedTab()
         syncNavigationBarVisibility()
