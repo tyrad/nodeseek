@@ -11,14 +11,14 @@ struct LanguageSettingsTests {
         #expect(AppLanguage.saved(in: defaults, domain: domain) == .system)
 
         for language in AppLanguage.allCases where language != .system {
-            language.save(in: defaults, domain: domain)
+            language.save(in: defaults)
             #expect(AppLanguage.saved(in: defaults, domain: domain) == language)
             #expect(AppLanguage.effective(in: defaults) == language)
             let stored = try #require(defaults.persistentDomain(forName: domain)?["AppleLanguages"] as? [String])
             #expect(stored == [language.rawValue] + systemLanguages.filter { $0 != language.rawValue })
         }
 
-        AppLanguage.system.save(in: defaults, domain: domain)
+        AppLanguage.system.save(in: defaults)
         #expect(defaults.persistentDomain(forName: domain)?["AppleLanguages"] == nil)
         #expect(AppLanguage.saved(in: defaults, domain: domain) == .system)
         #expect(AppLanguage.effective(in: defaults) == AppLanguage.matching(systemLanguages))
@@ -34,6 +34,11 @@ struct LanguageSettingsTests {
             defaults.set([code, "ja-JP"], forKey: "AppleLanguages")
             #expect(AppLanguage.saved(in: defaults, domain: domain) == expected)
         }
+        // 首选语言不支持时，和系统一样继续往后匹配；都不支持时用英文
+        defaults.set(["ja-JP", "zh-Hans-CN"], forKey: "AppleLanguages")
+        #expect(AppLanguage.saved(in: defaults, domain: domain) == .simplifiedChinese)
+        #expect(AppLanguage.matching(["ja-JP"]) == .english)
+        #expect(AppLanguage.matching([]) == .english)
     }
 
     @Test func pageMarksSelectionAndHintsInTargetLanguage() throws {

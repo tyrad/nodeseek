@@ -57,7 +57,7 @@ final class LanguageSettingsViewController: UITableViewController {
         tableView.deselectRow(at: indexPath, animated: true)
         let language = AppLanguage.allCases[indexPath.row]
         guard language != AppLanguage.saved(in: defaults, domain: domain) else { return }
-        language.save(in: defaults, domain: domain)
+        language.save(in: defaults)
         tableView.reloadData()
 
         let next = AppLanguage.effective(in: defaults)

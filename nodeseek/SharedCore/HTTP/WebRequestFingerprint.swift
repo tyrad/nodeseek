@@ -22,7 +22,8 @@ enum WebRequestFingerprint {
         return "Mozilla/5.0 (\(platformToken); \(cpuToken) \(osToken) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safariVersion) Mobile/15E148 Safari/604.1"
     }()
 
-    nonisolated static var acceptLanguage: String {
+    /// 只在启动后算一次：App 内切换语言要重新打开才生效，之前的请求头须和 WebView 保持一致。
+    nonisolated static let acceptLanguage: String = {
         let preferred = Locale.preferredLanguages
             .map { $0.replacingOccurrences(of: "_", with: "-") }
             .filter { $0.isEmpty == false }
@@ -34,7 +35,7 @@ enum WebRequestFingerprint {
             let quality = max(0.1, 1.0 - Double(index) * 0.1)
             return "\(language);q=\(String(format: "%.1f", quality))"
         }.joined(separator: ",")
-    }
+    }()
 
     nonisolated static let referer = NodeSeekSite.referer
     nonisolated static let htmlAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"

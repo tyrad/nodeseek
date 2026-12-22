@@ -19,11 +19,11 @@ nonisolated enum AppLanguage: String, CaseIterable {
     /// 只看 App 自己的设置，不含系统全局语言；domain 必须是 defaults 对应的存储域。
     static func saved(in defaults: UserDefaults = .standard, domain: String = mainDomain) -> AppLanguage {
         guard let languages = defaults.persistentDomain(forName: domain)?[storageKey] as? [String],
-              let first = languages.first else { return .system }
-        return matching([first])
+              languages.isEmpty == false else { return .system }
+        return matching(languages)
     }
 
-    func save(in defaults: UserDefaults = .standard, domain: String = AppLanguage.mainDomain) {
+    func save(in defaults: UserDefaults = .standard) {
         // 先移除旧选择，读到的就是系统语言列表
         defaults.removeObject(forKey: Self.storageKey)
         guard self != .system else { return }
