@@ -108,6 +108,41 @@ struct SettingsViewControllerTests {
         viewController.viewWillAppear(false)
         #expect(viewController.tableView.numberOfSections == 6)
         #expect(settingsRow("settings-account-management-cell", in: viewController)?.indexPath.section == 0)
+
+        // 反方向：在账号管理里移除最后一个账号，返回前恰好有单行刷新
+        vaultStore.remove(uid: 1)
+        NotificationCenter.default.post(name: CollectionFolderCloudSync.statusChanged, object: nil)
+        #expect(viewController.tableView.numberOfSections == 6)
+        #expect(viewController.tableView.numberOfRows(inSection: 0) == 1)
+
+        NotificationCenter.default.post(name: AppTextSizeSettings.didChangeNotification, object: nil)
+        #expect(viewController.tableView.numberOfSections == 5)
+        #expect(settingsRow("settings-account-management-cell", in: viewController) == nil)
+    }
+
+    @Test func returningFromAccountManagementRefreshesLoginState() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "settings-login-refresh-\(UUID().uuidString)"))
+        let accountStore = CurrentAccountStore(userDefaults: defaults, storageKey: "account")
+        let viewController = SettingsViewController(
+            cacheManager: FakeSettingsCacheManager(cacheByteSize: 0),
+            sessionManager: FakeSettingsSessionManager(),
+            currentAccountStore: accountStore,
+            accountVaultStore: AccountVaultStore(userDefaults: defaults),
+            nodeImageAPIKeyStore: FakeNodeImageAPIKeyStore()
+        )
+        viewController.loadViewIfNeeded()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(settingsRow("settings-logout-cell", in: viewController) == nil)
+
+        await accountStore.save(AccountResponse(displayName: "mistj", isLoggedIn: true))
+        viewController.viewWillAppear(false)
+        try await waitUntil { settingsRow("settings-logout-cell", in: viewController) != nil }
+        #expect(settingsRow("settings-logout-cell", in: viewController) != nil)
+
+        await accountStore.save(AccountResponse(displayName: "", isLoggedIn: false))
+        viewController.viewWillAppear(false)
+        try await waitUntil { settingsRow("settings-logout-cell", in: viewController) == nil }
+        #expect(settingsRow("settings-logout-cell", in: viewController) == nil)
     }
 
     @Test func settingsPageHidesLogoutWhenNotLoggedIn() async throws {

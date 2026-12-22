@@ -83,6 +83,8 @@ final class AppearanceSettingsViewController: UITableViewController {
         control.accessibilityLabel = title
         control.accessibilityIdentifier = "settings-image-dimming-level-control"
         control.addTarget(self, action: #selector(imageDimmingLevelChanged(_:)), for: .valueChanged)
+        // 英文选项长短不一，按内容分配宽度，给左侧标题留空间
+        control.apportionsSegmentWidthsByContent = true
         control.sizeToFit()
         cell.accessoryView = control
         cell.selectionStyle = .none

@@ -155,7 +155,7 @@ class SettingsViewController: UITableViewController {
     private var pushAuthorizationStatus: UNAuthorizationStatus = .notDetermined
     private var isLoggedIn = false
     private var isLoggingOut = false
-    private var visibleSections: [Section] = []
+    private var visibleSections: [(section: Section, rows: [Row])] = []
 
     init(
         cacheManager: SettingsCacheManaging? = nil,
@@ -239,7 +239,7 @@ class SettingsViewController: UITableViewController {
     }
 
     @objc private func appTextSizeDidChange() {
-        tableView.reloadData()
+        reloadContent()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -249,6 +249,8 @@ class SettingsViewController: UITableViewController {
             reloadContent()
             tableView.layoutIfNeeded()
         }
+        // 账号管理里可以登录、切换或退出，返回时要重新读取登录状态
+        refreshAccountState()
         refreshPushAuthorizationStatus()
     }
 
@@ -259,13 +261,16 @@ class SettingsViewController: UITableViewController {
     // MARK: - 分组
 
     /// 只保留有内容的分组；未登录且没有已保存账号时，账号和退出登录不占位。
-    /// 登录和账号状态随时会变，分组必须和表格刷新同步更新，否则单行刷新时分组数对不上会崩溃。
+    /// 登录和账号状态随时会变，分组和行必须一起缓存、和表格刷新同步更新，否则单行刷新时数量对不上会崩溃。
     private func reloadContent() {
-        visibleSections = Section.allCases.filter { rows(in: $0).isEmpty == false }
+        visibleSections = Section.allCases
+            .map { (section: $0, rows: currentRows(in: $0)) }
+            .filter { $0.rows.isEmpty == false }
         tableView.reloadData()
     }
 
-    private func rows(in section: Section) -> [Row] {
+    /// 只供 reloadContent 使用；表格数据源一律读 visibleSections。
+    private func currentRows(in section: Section) -> [Row] {
         switch section {
         case .account:
             return isLoggedIn || accountVaultStore.accounts.isEmpty == false ? [.accountManagement] : []
@@ -285,18 +290,18 @@ class SettingsViewController: UITableViewController {
     }
 
     private func section(at index: Int) -> Section? {
-        visibleSections.indices.contains(index) ? visibleSections[index] : nil
+        visibleSections.indices.contains(index) ? visibleSections[index].section : nil
     }
 
     private func row(at indexPath: IndexPath) -> Row? {
-        guard let section = section(at: indexPath.section) else { return nil }
-        let rows = rows(in: section)
+        guard visibleSections.indices.contains(indexPath.section) else { return nil }
+        let rows = visibleSections[indexPath.section].rows
         return rows.indices.contains(indexPath.row) ? rows[indexPath.row] : nil
     }
 
     private func reloadRow(_ row: Row) {
-        for (sectionIndex, section) in visibleSections.enumerated() {
-            guard let rowIndex = rows(in: section).firstIndex(of: row) else { continue }
+        for (sectionIndex, item) in visibleSections.enumerated() {
+            guard let rowIndex = item.rows.firstIndex(of: row) else { continue }
             tableView.reloadRows(at: [IndexPath(row: rowIndex, section: sectionIndex)], with: .none)
             return
         }
@@ -307,7 +312,7 @@ class SettingsViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        self.section(at: section).map { rows(in: $0).count } ?? 0
+        visibleSections.indices.contains(section) ? visibleSections[section].rows.count : 0
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
@@ -405,10 +410,13 @@ class SettingsViewController: UITableViewController {
                 identifier: "settings-auto-check-in-cell"
             )
         case .nodeImage:
+            // photo.badge.plus 从 iOS 17 起才有
+            let symbol: String
+            if #available(iOS 17, *) { symbol = "photo.badge.plus" } else { symbol = "photo" }
             return SettingsCells.disclosure(
                 SettingsL10n.text("NodeImage 图床"),
                 value: SettingsL10n.text(hasNodeImageAuthorization ? "已授权" : "未授权"),
-                symbol: "photo.badge.plus",
+                symbol: symbol,
                 identifier: "settings-nodeimage-authorization-cell"
             )
         case .collectionCloud:
