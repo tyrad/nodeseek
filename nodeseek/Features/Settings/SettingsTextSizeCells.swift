@@ -179,7 +179,7 @@ final class SettingsTextSizePreviewCell: UITableViewCell {
         listTitleLabel.numberOfLines = 0
         listTitleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        listMetadataLabel.text = "mistj  128  32  刚刚"
+        listMetadataLabel.text = "mistj  128  32  " + AppL10n.text("刚刚")
         listMetadataLabel.textColor = .secondaryLabel
         listMetadataLabel.numberOfLines = 0
         listMetadataLabel.translatesAutoresizingMaskIntoConstraints = false

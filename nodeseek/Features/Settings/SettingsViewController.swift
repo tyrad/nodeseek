@@ -918,7 +918,7 @@ final class SettingsDebugViewController: UITableViewController {
         cell.textLabel?.textColor = ReadingColors.text
         switch Row.visibleRows[indexPath.row] {
         case .fileLogging:
-            cell.textLabel?.text = "记录日志"
+            cell.textLabel?.text = AppL10n.text("记录日志")
             let loggingSwitch = UISwitch()
             loggingSwitch.isOn = NodeSeekDebugConfig.enableFileLogging
             loggingSwitch.accessibilityIdentifier = "settings-file-logging-switch"
@@ -928,11 +928,11 @@ final class SettingsDebugViewController: UITableViewController {
             cell.accessibilityIdentifier = "settings-file-logging-cell"
             return cell
         case .logFile:
-            cell.textLabel?.text = "日志文件"
+            cell.textLabel?.text = AppL10n.text("日志文件")
             cell.imageView?.image = UIImage(systemName: "doc.text")
             cell.accessibilityIdentifier = "settings-log-file-cell"
         case .detailTest:
-            cell.textLabel?.text = "详情测试"
+            cell.textLabel?.text = AppL10n.text("详情测试")
             cell.imageView?.image = UIImage(systemName: "doc.text.magnifyingglass")
             cell.accessibilityIdentifier = "settings-detail-test-cell"
         #if DEBUG
@@ -941,11 +941,11 @@ final class SettingsDebugViewController: UITableViewController {
             cell.imageView?.image = UIImage(systemName: "photo")
             cell.accessibilityIdentifier = "settings-five-floor-image-cell"
         case .debugLinks:
-            cell.textLabel?.text = "调试链接"
+            cell.textLabel?.text = AppL10n.text("调试链接")
             cell.imageView?.image = UIImage(systemName: "link")
             cell.accessibilityIdentifier = "settings-debug-links-cell"
         case .cloneAccountForTesting:
-            cell.textLabel?.text = "克隆当前账号为测试分身"
+            cell.textLabel?.text = AppL10n.text("克隆当前账号为测试分身")
             cell.imageView?.image = UIImage(systemName: "person.2.badge.gearshape")
             cell.accessibilityIdentifier = "settings-clone-account-cell"
         #endif
@@ -1010,7 +1010,7 @@ final class PostDetailDebugLinksViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = UIColor.systemGroupedBackground
-        title = "调试链接"
+        title = AppL10n.text("调试链接")
         tableView.accessibilityIdentifier = "post-detail-debug-links-table-view"
         var actions = [UIAction(title: "TextKit") { [weak self] _ in
             self?.navigationController?.pushViewController(DetailMarkdownPrototypeController.demo(), animated: true)

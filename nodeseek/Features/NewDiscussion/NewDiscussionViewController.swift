@@ -1062,7 +1062,7 @@ extension NewDiscussionViewController: NewDiscussionViewProtocol {
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.locale = Locale(identifier: AppL10n.language)
         formatter.unitsStyle = .short
         return formatter
     }()

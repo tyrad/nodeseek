@@ -1,0 +1,5 @@
+/* System-visible Info.plist text for English. */
+"CFBundleDisplayName" = "NS Connect";
+"NSCameraUsageDescription" = "Take photos to upload to NodeImage and insert in your replies.";
+"NSPhotoLibraryAddUsageDescription" = "Save images to your photo library.";
+"NSLocationWhenInUseUsageDescription" = "Shows lines from you to each server on the monitor globe. Your location is only used on this device and is never uploaded.";

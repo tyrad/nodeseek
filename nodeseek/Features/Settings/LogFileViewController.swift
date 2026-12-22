@@ -32,24 +32,24 @@ final class LogFileViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "文件日志"
+        title = AppL10n.text("文件日志")
         view.backgroundColor = UIColor.systemBackground
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.rightBarButtonItems = [
             makeBarButton(
                 systemName: "trash",
-                accessibilityLabel: "删除文件日志",
+                accessibilityLabel: AppL10n.text("删除文件日志"),
                 action: #selector(deleteButtonTapped),
                 tintColor: .systemRed
             ),
             makeBarButton(
                 systemName: "doc.on.doc",
-                accessibilityLabel: "复制文件日志",
+                accessibilityLabel: AppL10n.text("复制文件日志"),
                 action: #selector(copyButtonTapped)
             ),
             makeBarButton(
                 systemName: "arrow.clockwise",
-                accessibilityLabel: "刷新文件日志",
+                accessibilityLabel: AppL10n.text("刷新文件日志"),
                 action: #selector(refreshButtonTapped)
             )
         ]
@@ -96,7 +96,7 @@ final class LogFileViewController: UIViewController {
                 Result {
                     let pathLine = "路径：\(AppLog.fileLogURL.path)"
                     let content = try AppLog.fileLogContent()
-                    return content.isEmpty ? "暂无文件日志\n\(pathLine)" : "\(pathLine)\n\n\(content)"
+                    return content.isEmpty ? AppL10n.format("暂无文件日志\n%@", pathLine) : "\(pathLine)\n\n\(content)"
                 }
             }.value
             guard let self, !Task.isCancelled else { return }
@@ -111,12 +111,12 @@ final class LogFileViewController: UIViewController {
 
     @objc private func deleteButtonTapped() {
         let alert = UIAlertController(
-            title: "删除日志文件？",
-            message: "将删除当前文件日志，操作不可撤销。",
+            title: AppL10n.text("删除日志文件？"),
+            message: AppL10n.text("将删除当前文件日志，操作不可撤销。"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "取消", style: .cancel))
-        alert.addAction(UIAlertAction(title: "删除", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: AppL10n.text("取消"), style: .cancel))
+        alert.addAction(UIAlertAction(title: AppL10n.text("删除"), style: .destructive) { [weak self] _ in
             self?.deleteLogFile()
         })
         present(alert, animated: true)
@@ -129,7 +129,7 @@ final class LogFileViewController: UIViewController {
             try AppLog.deleteFileLog()
             reloadContent()
         } catch {
-            textView.text = "删除文件日志失败：\(error.localizedDescription)"
+            textView.text = AppL10n.format("删除文件日志失败：%@", error.localizedDescription)
         }
     }
 
@@ -142,19 +142,19 @@ final class LogFileViewController: UIViewController {
                 return (path, Result { enabled ? try AppLog.fileLogPreview() : ("", false) })
             }.value
             guard let self, !Task.isCancelled else { return }
-            let pathLine = "路径：\(path)"
+            let pathLine = AppL10n.format("路径：%@", path)
             guard enabled else {
-                textView.text = "文件日志未开启\n\(pathLine)\n\n可在设置中打开“记录日志”，新的 AppLog 记录会写入这里。"
+                textView.text = AppL10n.format("文件日志未开启\n%@\n\n可在设置中打开“记录日志”，新的 AppLog 记录会写入这里。", pathLine)
                 return
             }
             switch result {
             case .success(let preview):
                 let (content, truncated) = preview
                 let heading = truncated ? NSLocalizedString("settings.log.recentPreview", comment: "") : pathLine
-                textView.text = content.isEmpty ? "暂无文件日志\n\(pathLine)" : "\(heading)\n\n\(content)"
+                textView.text = content.isEmpty ? AppL10n.format("暂无文件日志\n%@", pathLine) : "\(heading)\n\n\(content)"
                 scrollToBottom()
             case .failure(let error):
-                textView.text = "读取文件日志失败：\(error.localizedDescription)\n\(pathLine)"
+                textView.text = AppL10n.format("读取文件日志失败：%1$@\n%2$@", error.localizedDescription, pathLine)
             }
         }
     }
