@@ -67,7 +67,7 @@ struct ProbeCardSpotlight: Equatable {
         case let .busiest(entry, metric, percent):
             let value = ProbeFormat.percent(percent, decimals: percent < 10 ? 1 : 0)
             return ProbeCardSpotlight(kind: .busiest, entryID: entry.id, title: Self.title(entry),
-                                      detail: "\(metric) \(value)%", percent: percent)
+                                      detail: "\(AppL10n.text(metric)) \(value)%", percent: percent)
         case nil:
             return nil
         }

@@ -78,7 +78,8 @@ nonisolated enum ProbeResourceSpotlight {
         var best: (entry: ProbeListEntry, metric: String, percent: Double)?
         for entry in entries where !entry.isStale && entry.server.availability == .online {
             guard let metrics = entry.server.status?.metrics else { continue }
-            let values = [("CPU", metrics.cpuPercent), (AppL10n.text("内存"), metrics.memPercent), (AppL10n.text("硬盘"), metrics.diskPercent)]
+            // 指标名是原文键，由 App 和小组件各自翻译
+            let values = [("CPU", metrics.cpuPercent), ("内存", metrics.memPercent), ("硬盘", metrics.diskPercent)]
             for case let (name, value?) in values where value > (best?.percent ?? -1) {
                 best = (entry, name, value)
             }
