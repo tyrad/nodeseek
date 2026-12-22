@@ -94,7 +94,8 @@ extension PostListViewController {
         guard category != selectedCategory else { return }
         selectedCategory = category
         applySelectedCategory(category)
-        resetFloatingControls()
+        // 左右滑动换分类时，底部栏和发帖按钮保持原来的收放状态
+        resetScrollDirection()
         presenter.didSelectCategory(category)
     }
 }

@@ -601,6 +601,7 @@ private final class UXAuditTrackingScrollView: UIScrollView {
     let fakePan = UXAuditFakePan()
 
     override var isTracking: Bool { true }
+    override var isDragging: Bool { true }
     override var panGestureRecognizer: UIPanGestureRecognizer { fakePan }
 }
 

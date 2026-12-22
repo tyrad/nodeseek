@@ -716,10 +716,15 @@ class PostListViewController: UIViewController {
         setComposeButtonHidden(isMinimized, animated: true)
     }
 
-    /// 切换分类或主动回顶：上一次滑动的方向不再有效，底部栏和发帖按钮一起恢复显示。
-    func resetFloatingControls() {
+    /// 换了列表后，上一次滑动的方向不再有效。
+    func resetScrollDirection() {
         composeDragAnchorY = nil
         isListScrollingBack = false
+    }
+
+    /// 点分类标签或主动回顶：底部栏和发帖按钮一起恢复显示。
+    func resetFloatingControls() {
+        resetScrollDirection()
         (tabBarController as? MainTabBarController)?.expandHomeTabBarIfMinimized()
         setComposeButtonHidden(false, animated: true)
     }

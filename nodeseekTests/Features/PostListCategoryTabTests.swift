@@ -174,7 +174,7 @@ struct PostListCategoryTabTests {
     }
 
     /// 其他分类加载数据、回顶时也会滚动，不能让当前页的发帖按钮跟着变；左右滑到别的分类后恢复显示。
-    @Test func composeButtonIgnoresHiddenCategoriesAndReappearsAfterPaging() throws {
+    @Test func composeButtonIgnoresHiddenCategoriesAndStaysHiddenAfterPaging() throws {
         let list = makePostListViewController(presenter: SpyPostListPresenter(), layout: .tabs)
         list.loadViewIfNeeded()
         list.renderCategories([.all, .daily, .tech], selected: .all)
@@ -192,8 +192,9 @@ struct PostListCategoryTabTests {
 
         pages.onListEndDragging?(1.5)
         #expect(!compose.isUserInteractionEnabled)
+        // 左右滑动换分类保持收起，点分类标签才重新出现
         list.syncSelectedCategoryFromPageContainerIfNeeded(.daily)
-        #expect(compose.isUserInteractionEnabled)
+        #expect(!compose.isUserInteractionEnabled)
     }
 
     /// 快速甩动时手指按着的时间太短，拖动距离来不及累计，要靠松手速度判断方向。

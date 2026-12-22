@@ -1075,5 +1075,6 @@ private final class ComposeTrackingScrollView: UIScrollView {
     let fakePan = ComposeFakePan()
 
     override var isTracking: Bool { true }
+    override var isDragging: Bool { true }
     override var panGestureRecognizer: UIPanGestureRecognizer { fakePan }
 }
