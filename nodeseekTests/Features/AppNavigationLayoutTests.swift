@@ -93,18 +93,20 @@ struct AppNavigationLayoutTests {
             #expect(tabs.tabBarMinimizeBehavior == .automatic)
             return
         }
-        let chooser = LayoutChooserViewController(mode: .settings, settings: settings)
-        let toggle = try #require(chooser.view.layoutTestView(identifier: "layout-minimize-home-tab-bar") as? UISwitch)
+        // 开关在 设置 › 首页，只有多 Tab 模式显示
+        settings.setLayout(.tabs)
+        let home = SettingsHomeViewController(layoutSettings: settings)
+        home.loadViewIfNeeded()
+        let cell = home.tableView(home.tableView, cellForRowAt: IndexPath(row: 3, section: 0))
+        #expect(cell.accessibilityIdentifier == "settings-home-minimize-tab-bar-cell")
+        let toggle = try #require(cell.accessoryView as? UISwitch)
         #expect(!toggle.isOn)
         #expect(tabs.tabBarMinimizeBehavior == .never)
 
-        let row = try #require(toggle.superview)
-        let reading = try #require(chooser.view.layoutTestView(identifier: "layout-option-reading") as? LayoutOptionCard)
-        let multiTab = try #require(chooser.view.layoutTestView(identifier: "layout-option-tabs") as? LayoutOptionCard)
-        reading.sendActions(for: .touchUpInside)
-        #expect(row.isHidden)
-        multiTab.sendActions(for: .touchUpInside)
-        #expect(!row.isHidden)
+        #expect(home.tableView(home.tableView, numberOfRowsInSection: 0) == 5)
+        settings.setLayout(.reading)
+        #expect(home.tableView(home.tableView, numberOfRowsInSection: 0) == 4)
+        settings.setLayout(.tabs)
 
         tabs.select(.me)
         toggle.isOn = true

@@ -2,10 +2,11 @@ import UIKit
 
 /// 设置 › 首页
 final class SettingsHomeViewController: UITableViewController {
-    private enum Row: Int, CaseIterable {
+    private enum Row {
         case categories
         case sort
         case searchEntry
+        case minimizeTabBar
         case specialFollow
     }
 
@@ -13,17 +14,34 @@ final class SettingsHomeViewController: UITableViewController {
     private let sortPreferenceStore: PostListSortPreferenceStoring
     private let categoryPreferenceStore: PostCategoryPreferenceStore
     private let specialFollowKeywordStore: SpecialFollowKeywordStore
+    private let layoutSettings: AppNavigationLayoutSettings
+
+    /// 收起底部栏只在 iPhone 的多 Tab 模式、iOS 26 及以上可用，其他情况不显示。
+    private var rows: [Row] {
+        var rows: [Row] = [.categories, .sort, .searchEntry]
+        if #available(iOS 26.0, *), layoutSettings.layout == .tabs, UIDevice.current.userInterfaceIdiom == .phone {
+            rows.append(.minimizeTabBar)
+        }
+        return rows + [.specialFollow]
+    }
+
+    private func row(at indexPath: IndexPath) -> Row? {
+        let rows = rows
+        return rows.indices.contains(indexPath.row) ? rows[indexPath.row] : nil
+    }
 
     init(
         searchEntrySettings: PostListSearchEntrySettings = .shared,
         sortPreferenceStore: PostListSortPreferenceStoring = PostListSortPreferenceStore.shared,
         categoryPreferenceStore: PostCategoryPreferenceStore = .shared,
-        specialFollowKeywordStore: SpecialFollowKeywordStore = .shared
+        specialFollowKeywordStore: SpecialFollowKeywordStore = .shared,
+        layoutSettings: AppNavigationLayoutSettings = .shared
     ) {
         self.searchEntrySettings = searchEntrySettings
         self.sortPreferenceStore = sortPreferenceStore
         self.categoryPreferenceStore = categoryPreferenceStore
         self.specialFollowKeywordStore = specialFollowKeywordStore
+        self.layoutSettings = layoutSettings
         super.init(style: .insetGrouped)
         title = SettingsL10n.text("首页")
     }
@@ -48,7 +66,7 @@ final class SettingsHomeViewController: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        Row.allCases.count
+        rows.count
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
@@ -62,7 +80,7 @@ final class SettingsHomeViewController: UITableViewController {
     }
 
     private func makeCell(at indexPath: IndexPath) -> UITableViewCell {
-        switch Row(rawValue: indexPath.row) {
+        switch row(at: indexPath) {
         case .categories:
             return SettingsCells.disclosure(
                 SettingsL10n.text("分类"),
@@ -85,6 +103,14 @@ final class SettingsHomeViewController: UITableViewController {
                 identifier: "settings-home-search-entry-cell",
                 switchIdentifier: "settings-home-search-entry-switch"
             ) { [searchEntrySettings] in searchEntrySettings.setShowsTopSearchEntry($0) }
+        case .minimizeTabBar:
+            return SettingsCells.toggle(
+                SettingsL10n.text("上滑时收起底部栏"),
+                symbol: "dock.arrow.down.rectangle",
+                isOn: layoutSettings.minimizesHomeTabBar,
+                identifier: "settings-home-minimize-tab-bar-cell",
+                switchIdentifier: "layout-minimize-home-tab-bar"
+            ) { [layoutSettings] in layoutSettings.minimizesHomeTabBar = $0 }
         case .specialFollow:
             let count = specialFollowKeywordStore.count
             return SettingsCells.disclosure(
@@ -108,14 +134,14 @@ final class SettingsHomeViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let viewController: UIViewController
-        switch Row(rawValue: indexPath.row) {
+        switch row(at: indexPath) {
         case .categories:
             viewController = PostCategoryPreferencesViewController(store: categoryPreferenceStore)
         case .sort:
             viewController = PostListSortSettingsViewController(store: sortPreferenceStore)
         case .specialFollow:
             viewController = SpecialFollowKeywordsViewController(store: specialFollowKeywordStore)
-        case .searchEntry, .none:
+        case .searchEntry, .minimizeTabBar, .none:
             return
         }
         navigationController?.pushViewController(viewController, animated: true)
