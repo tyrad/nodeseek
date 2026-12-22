@@ -52,6 +52,18 @@ final class FeatureLocalizationTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testCollectionSyncTimeStaysShort() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 18, minute: 5)))
+        let nextYear = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 2)))
+        let chinese = Locale(identifier: "zh-Hans_CN")
+        XCTAssertEqual(CollectionFolderCloudSync.shortSyncTime(date, now: date, locale: chinese, calendar: calendar), "12/22 18:05")
+        let older = CollectionFolderCloudSync.shortSyncTime(date, now: nextYear, locale: chinese, calendar: calendar)
+        XCTAssertTrue(older.contains("2026"), older)
+    }
+
     /// 帖子列表用网站上的中文板块名反查板块，不能随界面语言变化。
     func testCategorySiteTitlesStayChinese() {
         XCTAssertEqual(PostListCategory.tech.siteTitle, "技术")

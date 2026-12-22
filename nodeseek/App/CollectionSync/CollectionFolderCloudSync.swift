@@ -244,7 +244,18 @@ final class CollectionFolderCloudSync: NSObject {
     }
 
     private func showLastSync(_ date: Date?) {
-        status = date.map { String(format: UserContentL10n.text("上次同步：%@"), $0.formatted(date: .abbreviated, time: .shortened)) }
+        status = date.map { String(format: UserContentL10n.text("上次同步：%@"), Self.shortSyncTime($0)) }
+    }
+
+    /// 设置行右侧有开关，用「12/22 18:05」这样的短格式避免换行；不是今年才带年份。
+    /// 文案会一直留到下次同步，所以当天也保留日期，隔天看不会误解。
+    static func shortSyncTime(_ date: Date, now: Date = Date(), locale: Locale = .current, calendar: Calendar = .current) -> String {
+        let isThisYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate(isThisYear ? "Mdjm" : "yMdjm")
+        return formatter.string(from: date)
     }
 
     @objc nonisolated private func localEdit(_ notification: Notification) {
