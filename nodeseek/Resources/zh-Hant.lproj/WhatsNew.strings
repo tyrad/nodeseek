@@ -1,5 +1,11 @@
 "release.title" = "NS Connect\n新功能";
 "release.continue" = "繼續";
+"languageSwitch.title" = "切換語言";
+"languageSwitch.subtitle" = "設定裡可選簡體、繁體、英文或跟隨系統";
+"tabBarMinimize.title" = "底部列自動收起";
+"tabBarMinimize.subtitle" = "iOS 26 多 Tab 模式，在設定 › 首頁開啟";
+"settingsRegroup.title" = "設定頁更好找";
+"settingsRegroup.subtitle" = "重新分組，常用選項一眼就能看到";
 "accounts.title" = "多帳號切換(beta)";
 "accounts.subtitle" = "切換已儲存的帳號，開啟自動簽到可逐一簽到";
 "hotList.title" = "貼文熱榜";

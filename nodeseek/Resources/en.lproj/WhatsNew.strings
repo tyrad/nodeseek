@@ -1,5 +1,11 @@
 "release.title" = "NS Connect\nWhat’s New";
 "release.continue" = "Continue";
+"languageSwitch.title" = "Switch languages";
+"languageSwitch.subtitle" = "Choose Chinese, English, or the system language in Settings.";
+"tabBarMinimize.title" = "Auto-hiding tab bar";
+"tabBarMinimize.subtitle" = "On iOS 26 with the Tabs layout, turn it on in Settings › Home.";
+"settingsRegroup.title" = "Tidier settings";
+"settingsRegroup.subtitle" = "Options are regrouped so they’re easier to find.";
 "accounts.title" = "Switch accounts (beta)";
 "accounts.subtitle" = "Save accounts and enable automatic check-in for each one.";
 "hotList.title" = "Trending posts";

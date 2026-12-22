@@ -23,6 +23,26 @@ enum WhatsNewModule {
     /// ])
     /// ```
     static let catalog: [WhatsNew] = [
+        release("1.11.0", features: [
+            feature(
+                systemName: "globe",
+                tint: .systemBlue,
+                title: localized("languageSwitch.title"),
+                subtitle: localized("languageSwitch.subtitle")
+            ),
+            feature(
+                systemName: "dock.arrow.down.rectangle",
+                tint: .systemOrange,
+                title: localized("tabBarMinimize.title"),
+                subtitle: localized("tabBarMinimize.subtitle")
+            ),
+            feature(
+                systemName: "gearshape.fill",
+                tint: .systemIndigo,
+                title: localized("settingsRegroup.title"),
+                subtitle: localized("settingsRegroup.subtitle")
+            )
+        ]),
         release("1.9.0", features: [
             feature(
                 systemName: "face.smiling.fill",
