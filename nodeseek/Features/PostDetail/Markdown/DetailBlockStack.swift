@@ -341,7 +341,7 @@ final class DetailBlockStack: UIStackView {
         }
     }
 
-    /// 标签页内容区高度以第一栏为准，较长的栏在区内滚动，切换时楼层高度不变；
+    /// 测评分栏按内容收起，长报告在栏内滚动。普通分栏仍统一使用首栏高度。
     /// 新栏排好后才替换旧栏，避免切换瞬间出现空白。只保留当前栏，未选中的栏不占用正文位图。
     private func tabs(_ content: RenderedMagicTabsBlock, in parent: UIStackView, width: CGFloat, sourceLine: Int? = nil,
                       initial: ((TabPage) -> Void)? = nil,
@@ -358,30 +358,28 @@ final class DetailBlockStack: UIStackView {
         attach(strip, to: parent, height: 46)
         parent.addArrangedSubview(viewport)
         parent.setCustomSpacing(10, after: strip)
-        // 首栏报告过短时，为后续长图留出滚动空间，只抬高可视区域，保留图片原比例。
         let isReportGroup = titles.count > 1 && firstSection.blocks.contains { block in
             switch block {
             case .image, .terminal: return true
             default: return false
             }
         }
-        let minimumHeight: CGFloat = isReportGroup ? 300 : 44
-        viewport.heightAnchor.constraint(greaterThanOrEqualToConstant: minimumHeight).isActive = true
-        let frozen = viewport.heightAnchor.constraint(equalToConstant: minimumHeight)
-        var followFirst: NSLayoutConstraint?
+        viewport.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        // 首栏太矮时，后续长报告仍可展示 300 点。短报告只占实际内容高度。
+        let subsequentHeight = isReportGroup
+            ? viewport.heightAnchor.constraint(lessThanOrEqualToConstant: 300)
+            : viewport.heightAnchor.constraint(equalToConstant: 44)
         var current: TabPage?
         var pending: TabPage?
 
         func install(_ page: TabPage, index: Int) {
             if let current, current !== page {
-                if let followFirst, followFirst.isActive {
+                if current.sectionIndex == 0 {
                     // 恢复选中栏时第一栏可能还没布局，按内容宽度先量出高度。
                     let measured = current.bounds.height > 0 ? current.bounds.height : current.systemLayoutSizeFitting(
                         CGSize(width: max(1, width), height: UIView.layoutFittingCompressedSize.height),
                         withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-                    frozen.constant = max(minimumHeight, ceil(measured))
-                    followFirst.isActive = false
-                    frozen.isActive = true
+                    subsequentHeight.constant = max(isReportGroup ? 300 : 44, ceil(measured))
                 }
                 current.layoutTask?.cancel()
                 current.removeFromSuperview()
@@ -395,15 +393,15 @@ final class DetailBlockStack: UIStackView {
                 page.bottomAnchor.constraint(equalTo: viewport.contentLayoutGuide.bottomAnchor),
                 page.widthAnchor.constraint(equalTo: viewport.frameLayoutGuide.widthAnchor)
             ])
-            if index == 0 {
-                frozen.isActive = false
+            subsequentHeight.isActive = index != 0
+            if index == 0 || isReportGroup {
                 let follow = viewport.heightAnchor.constraint(equalTo: page.heightAnchor)
-                // 报告区的等高约束要低于文字的抗拉伸优先级，避免留白挤进文字和图片之间。
+                // 让文字保持自然高度，超出可视区时由分栏滚动。
                 follow.priority = isReportGroup ? UILayoutPriority(200) : .defaultHigh
                 follow.isActive = true
-                followFirst = follow
             }
             viewport.contentOffset = .zero
+            viewport.setNeedsLayout()
             current = page
         }
 
