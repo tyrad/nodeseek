@@ -286,6 +286,86 @@ final class MagicTabIntegrationTests: XCTestCase {
         XCTAssertEqual(imageView.frame.height, 425)
     }
 
+    private func reportStack(in host: UIView) -> DetailBlockStack {
+        let stack = DetailBlockStack()
+        stack.axis = .vertical
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: host.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: host.trailingAnchor)
+        ])
+        return stack
+    }
+
+    func testShortReportLeavesSpaceBelowImageInsteadOfStretchingCaption() throws {
+        let url = URL(string: "https://example.invalid/basic.png")!
+        let caption = "基本信息"
+        for markdown in [true, false] {
+            let host = UIView(frame: CGRect(x: 0, y: 0, width: 358, height: 844))
+            let stack = reportStack(in: host)
+            stack.imageSize = { _ in CGSize(width: 358, height: 142) }
+            let text: UIView
+            if markdown {
+                let source = ":::: tabs\n::: tab-item 一\n\(caption)\n\n![报告](\(url))\n:::\n::: tab-item 二\n详情\n:::\n::::"
+                let appearance = DetailTextAppearance(width: 358, pointSize: 17, scale: 2, dark: false)
+                let blocks = stack.renderer.layoutMessage(source, markdown: true, appearance: appearance)
+                stack.append(blocks, to: stack, width: 358)
+                text = try XCTUnwrap(findView(DetailSelectableTextView.self, in: stack))
+            } else {
+                let tabs = RenderedMagicTabsBlock(id: "review", sections: [
+                    .init(title: "一", blocks: [.text(NSAttributedString(string: caption)), .image(.init(url: url, altText: nil))]),
+                    .init(title: "二", blocks: [.text(NSAttributedString(string: "详情"))])
+                ])
+                stack.appendLegacy([.tabs(tabs)], to: stack, width: 358)
+                text = try XCTUnwrap(findView(DetailRichTextView.self, in: stack))
+            }
+            host.layoutIfNeeded()
+            let viewport = try XCTUnwrap(stack.arrangedSubviews.last as? UIScrollView)
+            let image = try XCTUnwrap(findView(DetailImageBlockView.self, in: stack))
+            XCTAssertEqual(viewport.bounds.height, 300, accuracy: 0.5)
+            XCTAssertEqual(image.convert(image.bounds, to: viewport).minY, text.intrinsicContentSize.height + 10, accuracy: 1)
+            XCTAssertLessThan(viewport.contentSize.height, 300)
+        }
+    }
+
+    func testReportTabsKeepMinimumViewportWithoutStretchingFirstReport() throws {
+        let basic = URL(string: "https://example.invalid/basic.png")!
+        let report = URL(string: "https://example.invalid/ip.png")!
+        let image = RenderedContentBlock.image(.init(url: basic, altText: nil))
+        let terminal = RenderedContentBlock.terminal(.init(ansi: "basic"))
+        for (first, height) in [(image, 142), (terminal, 142), (image, 500)] {
+            let host = UIView(frame: CGRect(x: 0, y: 0, width: 358, height: 844))
+            let stack = reportStack(in: host)
+            let size = CGSize(width: 358, height: height)
+            stack.imageSize = { $0 == basic ? size : CGSize(width: 358, height: 900) }
+            stack.disclosureState.terminalSizes["basic"] = size
+            let tabs = RenderedMagicTabsBlock(id: "review", sections: [
+                .init(title: "基本信息", blocks: [first]),
+                .init(title: "IP 质量", blocks: [.image(.init(url: report, altText: nil))])
+            ])
+            stack.appendLegacy([.tabs(tabs)], to: stack, width: 358)
+            let viewport = try XCTUnwrap(stack.arrangedSubviews.last as? UIScrollView)
+            for index in [0, 1, 0] {
+                try XCTUnwrap(tabButton(index, in: stack)).sendActions(for: .touchUpInside)
+                host.layoutIfNeeded()
+                viewport.setNeedsLayout()
+                viewport.layoutIfNeeded()
+                XCTAssertEqual(viewport.bounds.height, max(300, size.height), accuracy: 0.5)
+                XCTAssertEqual(viewport.contentSize.height, index == 0 ? size.height : 900, accuracy: 0.5)
+            }
+            // 复用后直接恢复第二栏时，首栏还没完成首次布局。
+            stack.removeAllBlocks()
+            stack.savedTab = { _ in 1 }
+            stack.appendLegacy([.tabs(tabs)], to: stack, width: 358)
+            host.layoutIfNeeded()
+            let restored = try XCTUnwrap(stack.arrangedSubviews.last as? UIScrollView)
+            XCTAssertEqual(restored.bounds.height, max(300, size.height), accuracy: 0.5)
+            XCTAssertEqual(restored.contentSize.height, 900, accuracy: 0.5)
+        }
+    }
+
     func testThirdAndFourthTabImagesKeepFullHeightAfterThumbnailLoads() throws {
         let sources: [(URL, CGSize)] = [
             (URL(string: "https://i.111666.best/image/ZzlhGuSJ768Td5jISYhq8F.webp")!, CGSize(width: 1312, height: 1782)),

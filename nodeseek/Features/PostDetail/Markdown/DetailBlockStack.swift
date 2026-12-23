@@ -73,7 +73,7 @@ final class DetailBlockStack: UIStackView {
                 append(children, to: quote(in: stack, callout: callout), width: DetailQuoteLayout.contentWidth(width))
             case let .tabs(line, sections, firstPage):
                 let rendered = RenderedMagicTabsBlock(id: "", sections: sections.map { .init(title: $0.title, blocks: Self.galleryBlocks($0.blocks)) })
-                tabs(sections.map(\.title), in: stack, width: width, sourceLine: line, gallery: { try await DetailMagicTabGallery.images(in: rendered, host: $0) }, initial: { page in
+                tabs(rendered, in: stack, width: width, sourceLine: line, initial: { page in
                     self.append(firstPage, to: page, width: width)
                 }) { [weak self] index, page, ready in
                     guard let self, let appearance = self.sectionAppearance else { return }
@@ -343,10 +343,11 @@ final class DetailBlockStack: UIStackView {
 
     /// 标签页内容区高度以第一栏为准，较长的栏在区内滚动，切换时楼层高度不变；
     /// 新栏排好后才替换旧栏，避免切换瞬间出现空白。只保留当前栏，未选中的栏不占用正文位图。
-    private func tabs(_ titles: [String], in parent: UIStackView, width: CGFloat, sourceLine: Int? = nil,
-                      gallery: ((UIView) async throws -> [DetailMagicTabGallery.Image])? = nil, initial: ((TabPage) -> Void)? = nil,
+    private func tabs(_ content: RenderedMagicTabsBlock, in parent: UIStackView, width: CGFloat, sourceLine: Int? = nil,
+                      initial: ((TabPage) -> Void)? = nil,
                       show: @escaping (Int, TabPage, @escaping () -> Void) -> Void) {
-        guard !titles.isEmpty else { return }
+        guard let firstSection = content.sections.first else { return }
+        let titles = content.sections.map(\.title)
         let ordinal = nextTabOrdinal
         if sourceLine == nil { nextTabOrdinal += 1 }
         let strip = TabStrip(titles: titles)
@@ -357,9 +358,16 @@ final class DetailBlockStack: UIStackView {
         attach(strip, to: parent, height: 46)
         parent.addArrangedSubview(viewport)
         parent.setCustomSpacing(10, after: strip)
-        // 第一栏显示时高度跟随它（图片回填也会同步）；离开第一栏时冻结为当时的高度。
-        viewport.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        let frozen = viewport.heightAnchor.constraint(equalToConstant: 44)
+        // 首栏报告过短时，为后续长图留出滚动空间，只抬高可视区域，保留图片原比例。
+        let isReportGroup = titles.count > 1 && firstSection.blocks.contains { block in
+            switch block {
+            case .image, .terminal: return true
+            default: return false
+            }
+        }
+        let minimumHeight: CGFloat = isReportGroup ? 300 : 44
+        viewport.heightAnchor.constraint(greaterThanOrEqualToConstant: minimumHeight).isActive = true
+        let frozen = viewport.heightAnchor.constraint(equalToConstant: minimumHeight)
         var followFirst: NSLayoutConstraint?
         var current: TabPage?
         var pending: TabPage?
@@ -371,7 +379,7 @@ final class DetailBlockStack: UIStackView {
                     let measured = current.bounds.height > 0 ? current.bounds.height : current.systemLayoutSizeFitting(
                         CGSize(width: max(1, width), height: UIView.layoutFittingCompressedSize.height),
                         withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-                    frozen.constant = max(44, ceil(measured))
+                    frozen.constant = max(minimumHeight, ceil(measured))
                     followFirst.isActive = false
                     frozen.isActive = true
                 }
@@ -390,7 +398,8 @@ final class DetailBlockStack: UIStackView {
             if index == 0 {
                 frozen.isActive = false
                 let follow = viewport.heightAnchor.constraint(equalTo: page.heightAnchor)
-                follow.priority = .defaultHigh
+                // 报告区的等高约束要低于文字的抗拉伸优先级，避免留白挤进文字和图片之间。
+                follow.priority = isReportGroup ? UILayoutPriority(200) : .defaultHigh
                 follow.isActive = true
                 followFirst = follow
             }
@@ -403,7 +412,7 @@ final class DetailBlockStack: UIStackView {
             page.axis = .vertical
             page.spacing = 10
             page.sectionIndex = index
-            page.gallery = gallery
+            page.gallery = { try await DetailMagicTabGallery.images(in: content, host: $0) }
             return page
         }
 
@@ -556,7 +565,7 @@ final class DetailBlockStack: UIStackView {
                 stack.addArrangedSubview(rich)
             case .quote(let children): appendLegacy(children.children, to: quote(in: stack), width: DetailQuoteLayout.contentWidth(width))
             case .tabs(let content):
-                tabs(content.sections.map(\.title), in: stack, width: width, gallery: { try await DetailMagicTabGallery.images(in: content, host: $0) }) { [weak self] index, page, ready in
+                tabs(content, in: stack, width: width) { [weak self] index, page, ready in
                     self?.appendLegacy(content.sections[index].blocks, to: page, width: width)
                     ready()
                 }

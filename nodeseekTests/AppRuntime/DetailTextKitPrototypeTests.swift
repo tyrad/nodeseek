@@ -93,6 +93,7 @@ final class DetailTextKitPrototypeTests: XCTestCase {
         page.view.layoutIfNeeded()
         let height = viewport.bounds.height
         XCTAssertGreaterThan(height, 0)
+        XCTAssertLessThan(height, 300, "纯文字分栏不应预留测评图片的高度")
 
         second.sendActions(for: .touchUpInside)
         // 新页排好前保留旧页，避免切换时出现空白闪烁。
