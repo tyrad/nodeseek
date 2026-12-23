@@ -115,6 +115,11 @@ enum DetailPhotoTransitionTiming {
 
 /// 关闭前按当前页决定缩放或淡出，离开后保证源图不会一直藏着。
 final class DetailPhotoBrowserController: JXPhotoBrowserViewController {
+    // 图片库只弱引用 delegate。再次打开大图时，旧浏览器仍可能请求下一页。
+    var photoPresenter: DetailPhotoBrowserPresenter? {
+        didSet { delegate = photoPresenter }
+    }
+
     var prepareForDismiss: (() -> Void)?
     var onDidLeave: (() -> Void)?
 

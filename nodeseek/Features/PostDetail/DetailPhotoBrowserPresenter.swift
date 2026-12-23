@@ -59,7 +59,7 @@ final class DetailPhotoBrowserPresenter: NSObject, JXPhotoBrowserDelegate {
 
         let browser = DetailPhotoBrowserController()
         browser.register(DetailPhotoCell.self, forReuseIdentifier: DetailPhotoCell.identifier)
-        browser.delegate = self
+        browser.photoPresenter = self
         browser.initialIndex = min(max(initialIndex, 0), count - 1)
         // 源图还在屏幕上就从它缩放进出；不在屏幕上或开启减少动态效果时直接淡入淡出。
         browser.transitionType = canZoom(at: browser.initialIndex) ? .zoom : .fade

@@ -5,6 +5,52 @@ import XCTest
 
 @MainActor
 final class DetailPhotoTransitionTests: XCTestCase {
+    func testVisibleGalleryCanPageAfterCallerReplacesPresenter() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+
+        let urls = (0..<8).map { URL(fileURLWithPath: "/gallery/\($0).png") }
+        let images = urls.map { _ in solidImage(CGSize(width: 8, height: 8)) }
+        var presenter = DetailPhotoBrowserPresenter(imageURLs: urls, loadRemotePhoto: { url in
+            guard let index = urls.firstIndex(of: url) else { return nil }
+            let original = DetailOriginalFilePayload(data: Data(), mimeType: "image/png", suggestedFileExtension: "png")
+            return .init(image: images[index], original: original)
+        })
+        let originalPresenterReleased = { [weak presenter] in presenter == nil }
+        presenter.present(from: host, initialIndex: 0)
+        do {
+            let browser = try XCTUnwrap(host.presentedViewController as? JXPhotoBrowserViewController)
+            try await waitForPhoto(images[0], in: browser)
+
+            // 再次打开会替换调用方的引用。翻页前先检查页数，避免图片库的断言终止整个测试进程。
+            presenter = DetailPhotoBrowserPresenter(localImage: images[0])
+            let list = browser.collectionView
+            let count = list.dataSource?.collectionView(list, numberOfItemsInSection: 0)
+            guard count == 8 else { return XCTFail("原图集应保留 8 张图片，实际为 \(count ?? 0) 张") }
+            list.scrollToItem(at: IndexPath(item: 1, section: 0), at: .centeredHorizontally, animated: false)
+            list.layoutIfNeeded()
+            try await waitForPhoto(images[1], in: browser)
+            browser.dismiss(animated: false)
+        }
+        for _ in 0..<100 {
+            if originalPresenterReleased() { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("关闭图集后应释放原来的图片数据源")
+    }
+
+    private func waitForPhoto(_ image: UIImage, in browser: JXPhotoBrowserViewController, line: UInt = #line) async throws {
+        for _ in 0..<100 {
+            if !browser.isBeingPresented, browser.visibleCell()?.transitionImageView?.image === image { return }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("等待大图显示超时", line: line)
+    }
+
     func testPhotoTransitionIsShorterThanLibraryDefault() {
         let browser = DetailPhotoBrowserController()
         browser.transitionType = .zoom
