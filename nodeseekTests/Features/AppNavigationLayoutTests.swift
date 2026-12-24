@@ -99,6 +99,8 @@ struct AppNavigationLayoutTests {
         home.loadViewIfNeeded()
         let cell = home.tableView(home.tableView, cellForRowAt: IndexPath(row: 3, section: 0))
         #expect(cell.accessibilityIdentifier == "settings-home-minimize-tab-bar-cell")
+        let content = try #require(cell.contentConfiguration as? UIListContentConfiguration)
+        #expect(content.secondaryText == SettingsL10n.text("需要 iOS 26 或更高版本。"))
         let toggle = try #require(cell.accessoryView as? UISwitch)
         #expect(!toggle.isOn)
         #expect(tabs.tabBarMinimizeBehavior == .never)

@@ -17,6 +17,7 @@
 "显示 %1$d 个，隐藏 %2$d 个" = "%1$d shown, %2$d hidden";
 "排序" = "Sorting";
 "搜索入口" = "Search Button";
+"需要 iOS 26 或更高版本。" = "Requires iOS 26 or later.";
 "特别关注" = "Special Follow";
 "%d 个关键字" = "Keywords: %d";
 "未设置" = "Not Set";

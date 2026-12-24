@@ -106,6 +106,7 @@ final class SettingsHomeViewController: UITableViewController {
         case .minimizeTabBar:
             return SettingsCells.toggle(
                 SettingsL10n.text("上滑时收起底部栏"),
+                detail: SettingsL10n.text("需要 iOS 26 或更高版本。"),
                 symbol: "dock.arrow.down.rectangle",
                 isOn: layoutSettings.minimizesHomeTabBar,
                 identifier: "settings-home-minimize-tab-bar-cell",
