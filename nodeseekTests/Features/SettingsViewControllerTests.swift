@@ -231,6 +231,24 @@ struct SettingsViewControllerTests {
         #expect(DirectMessagePeerReadSettings(userDefaults: defaults, storageKey: "peer-unread").showsPeerUnread == false)
     }
 
+    @Test func clipboardLinkSwitchDefaultsOnAndPersists() throws {
+        let suite = "settings-clipboard-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = ClipboardLinkSettings(userDefaults: defaults)
+        let controller = SettingsPostsMessagesViewController(clipboardSettings: settings)
+        controller.loadViewIfNeeded()
+        let row = try #require(settingsRow("settings-clipboard-link-cell", in: controller))
+        let toggle = try #require(row.cell.accessoryView as? UISwitch)
+        #expect(toggle.isOn)
+        toggle.isOn = false
+        toggle.sendActions(for: .valueChanged)
+        #expect(!ClipboardLinkSettings(userDefaults: defaults).isEnabled)
+        toggle.isOn = true
+        toggle.sendActions(for: .valueChanged)
+        #expect(ClipboardLinkSettings(userDefaults: defaults).isEnabled)
+    }
+
     @Test func replyPaginationSwitchDefaultsOnAndPersists() throws {
         let suiteName = "settings-reply-pagination-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

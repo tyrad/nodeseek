@@ -695,3 +695,7 @@
 "详情测试" = "Post Detail Test";
 "调试链接" = "Debug Links";
 "克隆当前账号为测试分身" = "Clone Current Account for Testing";
+"复制了 NodeSeek 链接？" = "Copied a NodeSeek link?";
+"如需关闭，请前往「设置 › 帖子与私信」" = "Turn off in Settings › Posts & Messages";
+"只能打开 NodeSeek 站内链接" = "Only NodeSeek links can be opened.";
+"粘贴" = "Paste";

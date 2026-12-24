@@ -65,3 +65,5 @@
 "重新打开 App 后生效" = "Reopen the App to Apply";
 "请从多任务界面关闭 NS Connect，再重新打开。" = "Close NS Connect from the App Switcher, then open it again.";
 "上滑时收起底部栏" = "Minimize Tab Bar on Scroll";
+"剪贴板链接提示" = "Clipboard Link Prompts";
+"支持帖子、用户主页、私信等站内链接。回到 App 时只检测有没有网址，点按「粘贴」后才能识别链接的具体内容。同一次复制只提醒一次，正在输入时不提醒。" = "Opens posts, profiles, messages, and other NodeSeek links. When you return, the app only checks whether there’s a link. It can’t see what the link is until you tap Paste. Each copy prompts only once, and never while you’re typing.";

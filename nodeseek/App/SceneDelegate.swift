@@ -13,6 +13,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var launchTask: Task<Void, Never>?
     private let appRouter = AppRouter()
     private let deepLinkRouter = AppDeepLinkRouter()
+    private let clipboardLink = ClipboardLinkOpener(settings: .shared)
+    private var clipboardTask: Task<Void, Never>?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
@@ -90,11 +92,21 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
+        clipboardTask?.cancel()
+        clipboardLink.dismiss()
         launchTask?.cancel()
         launchTask = nil
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        clipboardLink.sceneDidBecomeActive()
+        clipboardTask?.cancel()
+        clipboardTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await launchTask?.value
+            guard !Task.isCancelled, scene.activationState == .foregroundActive else { return }
+            await clipboardLink.check(in: appRouter)
+        }
         Task { @MainActor [weak self] in
             guard let self else { return }
             await launchTask?.value
@@ -107,10 +119,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    func sceneWillResignActive(_ scene: UIScene) {
+        clipboardLink.sceneWillResignActive()
+    }
+
     func sceneWillEnterForeground(_ scene: UIScene) {
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
+        clipboardTask?.cancel()
+        clipboardLink.dismiss()
         VisitedPostStore.shared.flush()
     }
 
