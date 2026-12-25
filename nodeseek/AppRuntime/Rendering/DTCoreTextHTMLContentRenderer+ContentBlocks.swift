@@ -151,13 +151,13 @@ nonisolated extension DTCoreTextHTMLContentRenderer {
     ) -> RenderedQuoteBlock? {
         let innerHTML = node.innerHTML ?? node.text ?? ""
         let children: [RenderedContentBlock]
-        if innerHTML.range(of: "<blockquote", options: [.caseInsensitive]) != nil,
-           let nestedBlocks = renderQuoteAwareContentBlocks(
-            fragment: innerHTML,
-            baseURL: baseURL,
-            maxImageWidth: maxImageWidth
-           ) {
-            children = nestedBlocks
+        if innerHTML.range(of: "<blockquote", options: [.caseInsensitive]) != nil {
+            // 内层没有内容时直接视为空引用。换用 renderContentBlocks 重试会再次逐层展开，耗时随层数翻倍。
+            children = renderQuoteAwareContentBlocks(
+                fragment: innerHTML,
+                baseURL: baseURL,
+                maxImageWidth: maxImageWidth
+            ) ?? []
         } else {
             children = renderContentBlocks(
                 fragment: innerHTML,

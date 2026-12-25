@@ -562,6 +562,24 @@ struct DTCoreTextHTMLContentRendererTests {
         #expect(combinedText(in: blocks).contains("自己发自己也能收到啊，我还以为发不出去呢"))
     }
 
+    /// 曾因内层为空时反复重试，耗时随层数翻倍，14 层要 20 秒以上。
+    /// 直接调用 renderContentBlocks，绕过入口的层数限制，单独检查重试问题。
+    @Test func deepEmptyQuotesFinishPromptly() async {
+        let html = String(repeating: "<blockquote>\n", count: 14) + String(repeating: "</blockquote>\n", count: 14)
+        let start = Date()
+        let blocks = await Task.detached {
+            RenderedBlocks(DTCoreTextHTMLContentRenderer().renderContentBlocks(fragment: html, baseURL: NodeSeekSite.baseURL, maxImageWidth: 320))
+        }.value.blocks
+        #expect(Date().timeIntervalSince(start) < 5)
+        #expect(combinedText(in: blocks).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    /// 渲染结果含 NSAttributedString，生成后不再修改，可以带回主线程断言。
+    private nonisolated final class RenderedBlocks: @unchecked Sendable {
+        let blocks: [RenderedContentBlock]
+        init(_ blocks: [RenderedContentBlock]) { self.blocks = blocks }
+    }
+
     @Test func rendersSemanticHTMLWithDistinctTypography() throws {
         let renderer = DTCoreTextHTMLContentRenderer()
         let baseURL = try #require(URL(string: "https://www.nodeseek.com"))
