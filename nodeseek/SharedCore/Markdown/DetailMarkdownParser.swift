@@ -13,12 +13,15 @@ nonisolated struct DetailMarkdownParser: Sendable {
     private var fuzzyLinks: [String: URL] = [:]
 
     private var sourceLines: [Substring] = []
+    /// 当前节点外层的引用和列表层数。
+    private var depth = 0
 
     nonisolated private enum ParseError: Error { case unsupported }
 
     func render(_ source: DetailFloorSource) -> DetailDocumentResult {
         guard let markdown = source.visibleMarkdown, !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let blocks = try? withFuzzyLinks(from: source.html).parseContainers(markdown, html: source.html), !blocks.isEmpty else { return .webpage(html: source.html) }
+              let parsed = MarkdownNesting.parse(markdown, { try? withFuzzyLinks(from: source.html).parseContainers($0, html: source.html) }),
+              let blocks = parsed, !blocks.isEmpty else { return .webpage(html: source.html) }
         return .native(DetailDocument(blocks: blocks))
     }
 
@@ -436,6 +439,14 @@ nonisolated struct DetailMarkdownParser: Sendable {
         return try Document(parsing: markdown, options: [.disableSmartOpts]).children.flatMap(parser.blocks)
     }
 
+    /// 进入下一层引用或列表。层数过深时后续排版和释放也会栈溢出，整楼改走网页渲染。
+    private func nested() throws -> Self {
+        guard depth < MarkdownNesting.maxBlockDepth else { throw ParseError.unsupported }
+        var parser = self
+        parser.depth += 1
+        return parser
+    }
+
     private func blocks(_ node: Markup) throws -> [Block] {
         switch node {
         case is Paragraph:
@@ -443,13 +454,14 @@ nonisolated struct DetailMarkdownParser: Sendable {
         case let heading as Heading:
             return [.heading(min(6, heading.level + 1), try inlineOnly(node))]
         case is BlockQuote:
+            let inner = try nested()
             if let first = node.child(at: 0) as? Paragraph, let callout = calloutHeader(first, in: node) {
-                let body = try inlineBlocks(first, skippingHeader: true) + node.children.dropFirst().flatMap(blocks)
+                let body = try inlineBlocks(first, skippingHeader: true) + node.children.dropFirst().flatMap(inner.blocks)
                 return [.callout(callout, body)]
             }
-            return [.quote(try node.children.flatMap(blocks))]
+            return [.quote(try node.children.flatMap(inner.blocks))]
         case is UnorderedList, is OrderedList:
-            let items = try node.children.map(listItemBlocks)
+            let items = try node.children.map(nested().listItemBlocks)
             return [.list(start: (node as? OrderedList).map { Int($0.startIndex) }, items: items)]
         case let table as Table:
             let rows = [table.head as Markup] + Array(table.body.children)

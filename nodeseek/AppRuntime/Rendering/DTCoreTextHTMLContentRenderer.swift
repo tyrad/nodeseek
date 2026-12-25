@@ -149,6 +149,7 @@ nonisolated struct DTCoreTextHTMLContentRenderer {
 
     func render(fragment: String, baseURL: URL, maxImageWidth: CGFloat) -> [RenderedContentBlock] {
         guard fragment.isEmpty == false else { return [] }
+        let fragment = MarkdownNesting.flatteningHTML(fragment)
 
         if let tabs = renderMagicTabs(in: fragment, baseURL: baseURL, maxImageWidth: maxImageWidth) {
             return tabs

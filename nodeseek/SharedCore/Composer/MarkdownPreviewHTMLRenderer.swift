@@ -18,7 +18,7 @@ nonisolated enum MarkdownPreviewHTMLRenderer {
 
     // MARK: - 块级
 
-    private static func renderBlocks(_ lines: ArraySlice<String>, stickerURL: StickerURLResolver) -> String {
+    private static func renderBlocks(_ lines: ArraySlice<String>, quoteDepth: Int = 0, stickerURL: StickerURLResolver) -> String {
         var output: [String] = []
         var paragraph: [String] = []
         var index = lines.startIndex
@@ -70,7 +70,7 @@ nonisolated enum MarkdownPreviewHTMLRenderer {
                 continue
             }
 
-            if trimmed.hasPrefix(">") {
+            if trimmed.hasPrefix(">"), quoteDepth < MarkdownNesting.maxQuoteDepth {
                 flushParagraph()
                 var quoted: [String] = []
                 while index < lines.endIndex {
@@ -78,10 +78,14 @@ nonisolated enum MarkdownPreviewHTMLRenderer {
                     guard candidate.hasPrefix(">") else { break }
                     var inner = candidate.dropFirst()
                     if inner.first == " " { inner = inner.dropFirst() }
+                    // 与详情页一致，过深的引用并入最深一层。
+                    if quoteDepth + 1 == MarkdownNesting.maxQuoteDepth, inner.trimmingCharacters(in: .whitespaces).hasPrefix(">") {
+                        inner = Substring(inner.unicodeScalars.drop { $0 == ">" || CharacterSet.whitespaces.contains($0) })
+                    }
                     quoted.append(String(inner))
                     index += 1
                 }
-                output.append("<blockquote>\(renderBlocks(quoted[...], stickerURL: stickerURL))</blockquote>")
+                output.append("<blockquote>\(renderBlocks(quoted[...], quoteDepth: quoteDepth + 1, stickerURL: stickerURL))</blockquote>")
                 continue
             }
 

@@ -566,12 +566,27 @@ struct DTCoreTextHTMLContentRendererTests {
     /// 直接调用 renderContentBlocks，绕过入口的层数限制，单独检查重试问题。
     @Test func deepEmptyQuotesFinishPromptly() async {
         let html = String(repeating: "<blockquote>\n", count: 14) + String(repeating: "</blockquote>\n", count: 14)
-        let start = Date()
+        let start = ProcessInfo.processInfo.systemUptime
         let blocks = await Task.detached {
             RenderedBlocks(DTCoreTextHTMLContentRenderer().renderContentBlocks(fragment: html, baseURL: NodeSeekSite.baseURL, maxImageWidth: 320))
         }.value.blocks
-        #expect(Date().timeIntervalSince(start) < 5)
+        // 修复后只要几毫秒，退化后要 20 秒以上，阈值取中间，避免机器繁忙时误报。
+        #expect(ProcessInfo.processInfo.systemUptime - start < 10)
         #expect(combinedText(in: blocks).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    /// 栈溢出会结束测试进程，跑完即说明后台线程能承受。
+    @Test func deepMarkupKeepsContentWithinLimits() async {
+        let quotes = String(repeating: "<blockquote>", count: 99) + "<p>最里层</p>" + String(repeating: "</blockquote>", count: 99)
+        let strong = "<p>" + String(repeating: "<strong>", count: 5000) + "公告" + String(repeating: "</strong>", count: 5000) + "</p>"
+        let span = "<p>" + String(repeating: "<span>", count: 5000) + "签名" + String(repeating: "</span>", count: 5000) + "</p>"
+        let blocks = await Task.detached {
+            RenderedBlocks(DTCoreTextHTMLContentRenderer().render(fragment: quotes + strong + span, baseURL: NodeSeekSite.baseURL))
+        }.value.blocks
+        #expect(maxQuoteDepth(in: blocks) == MarkdownNesting.maxQuoteDepth)
+        #expect(combinedText(in: blocks).contains("最里层"))
+        #expect(combinedText(in: blocks).contains("公告"))
+        #expect(combinedText(in: blocks).contains("签名"))
     }
 
     /// 渲染结果含 NSAttributedString，生成后不再修改，可以带回主线程断言。

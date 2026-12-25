@@ -15,7 +15,7 @@ nonisolated enum DetailSignatureDocument {
 
     static func blocks(html: String, baseURL: URL) -> [Block]? {
         guard !html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let document = try? HTML(html: "<body>" + html + "</body>", encoding: .utf8),
+              let document = try? HTML(html: "<body>" + MarkdownNesting.flatteningHTML(html) + "</body>", encoding: .utf8),
               let body = document.body else { return nil }
         var builder = Builder(baseURL: baseURL)
         do {
@@ -34,7 +34,15 @@ nonisolated enum DetailSignatureDocument {
         var blocks: [Block] = []
         var runs: [Inline] = []
 
+        private var depth = 0
+
+        init(baseURL: URL) { self.baseURL = baseURL }
+
         mutating func visit(_ node: Kanna.XMLElement, style: Style, link: URL?) throws {
+            // 过深时退回网页渲染，避免栈溢出。
+            guard depth < MarkdownNesting.maxTagDepth else { throw Unsupported() }
+            depth += 1
+            defer { depth -= 1 }
             for child in node.xpath("node()") {
                 guard let name = child.tagName?.lowercased() else { continue }
                 switch name {

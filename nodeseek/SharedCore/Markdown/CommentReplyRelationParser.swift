@@ -24,7 +24,12 @@ nonisolated enum CommentReplyRelationParser {
         baseURL: URL = NodeSeekSite.baseURL
     ) -> [Int] {
         guard let markdown, !markdown.isEmpty, currentFloor > 0 else { return [] }
-        let normalized = normalizeLineEndings(markdown)
+        return MarkdownNesting.parse(markdown) {
+            targets(in: normalizeLineEndings($0), postID: postID, currentFloor: currentFloor, baseURL: baseURL)
+        } ?? []
+    }
+
+    private static func targets(in normalized: String, postID: String, currentFloor: Int, baseURL: URL) -> [Int] {
         let document = Document(parsing: normalized, options: [.disableSmartOpts])
         let children = Array(document.children)
 
@@ -67,7 +72,15 @@ nonisolated enum CommentReplyRelationParser {
         baseURL: URL = NodeSeekSite.baseURL
     ) -> String {
         guard let parentFloor, currentFloor > 0 else { return markdown }
-        let normalized = normalizeLineEndings(markdown)
+        // 没有可剥离的内容或无法安全解析时，保留原文。
+        return MarkdownNesting.parse(markdown) {
+            strippingReplies(to: parentFloor, in: normalizeLineEndings($0), postID: postID, currentFloor: currentFloor, baseURL: baseURL)
+        }.flatMap { $0 } ?? markdown
+    }
+
+    private static func strippingReplies(
+        to parentFloor: Int, in normalized: String, postID: String, currentFloor: Int, baseURL: URL
+    ) -> String? {
         let document = Document(parsing: normalized, options: [.disableSmartOpts])
         let children = Array(document.children)
         let lineTable = LineOffsetTable(normalized)
@@ -97,14 +110,14 @@ nonisolated enum CommentReplyRelationParser {
             }
         }
 
-        guard !rangesToRemove.isEmpty else { return markdown }
+        guard !rangesToRemove.isEmpty else { return nil }
         let merged = mergeRanges(rangesToRemove)
         var stripped = normalized
         for range in merged.reversed() {
             stripped.removeSubrange(range)
         }
         let cleaned = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
-        return cleaned.isEmpty ? markdown : cleaned
+        return cleaned.isEmpty ? nil : cleaned
     }
 
     /// 纯 Markdown 文档构造：不走 HTML 兜底，遇到暂不支持的块退化为纯文本段落。
