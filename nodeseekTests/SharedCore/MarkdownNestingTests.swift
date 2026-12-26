@@ -45,6 +45,8 @@ struct MarkdownNestingTests {
             case .list(_, let items):
                 let nested = items.map(depths)
                 inner = (nested.map(\.quotes).max() ?? 0, (nested.map(\.total).max() ?? 0) + 1)
+            case .tabs(_, let sections):
+                inner = depths(sections.flatMap(\.blocks))
             case .details(_, _, let children):
                 inner = depths(children)
             default:
@@ -61,6 +63,7 @@ struct MarkdownNestingTests {
                 return runs.map { if case .text(let value, _, _) = $0 { value } else { "" } }.joined()
             case .quote(let children), .callout(_, let children), .details(_, _, let children): return text(children)
             case .list(_, let items): return items.map(text).joined()
+            case .tabs(_, let sections): return sections.map { text($0.blocks) }.joined()
             case .code(_, let value): return value
             default: return ""
             }
@@ -119,7 +122,7 @@ struct MarkdownNestingTests {
 
     @Test func markdownWithinLimitStaysUntouched() {
         let markdown = Self.repeated("> ", 10) + "x\r\n\r\n> > a >>> b\n\n- [x] " + Self.repeated("> ", 12) + "c\n\na " + Self.repeated(">", 40)
-        #expect(MarkdownNesting.parse(markdown) { $0 } == markdown)
+        #expect(MarkdownNesting.parse(markdown) { $0.text } == markdown)
     }
 
     @Test func codeBlocksKeepLeadingArrows() {
@@ -131,11 +134,11 @@ struct MarkdownNestingTests {
             "- 项目\n\n  ~~~\n  \(arrows)\n  ~~~",
             "```\r\n\(arrows)\r\n```"
         ] {
-            #expect(MarkdownNesting.parse(markdown) { $0 } == markdown)
+            #expect(MarkdownNesting.parse(markdown) { $0.text } == markdown)
         }
         // 同一篇里只还原代码块，真正的深层引用仍然合并。
         let quote = Self.repeated("> ", 12) + "x"
-        #expect(MarkdownNesting.parse("```\n\(arrows)\n```\n\n" + quote) { $0 } == "```\n\(arrows)\n```\n\n" + Self.repeated("> ", 10) + "x")
+        #expect(MarkdownNesting.parse("```\n\(arrows)\n```\n\n" + quote) { $0.text } == "```\n\(arrows)\n```\n\n" + Self.repeated("> ", 10) + "x")
     }
 
     @Test func longBoldListKeepsReplyRelation() {
@@ -176,6 +179,69 @@ struct MarkdownNestingTests {
         let list = (0..<100).map { Self.repeated("  ", $0) + "- x" }.joined(separator: "\n")
         #expect(parser.render(.init(html: "<p>x</p>", visibleMarkdown: list)) == .webpage(html: "<p>x</p>"))
         #expect(CommentReplyRelationParser.extractTargets(from: reply + list, postID: "1", currentFloor: 9) == [3])
+    }
+
+    @Test func bracketBudgetCoversAttributesLinksAndMixedMarkup() {
+        let reply = "@Mori [#3](/post-1-1#3) 你好\n\n"
+        let limit = Self.repeated("^[", 1000) + "a" + Self.repeated("](x)", 1000)
+        #expect(!MarkdownNesting.exceedsInlineLimit(limit))
+        #expect(MarkdownNesting.exceedsInlineLimit("*a\n" + limit + "\nb*"))
+        #expect(!MarkdownNesting.exceedsInlineLimit(Self.repeated("[INFO] msg ", 5000)))
+        #expect(!MarkdownNesting.exceedsInlineLimit(Self.repeated("^[x](a)\n\n", 1001)))
+        for input in [
+            Self.repeated("^[", 5000) + "a" + Self.repeated("](x)", 5000),
+            Self.repeated("[", 5000) + "a](u)" + Self.repeated("[]](u)", 4999),
+            Self.repeated("[", 1001) + "a" + Self.repeated("][ref]", 1001),
+            Self.repeated("![^[", 501) + "a" + Self.repeated("](x)](x)", 501)
+        ] {
+            let markdown = reply + input
+            #expect(MarkdownNesting.exceedsInlineLimit(markdown))
+            #expect(parser.render(.init(html: "fallback", visibleMarkdown: markdown)) == .webpage(html: "fallback"))
+            #expect(CommentReplyRelationParser.extractTargets(from: markdown, postID: "1", currentFloor: 9).isEmpty)
+            #expect(CommentReplyRelationParser.displayMarkdown(from: markdown, parentFloor: 3, postID: "1", currentFloor: 9) == markdown)
+        }
+    }
+
+    @Test func quotedTabUsesRemainingDepth() {
+        let group = #"<div class="nsk-magic-tabs"><div class="nsk-magic-tab-title">A</div><div class="nsk-magic-tab-body"><p>内容</p></div></div>"#
+        let html = "<blockquote>\(group)</blockquote>"
+        for count in [9, 10, 40, 5000] {
+            let markdown = "> :::: tabs\n> ::: tab-item A\n> \u{FEFF}" + Self.repeated("> ", count) + "内容"
+            guard case .native(let document) = parser.render(.init(html: html, visibleMarkdown: markdown)) else {
+                Issue.record("引用内分栏应保持原生渲染")
+                continue
+            }
+            #expect(Self.depths(document.blocks).quotes == 10)
+            #expect(Self.text(document.blocks).contains("内容"))
+        }
+        let prefix = "> :::: tabs\n> ::: tab-item A\n> "
+        for count in [59, 60] {
+            let markdown = prefix + Self.repeated("- ", count) + "内容"
+            let result = parser.render(.init(html: html, visibleMarkdown: markdown))
+            if count == 60 {
+                #expect(result == .webpage(html: html))
+            } else if case .native(let document) = result {
+                #expect(Self.depths(document.blocks).total == 60)
+            } else {
+                Issue.record("引用与列表合计 60 层应保持原生渲染")
+            }
+        }
+    }
+
+    @Test func unfinishedFencesDoNotRestoreFollowingQuotes() {
+        for prefix in ["- ```\n", "> ```\n- "] {
+            let markdown = prefix + Self.repeated("> ", 200) + "正文"
+            #expect(MarkdownNesting.parse(markdown) { $0.text } == prefix + Self.repeated("> ", 10) + "正文")
+        }
+        let code = "    ```\n    " + Self.repeated(">", 15) + "末行"
+        #expect(MarkdownNesting.parse(code) { $0.text } == code)
+    }
+
+    @Test func shortTabLinesUseColumnsForListBudget() {
+        let line = Self.repeated("\t", 250) + "- x"
+        #expect(MarkdownNesting.exceedsListLimit(line))
+        #expect(MarkdownNesting.exceedsListLimit(Self.repeated("a", 1100) + "\n" + line))
+        #expect(!MarkdownNesting.exceedsListLimit(Self.repeated("\t", 249) + "- x"))
     }
 
     @Test func previewKeepsTextOfDeepQuotes() {

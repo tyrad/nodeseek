@@ -20,14 +20,14 @@ nonisolated enum MarkdownNesting {
     /// 只占地址空间，用到才分配内存。
     private static let stackSize = 32 << 20
 
-    /// 解析 Markdown 的统一入口：合并过深的引用，再到大栈线程上同步执行。语法树须在 body 内用完。
-    /// 列表或行内嵌套超出安全范围时返回 nil，由调用方按无法解析处理。
-    static func parse<T: Sendable>(_ markdown: String, _ body: @escaping @Sendable (String) -> T) -> T? {
-        let quotes = CollapsedQuotes(markdown)
-        guard !exceedsListLimit(quotes.text), !exceedsInlineLimit(quotes.text) else { return nil }
+    /// 语法树只在大栈线程内使用和释放。分片重解析直接调用 checkedDocument，不重复调度。
+    static func parse<T: Sendable>(_ markdown: String, options: ParseOptions = [.disableSmartOpts],
+                                   _ body: @escaping @Sendable (Parsed) -> T) -> T? {
         let result = Result<T>()
-        let thread = Thread {
-            result.value = body(quotes.restoringCode())
+        let thread = Thread { [rawOptions = options.rawValue] in
+            if let parsed = checkedDocument(markdown, options: ParseOptions(rawValue: rawOptions)) {
+                result.value = body(parsed)
+            }
             result.done.signal()
         }
         thread.stackSize = stackSize
@@ -35,6 +35,43 @@ nonisolated enum MarkdownNesting {
         thread.start()
         result.done.wait()
         return result.value
+    }
+
+    struct Parsed {
+        let text: String
+        let document: Document
+    }
+
+    /// quotedLines 使用从零开始的行号，表示分栏外部已有一层引用。
+    static func checkedDocument(_ source: String, options: ParseOptions = [.disableSmartOpts],
+                                quotedLines: IndexSet = []) -> Parsed? {
+        let quotes = CollapsedQuotes(source, quotedLines: quotedLines)
+        func checked(_ text: String) -> Parsed? {
+            guard !exceedsListLimit(text), !exceedsInlineLimit(text) else { return nil }
+            return Parsed(text: text, document: Document(parsing: text, options: options))
+        }
+        guard let initial = checked(quotes.text) else { return nil }
+        guard let restored = quotes.restoringCode(in: initial.document),
+              let final = checked(restored), validQuotes(in: final.document, quotedLines: quotedLines) else { return initial }
+        return final
+    }
+
+    private static func validQuotes(in document: Document, quotedLines: IndexSet) -> Bool {
+        var pending: [(Markup, Int)] = [(document, 0)]
+        while let (node, depth) = pending.popLast() {
+            var next = depth
+            if node is BlockQuote {
+                guard let range = node.range, range.lowerBound.line > 0,
+                      range.upperBound.line >= range.lowerBound.line else { return false }
+                let lines = (range.lowerBound.line - 1)..<range.upperBound.line
+                next += 1
+                guard next + (quotedLines.intersects(integersIn: lines) ? 1 : 0) <= maxQuoteDepth else { return false }
+            }
+            if !(node is InlineMarkup) {
+                for child in node.children { pending.append((child, next)) }
+            }
+        }
+        return true
     }
 
     private final class Result<T>: @unchecked Sendable {
@@ -94,15 +131,15 @@ nonisolated enum MarkdownNesting {
         private(set) var text: String
         private var originals: [Int: [UInt8]] = [:]
 
-        init(_ markdown: String) {
+        init(_ markdown: String, quotedLines: IndexSet) {
             text = markdown
-            guard markdown.utf8.lazy.filter({ $0 == UInt8(ascii: ">") }).count > maxQuoteDepth else { return }
+            guard markdown.utf8.lazy.filter({ $0 == UInt8(ascii: ">") }).count > (quotedLines.isEmpty ? maxQuoteDepth : maxQuoteDepth - 1) else { return }
             let source = Array(markdown.utf8)
             var output: [UInt8] = []
             output.reserveCapacity(source.count)
             var cursor = 0
             for (number, line) in lineRanges(of: source).enumerated() {
-                guard let (collapsed, markers) = Self.collapse(line, in: source) else { continue }
+                guard let (collapsed, markers) = Self.collapse(line, in: source, limit: maxQuoteDepth - (quotedLines.contains(number) ? 1 : 0)) else { continue }
                 if markers <= Self.maxRestoredMarkers { originals[number] = Array(source[line]) }
                 output += source[cursor..<line.lowerBound]
                 output += collapsed
@@ -112,7 +149,7 @@ nonisolated enum MarkdownNesting {
             text = String(decoding: output + source[cursor...], as: UTF8.self)
         }
 
-        private static func collapse(_ line: Range<Int>, in source: [UInt8]) -> (line: [UInt8], markers: Int)? {
+        private static func collapse(_ line: Range<Int>, in source: [UInt8], limit: Int) -> (line: [UInt8], markers: Int)? {
             var output = Array(source[line.lowerBound..<contentStart(of: line, in: source)])
             // 最后一个保留的标记之后只有空白；丢弃标记时一并清掉，避免空白累积成缩进代码块。
             var spacing: [UInt8] = []
@@ -125,7 +162,7 @@ nonisolated enum MarkdownNesting {
                 } else if source[index] == UInt8(ascii: ">") {
                     markers += 1
                     index += 1
-                    if markers > maxQuoteDepth {
+                    if markers > limit {
                         spacing = [0x20]
                         if index < line.upperBound, isIndent(source[index]) { index += 1 }
                     } else {
@@ -140,36 +177,58 @@ nonisolated enum MarkdownNesting {
                     break
                 }
             }
-            guard markers > maxQuoteDepth else { return nil }
+            guard markers > limit else { return nil }
             return (output + spacing + source[index..<line.upperBound], markers)
         }
 
         /// 代码块里的大于号是原文，不是引用。先用合并后的安全版本找出代码块，再还原其中被改动的行。
         /// 须在大栈线程上调用。
-        func restoringCode() -> String {
-            guard !originals.isEmpty else { return text }
-            var restored: Set<Int> = []
-            var pending: [(node: Markup, quotes: Int)] = [(Document(parsing: text, options: [.disableSmartOpts]), 0)]
-            while let (node, quotes) = pending.popLast() {
-                // 已到最深一层时，多出的标记确实是引用。
-                guard quotes < maxQuoteDepth else { continue }
-                if node is CodeBlock, let range = node.range {
-                    restored.formUnion((range.lowerBound.line - 1)..<range.upperBound.line)
-                } else {
-                    let depth = quotes + (node is BlockQuote ? 1 : 0)
-                    pending += node.children.map { ($0, depth) }
-                }
-            }
+        func restoringCode(in document: Document) -> String? {
+            guard !originals.isEmpty else { return nil }
             let source = Array(text.utf8)
+            let lines = lineRanges(of: source)
+            var restored = IndexSet()
+            var excluded = IndexSet()
+            var pending: [Markup] = [document]
+            while let node = pending.popLast() {
+                if let range = node.range {
+                    let start = range.lowerBound.line - 1
+                    guard lines.indices.contains(start) else { return nil }
+                    if let code = node as? CodeBlock {
+                        // 未闭合围栏的范围可能包含退出容器的下一行。只还原与代码正文匹配的行。
+                        let body = code.code.utf8.split(separator: 10, omittingEmptySubsequences: false)
+                        let first = source[lines[start]]
+                        let offset = max(0, range.lowerBound.column - 1)
+                        let prefix = first.dropFirst(offset)
+                        let fence = prefix.starts(with: "```".utf8) || prefix.starts(with: "~~~".utf8)
+                        let indent = first.prefix(while: isIndent)
+                        let indented = indent.count >= 4 || indent.contains(0x09)
+                        let skip = fence && !indented ? 1 : 0
+                        for (index, bytes) in body.enumerated() where !bytes.isEmpty {
+                            let line = start + skip + index
+                            guard line < range.upperBound.line, lines.indices.contains(line),
+                                  originals[line] != nil, bytes.contains(UInt8(ascii: ">")) else { continue }
+                            if source[lines[line]].suffix(bytes.count).elementsEqual(bytes) { restored.insert(line) }
+                        }
+                        continue
+                    }
+                    if node is BlockQuote || node is Paragraph || node is Heading || node is HTMLBlock {
+                        excluded.insert(start)
+                    }
+                }
+                if !(node is InlineMarkup) { pending.append(contentsOf: node.children) }
+            }
+            restored.subtract(excluded)
+            guard !restored.isEmpty else { return nil }
             var output: [UInt8] = []
             var cursor = 0
-            for (number, line) in lineRanges(of: source).enumerated() where restored.contains(number) {
+            for (number, line) in lines.enumerated() where restored.contains(number) {
                 guard let original = originals[number] else { continue }
                 output += source[cursor..<line.lowerBound]
                 output += original
                 cursor = line.upperBound
             }
-            return cursor == 0 ? text : String(decoding: output + source[cursor...], as: UTF8.self)
+            return cursor == 0 ? nil : String(decoding: output + source[cursor...], as: UTF8.self)
         }
     }
 
@@ -179,9 +238,9 @@ nonisolated enum MarkdownNesting {
     /// cmark 的 100 层限制只针对同一行，逐行缩进可以无限加深。
     static func exceedsListLimit(_ markdown: String) -> Bool {
         let limit = maxScannedListDepth * 2
-        guard markdown.utf8.count > limit else { return false }
+        guard markdown.utf8.count > limit / 4 else { return false }
         let source = Array(markdown.utf8)
-        for line in lineRanges(of: source) where line.count > limit {
+        for line in lineRanges(of: source) where line.count > limit / 4 {
             var width = 0
             var index = contentStart(of: line, in: source)
             while index < line.upperBound {
@@ -220,9 +279,9 @@ nonisolated enum MarkdownNesting {
             default: return false
             }
         }
-        var opening = 0, closing = 0, images = 0, brackets = 0
+        var opening = 0, closing = 0, openBrackets = 0, closers = 0
         for line in lineRanges(of: source) {
-            if startsNewBlock(line, in: source) { (opening, closing, images, brackets) = (0, 0, 0, 0) }
+            if startsNewBlock(line, in: source) { (opening, closing, openBrackets, closers) = (0, 0, 0, 0) }
             var index = line.lowerBound
             while index < line.upperBound {
                 let byte = source[index]
@@ -235,16 +294,17 @@ nonisolated enum MarkdownNesting {
                         if !isSpace(end) { opening += end - index }
                         if !isSpace(index - 1) { closing += end - index }
                     }
-                case UInt8(ascii: "!"):
-                    if end < line.upperBound, source[end] == UInt8(ascii: "[") { images += 1 }
+                case UInt8(ascii: "["):
+                    // 普通链接、图片与行内属性都可能嵌套。
+                    openBrackets += 1
                 case UInt8(ascii: "]"):
-                    brackets += 1
+                    if end < line.upperBound, source[end] == UInt8(ascii: "(") || source[end] == UInt8(ascii: "[") { closers += 1 }
                 default:
                     break
                 }
                 index = end
             }
-            if min(opening, closing) + min(images, brackets) > maxScannedInlineDepth { return true }
+            if min(opening, closing) + min(openBrackets, closers) > maxScannedInlineDepth { return true }
         }
         return false
     }
@@ -252,6 +312,7 @@ nonisolated enum MarkdownNesting {
     /// 空行和有内容的无序列表项必定结束上一段，强调不会跨过它们。拿不准的情况一律算作同一段。
     private static func startsNewBlock(_ line: Range<Int>, in source: [UInt8]) -> Bool {
         var rest = source[line]
+        var quotes = 0
         while true {
             let content = rest.drop(while: isIndent)
             guard let first = content.first else { return true }
@@ -259,6 +320,8 @@ nonisolated enum MarkdownNesting {
             guard indent.count <= 3, !indent.contains(0x09) else { return false }
             rest = content.dropFirst()
             if first == UInt8(ascii: ">") {
+                quotes += 1
+                guard quotes <= maxQuoteDepth else { return false }
                 if rest.first == 0x20 { rest = rest.dropFirst() }
                 continue
             }

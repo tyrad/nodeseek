@@ -15,13 +15,22 @@ nonisolated struct DetailMarkdownParser: Sendable {
     private var sourceLines: [Substring] = []
     /// 当前节点外层的引用和列表层数。
     private var depth = 0
+    private var quoteDepth = 0
 
     nonisolated private enum ParseError: Error { case unsupported }
 
     func render(_ source: DetailFloorSource) -> DetailDocumentResult {
-        guard let markdown = source.visibleMarkdown, !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let parsed = MarkdownNesting.parse(markdown, { try? withFuzzyLinks(from: source.html).parseContainers($0, html: source.html) }),
-              let blocks = parsed, !blocks.isEmpty else { return .webpage(html: source.html) }
+        guard let markdown = source.visibleMarkdown, !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .webpage(html: source.html)
+        }
+        let normalized = markdown.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let containers = normalized.contains(":::")
+        let parsed = MarkdownNesting.parse(normalized, options: containers ? [] : [.disableSmartOpts]) { input in
+            let parser = withFuzzyLinks(from: source.html)
+            if containers { return try? parser.parseContainers(input, html: source.html) }
+            return try? parser.ordinary(input)
+        }
+        guard let parsed, let blocks = parsed, !blocks.isEmpty else { return .webpage(html: source.html) }
         return .native(DetailDocument(blocks: blocks))
     }
 
@@ -74,11 +83,15 @@ nonisolated struct DetailMarkdownParser: Sendable {
 
     // 仅在独立行识别站点容器。围栏内的冒号（包括与结束符相同的整行）属于代码。
     // 容器外出现站点未识别的 ::: 行（例如外部博客搬运的 :::note）时，以网页正文是否原样保留为依据决定按普通文字解析还是回退网页。
-    private func parseContainers(_ markdown: String, html: String) throws -> [Block] {
-        guard markdown.contains(":::") else { return try ordinary(markdown) }
-        let normalized = markdown.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        var lines = normalized.components(separatedBy: "\n")
-        var chunks: [[String]] = []
+    private struct Chunk {
+        let lines: [String]
+        let outerQuoteDepth: Int
+    }
+
+    private func parseContainers(_ input: MarkdownNesting.Parsed, html: String) throws -> [Block] {
+        let originalLines = input.text.components(separatedBy: "\n")
+        var lines = originalLines
+        var chunks: [Chunk] = []
         var index = 0
         var plainHTMLText: String?
         var tabGroups: [[WebTab]] = []
@@ -89,14 +102,14 @@ nonisolated struct DetailMarkdownParser: Sendable {
             guard hasWebTabs, let document = try? HTML(html: html, encoding: .utf8) else { return [] }
             return Array(document.css(".nsk-magic-tabs"))
         }()
-        lazy var sourceDocument = Document(parsing: normalized)
+        let sourceDocument = input.document
         // 分栏只从引用的段落中识别，引用边界和代码示例交给 CommonMark 判断。
         lazy var quotedTabEnds: [Int: Int] = {
             var ends: [Int: Int] = [:]
             for quote in sourceDocument.children where quote is BlockQuote {
                 guard let range = quote.range, quote.children.contains(where: { child in
                     guard child is Paragraph, let range = child.range else { return false }
-                    return lines[(range.lowerBound.line - 1)..<range.upperBound.line].contains { line in
+                    return originalLines[(range.lowerBound.line - 1)..<range.upperBound.line].contains { line in
                         guard let text = Self.unquotedLine(line) else { return false }
                         return Self.tabMarker(text.trimmingCharacters(in: .whitespaces))?.name == "tabs"
                     }
@@ -126,13 +139,15 @@ nonisolated struct DetailMarkdownParser: Sendable {
             return ends
         }()
 
-        func matchesWebCode(from start: Int, to boundary: Int) -> Bool {
-            guard let candidates = webCode[boundary - start - 1],
-                  let code = Document(parsing: lines[start..<boundary].joined(separator: "\n")).child(at: 0) as? CodeBlock else { return false }
+        func matchesWebCode(from start: Int, to boundary: Int) throws -> Bool {
+            guard let candidates = webCode[boundary - start - 1] else { return false }
+            let slice = lines[start..<boundary].joined(separator: "\n")
+            guard let parsed = MarkdownNesting.checkedDocument(slice, options: []) else { throw ParseError.unsupported }
+            guard let code = parsed.document.child(at: 0) as? CodeBlock else { return false }
             return candidates.contains(code.code)
         }
 
-        func section(depth: Int, until endIndex: Int, insideDetails: Bool = false,
+        func section(depth: Int, until endIndex: Int, outerQuoteDepth: Int = 0, insideDetails: Bool = false,
                      tab: (group: Int, index: Int, outer: Int, item: Int)? = nil) throws -> [ContainerPart] {
             guard depth <= 32 else { throw ParseError.unsupported }
             var result: [ContainerPart] = []
@@ -140,7 +155,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
             func flush() {
                 guard !buffer.isEmpty else { return }
                 result.append(.markdown(chunks.count))
-                chunks.append(buffer)
+                chunks.append(Chunk(lines: buffer, outerQuoteDepth: outerQuoteDepth))
                 buffer.removeAll(keepingCapacity: true)
             }
             while index < endIndex {
@@ -158,7 +173,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
                     }
                     index = start
                     let firstGroup = tabGroups.count
-                    result.append(.quote(try section(depth: depth + 1, until: end)))
+                    result.append(.quote(try section(depth: depth + 1, until: end, outerQuoteDepth: 1)))
                     quotedGroups.formUnion(firstGroup..<tabGroups.count)
                     needsTabValidation = true
                     continue
@@ -185,8 +200,8 @@ nonisolated struct DetailMarkdownParser: Sendable {
                             if !boundaries.isEmpty {
                                 if html.isEmpty {
                                     truncatedAt = Self.siblingBoundary(lines, boundaries: boundaries, firstClose: end, char: char)
-                                } else if end.map({ matchesWebCode(from: start, to: $0) }) != true {
-                                    truncatedAt = boundaries.first { matchesWebCode(from: start, to: $0) }
+                                } else if try end.map({ try matchesWebCode(from: start, to: $0) }) != true {
+                                    truncatedAt = try boundaries.first { try matchesWebCode(from: start, to: $0) }
                                 }
                                 if truncatedAt == nil, end == nil { truncatedAt = boundaries.first }
                             }
@@ -214,7 +229,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
                 }
                 if let title = Self.detailsTitle(marker) {
                     flush()
-                    result.append(.details(start, title, try section(depth: depth + 1, until: endIndex, insideDetails: true)))
+                    result.append(.details(start, title, try section(depth: depth + 1, until: endIndex, outerQuoteDepth: outerQuoteDepth, insideDetails: true)))
                 } else if let outer = Self.tabMarker(marker), outer.name == "tabs",
                           marker == ":::: tabs" || hasWebTabs {
                     flush()
@@ -245,7 +260,7 @@ nonisolated struct DetailMarkdownParser: Sendable {
                         if token != "::: tab-item " + title { needsTabValidation = true }
                         tabGroups[group].append(WebTab(title: title))
                         let context = (group, tabs.count, outer.width, item.width)
-                        tabs.append((title, try section(depth: depth + 1, until: tabEnd, tab: context)))
+                        tabs.append((title, try section(depth: depth + 1, until: tabEnd, outerQuoteDepth: outerQuoteDepth, tab: context)))
                     }
                     guard !tabs.isEmpty else { throw ParseError.unsupported }
                     if !closed { needsTabValidation = true }
@@ -332,25 +347,35 @@ nonisolated struct DetailMarkdownParser: Sendable {
     }
 
     /// 各容器共用一个 CommonMark 文档，使前后向引用、重复定义均由同一张引用表解析。
-    private func parseFragments(_ chunks: [[String]]) throws -> [[Block]] {
+    private func parseFragments(_ chunks: [Chunk]) throws -> [[Block]] {
         guard !chunks.isEmpty else { return [] }
         var source: [String] = []
         var separators: Set<Int> = []
+        var quotedLines = IndexSet()
         for chunk in chunks {
             if !source.isEmpty {
                 separators.insert(source.count + 2)
                 source.append(contentsOf: ["", "<!-- -->", ""])
             }
-            source.append(contentsOf: chunk)
+            if chunk.outerQuoteDepth > 0 {
+                quotedLines.insert(integersIn: source.count..<(source.count + chunk.lines.count))
+            }
+            source.append(contentsOf: chunk.lines)
         }
         var parser = self
-        parser.sourceLines = source.map { $0[...] }
-        let document = Document(parsing: source.joined(separator: "\n"), options: [.disableSmartOpts])
+        guard let parsed = MarkdownNesting.checkedDocument(source.joined(separator: "\n"), quotedLines: quotedLines) else {
+            throw ParseError.unsupported
+        }
+        parser.sourceLines = parsed.text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard parser.sourceLines.count == source.count else { throw ParseError.unsupported }
         var fragments: [[Block]] = [[]]
-        for node in document.children {
+        for node in parsed.document.children {
             if node is HTMLBlock, let line = node.range?.lowerBound.line, separators.contains(line) {
+                guard fragments.count < chunks.count else { throw ParseError.unsupported }
                 fragments.append([])
             } else {
+                parser.depth = chunks[fragments.count - 1].outerQuoteDepth
+                parser.quoteDepth = parser.depth
                 fragments[fragments.count - 1] += try parser.blocks(node)
             }
         }
@@ -431,12 +456,13 @@ nonisolated struct DetailMarkdownParser: Sendable {
         return name.isEmpty ? String(colons) : String(colons) + String(spaces) + String(name)
     }
 
-    private func ordinary(_ markdown: String) throws -> [Block] {
+    private func ordinary(_ input: MarkdownNesting.Parsed) throws -> [Block] {
+        let markdown = input.text
         var parser = self
         if markdown.contains("[!") || (rendersTaskListMarkers && markdown.contains("[")) {
-            parser.sourceLines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            parser.sourceLines = markdown.split(separator: "\n", omittingEmptySubsequences: false)
         }
-        return try Document(parsing: markdown, options: [.disableSmartOpts]).children.flatMap(parser.blocks)
+        return try input.document.children.flatMap(parser.blocks)
     }
 
     /// 进入下一层引用或列表。层数过深时后续排版和释放也会栈溢出，整楼改走网页渲染。
@@ -454,7 +480,9 @@ nonisolated struct DetailMarkdownParser: Sendable {
         case let heading as Heading:
             return [.heading(min(6, heading.level + 1), try inlineOnly(node))]
         case is BlockQuote:
-            let inner = try nested()
+            guard quoteDepth < MarkdownNesting.maxQuoteDepth else { throw ParseError.unsupported }
+            var inner = try nested()
+            inner.quoteDepth += 1
             if let first = node.child(at: 0) as? Paragraph, let callout = calloutHeader(first, in: node) {
                 let body = try inlineBlocks(first, skippingHeader: true) + node.children.dropFirst().flatMap(inner.blocks)
                 return [.callout(callout, body)]
