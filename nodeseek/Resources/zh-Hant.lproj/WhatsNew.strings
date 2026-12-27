@@ -1,5 +1,11 @@
 "release.title" = "NS Connect\n新功能";
 "release.continue" = "繼續";
+"readLater.title" = "稍後閱讀";
+"readLater.subtitle" = "在設定中開啟，自動記住已存文章的頁碼";
+"nezha.title" = "哪吒探針";
+"nezha.subtitle" = "連接公開面板或 V2 私有面板";
+"probeWidgetLatency.title" = "探針小工具";
+"probeWidgetLatency.subtitle" = "在主畫面查看哪吒節點的線路延遲";
 "languageSwitch.title" = "切換語言";
 "languageSwitch.subtitle" = "設定裡可選簡體、繁體、英文或跟隨系統";
 "tabBarMinimize.title" = "底部列自動收起";
