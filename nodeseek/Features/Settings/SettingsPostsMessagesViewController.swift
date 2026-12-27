@@ -97,7 +97,7 @@ final class SettingsPostsMessagesViewController: UITableViewController {
         case (.posts, _):
             return SettingsCells.toggle(
                 SettingsL10n.text("剪贴板链接提示"),
-                detail: SettingsL10n.text("支持帖子、用户主页、私信等站内链接。回到 App 时只检测有没有网址，点按「粘贴」后才能识别链接的具体内容。同一次复制只提醒一次，正在输入时不提醒。"),
+                detail: SettingsL10n.text("回到 App 时只检测有没有网址，点「粘贴」后才读取内容。"),
                 symbol: "doc.on.clipboard",
                 isOn: clipboardSettings.isEnabled,
                 identifier: "settings-clipboard-link-cell",
