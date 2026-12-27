@@ -792,6 +792,9 @@ class PostListViewController: UIViewController {
         sideMenuViewController.onRecentVisitedTapped = { [weak self] in
             self?.presenter.didTapRecentVisited()
         }
+        sideMenuViewController.onReadLaterTapped = { [weak self] in
+            self?.presenter.didTapReadLater()
+        }
         sideMenuViewController.onHotListTapped = { [weak self] in
             self?.presenter.didTapHotList()
         }

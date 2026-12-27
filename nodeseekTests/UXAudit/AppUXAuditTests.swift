@@ -273,7 +273,7 @@ final class AppUXAuditTests: XCTestCase {
         defer { context.window.isHidden = true }
         XCTAssertNotNil(context.todayLabelText)
         let initial = try XCTUnwrap(initialFrames)
-        XCTAssertEqual(initial.count, 8)
+        XCTAssertEqual(initial.count, 9)
         XCTAssertEqual(rowFrames(in: context.viewController), initial)
     }
 
@@ -324,6 +324,7 @@ final class AppUXAuditTests: XCTestCase {
             "post-list-side-menu-check-in-button",
             "post-list-side-menu-notification-button",
             "post-list-side-menu-recent-visited-button",
+            "post-list-side-menu-read-later-button",
             "post-list-side-menu-search-button",
             "post-list-side-menu-probe-button",
             "post-list-side-menu-mail-button"
@@ -345,6 +346,37 @@ final class AppUXAuditTests: XCTestCase {
             .map { "\($0.key.replacingOccurrences(of: "post-list-side-menu-", with: "")):\(String(format: "%.1f", $0.value))" }
             .joined(separator: ", ")
         XCTAssertLessThan(spread, 0.5, "U35: 侧边栏菜单文字左边缘相差 \(String(format: "%.1f", spread))pt（\(detail)）")
+    }
+
+    /// 小屏加大字号时菜单放不下，应滚动菜单，而不是压扁上方的账号信息。
+    func testSideMenuScrollsInsteadOfSquashingAccountOnSmallScreen() throws {
+        let settings = AppTextSizeSettings.shared
+        let previousOffset = settings.pointOffset
+        defer { settings.setPointOffset(previousOffset) }
+        for offset in [0, AppTextSizeSettings.maximumPointOffset] {
+            settings.setPointOffset(offset)
+            let suite = "ux-audit-small-side-menu-\(UUID().uuidString)"
+            let menu = PostListSideMenuViewController(
+                currentAccountStore: CurrentAccountStore(userDefaults: UserDefaults(suiteName: suite)!, storageKey: "account"),
+                accountRefresher: UXAuditAccountRefresher(),
+                notificationClient: UXAuditNotificationClient()
+            )
+            let window = uxMakeWindow(root: menu)
+            defer { window.isHidden = true }
+            window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+            menu.show(animated: false)
+            window.layoutIfNeeded()
+
+            let views = uxDescendants(of: menu.view)
+            for identifier in ["post-list-side-menu-name-label", "post-list-side-menu-stats-label"] {
+                let label = try XCTUnwrap(views.first { $0.accessibilityIdentifier == identifier } as? UILabel)
+                XCTAssertGreaterThanOrEqual(label.bounds.height + 0.5, label.font.lineHeight, "\(identifier) offset=\(offset)")
+            }
+            let scroll = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "post-list-side-menu-scroll-view" } as? UIScrollView)
+            let settingsButton = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "post-list-side-menu-settings-button" })
+            XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+            XCTAssertLessThanOrEqual(settingsButton.frame.maxY, scroll.contentSize.height + 0.5)
+        }
     }
 
     // MARK: - U36 搜索结果不高亮关键词
@@ -631,6 +663,7 @@ private final class UXAuditPostListPresenter: PostListPresenterProtocol {
     func didTapCheckIn() {}
     func didTapNotification(url: URL) {}
     func didTapRecentVisited() {}
+    func didTapReadLater() {}
     func didTapHotList() {}
     func didTapUserDiscussions() {}
     func didTapUserComments() {}

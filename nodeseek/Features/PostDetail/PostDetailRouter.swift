@@ -17,7 +17,8 @@ class PostDetailRouter: PostDetailRouterProtocol {
     static func createModule(
         post: PostSummary? = nil,
         page: Int = 1,
-        initialAnchorID: String? = nil
+        initialAnchorID: String? = nil,
+        opensFromReadLater: Bool = false
     ) -> UIViewController {
         let router = PostDetailRouter()
         let interactor = PostDetailInteractor(
@@ -29,7 +30,8 @@ class PostDetailRouter: PostDetailRouterProtocol {
             interactor: interactor,
             router: router,
             initialPage: page,
-            visitedStore: VisitedPostStore.shared
+            visitedStore: VisitedPostStore.shared,
+            fallsBackToFirstPage: opensFromReadLater
         )
         
         interactor.presenter = presenter
@@ -41,6 +43,7 @@ class PostDetailRouter: PostDetailRouterProtocol {
             currentPage: page,
             initialAnchorID: initialAnchorID
         )
+        view.tracksReadLaterPage = opensFromReadLater
         
         presenter.setView(view)
         router.viewController = view

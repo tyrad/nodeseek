@@ -91,12 +91,18 @@ final class RecentVisitedPostCell: UITableViewCell {
     }
 
     func configure(record: VisitedPostRecord, visitedText: String) {
+        configure(postID: record.postID, title: record.title, avatarURL: record.avatarURL, detail: visitedText)
+    }
+
+    func configure(postID: String, title: String, avatarURL: URL?, detail: String, isDimmed: Bool = false) {
         titleLabel.font = AppTypography.font(basePointSize: 17)
-        representedPostID = record.postID
-        titleLabel.text = record.title
-        visitedLabel.text = visitedText
-        ImageLoad.url(record.avatarURL)
-            .toAvatar(requestID: record.postID)
+        titleLabel.textColor = isDimmed ? .secondaryLabel : ReadingColors.text
+        visitedLabel.font = AppTypography.font(.footnote)
+        representedPostID = postID
+        titleLabel.text = title
+        visitedLabel.text = detail
+        ImageLoad.url(avatarURL)
+            .toAvatar(requestID: postID)
             .into(avatarImageView)
     }
 }

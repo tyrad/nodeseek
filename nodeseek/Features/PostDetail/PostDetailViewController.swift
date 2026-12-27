@@ -217,6 +217,10 @@ class PostDetailViewController: UIViewController {
     let baseURL = NodeSeekSite.baseURL
     var currentPage: Int
     let initialPage: Int
+    /// 实际打开的起始页：一般等于 initialPage，记住的页不存在而退回时为第 1 页。
+    var openedPage: Int
+    /// 打开前列表给出的标题和头像；无权查看时页面只剩提示页的标题。
+    let initialHeaderContent: PostDetailHeaderContent?
     let wasOpenedFromInitialAnchor: Bool
     var currentHeaderContent: PostDetailHeaderContent?
     var authorRiskWarningPostID: String?
@@ -287,6 +291,11 @@ class PostDetailViewController: UIViewController {
     var memberFinder: any UserSearchLoading = NodeSeekUserContentClient()
     var memberLookupTask: Task<Void, Never>?
     var imageUploadTask: Task<Void, Never>?
+    var readLaterStore: ReadLaterStore = .shared
+    var readLaterSettings: ReadLaterSettings = .shared
+    let readLaterSwipe = ReadLaterSwipeCoordinator()
+    /// 离开时是否更新稍后阅读里记住的页码：从清单打开或本次刚加入时为 true。
+    var tracksReadLaterPage = false
     let initialContentRevealTimeout: TimeInterval = 0.6
 
     private(set) lazy var collectionList = PostDetailCollectionList(page: self)
@@ -655,6 +664,8 @@ class PostDetailViewController: UIViewController {
         let normalizedInitialPage = max(currentPage, 1)
         self.currentPage = normalizedInitialPage
         self.initialPage = normalizedInitialPage
+        self.openedPage = normalizedInitialPage
+        self.initialHeaderContent = initialHeader
         self.pendingInitialAnchorID = initialAnchorID
         self.wasOpenedFromInitialAnchor = initialAnchorID?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         self.accountRefresher = accountRefresher ?? CurrentAccountRefresher.shared
@@ -691,11 +702,13 @@ class PostDetailViewController: UIViewController {
             }
         }
         setupUI()
+        observeReadLaterBackgroundSave()
         presenter.viewDidLoad()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        readLaterSwipe.attach(to: navigationController)
         if restoreReplyFocusAfterPreview {
             restoreReplyFocusAfterPreview = false
             if !replyEditorContainer.isHidden { replyTextView.becomeFirstResponder() }
@@ -704,9 +717,16 @@ class PostDetailViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        saveReadLaterPage()
+        beginReadLaterSwipeIfNeeded()
         cancelPendingReplyStickers()
         loginCheckTask?.cancel()
         loginCheckTask = nil
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        readLaterSwipe.detach()
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -789,7 +809,7 @@ class PostDetailViewController: UIViewController {
 
         moreButton = UIBarButtonItem(
             image: UIImage(systemName: "ellipsis.circle"),
-            menu: UIMenu(children: [editAction, refreshAction, copyLinkAction, shareAction, browserAction])
+            menu: UIMenu(children: [editAction, makeReadLaterMenuElement(), refreshAction, copyLinkAction, shareAction, browserAction])
         )
         moreButton?.accessibilityLabel = AppL10n.text("更多")
 

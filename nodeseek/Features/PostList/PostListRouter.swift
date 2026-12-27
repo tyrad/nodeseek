@@ -130,6 +130,10 @@ class PostListRouter: PostListRouterProtocol {
         show(recentViewController)
     }
 
+    func navigateToReadLater() {
+        show(ReadLaterViewController())
+    }
+
     func navigateToHotList() {
         let hotListViewController = HotListViewController()
         hotListViewController.onSelectPost = { [weak self, weak hotListViewController] post in

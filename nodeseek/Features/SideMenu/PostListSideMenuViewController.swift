@@ -17,6 +17,7 @@ final class PostListSideMenuViewController: UIViewController {
     var onCheckInTapped: (() -> Void)?
     var onNotificationTapped: ((URL) -> Void)?
     var onRecentVisitedTapped: (() -> Void)?
+    var onReadLaterTapped: (() -> Void)?
     var onHotListTapped: (() -> Void)?
     var onUserDiscussionsTapped: (() -> Void)?
     var onUserCommentsTapped: (() -> Void)?
@@ -27,6 +28,9 @@ final class PostListSideMenuViewController: UIViewController {
     var onSettingsTapped: (() -> Void)?
     private let accountController: PostListSideMenuAccountController
     private let notificationClient: NodeSeekNotificationClientProtocol
+    private let readLaterSettings: ReadLaterSettings
+    private lazy var recentAboveReadLater = recentVisitedButton.bottomAnchor.constraint(equalTo: readLaterButton.topAnchor, constant: -8)
+    private lazy var recentAboveHotList = recentVisitedButton.bottomAnchor.constraint(equalTo: hotListButton.topAnchor, constant: -8)
     private let avatarLoader = AvatarImageLoader.shared
     private var notificationURL = NodeSeekSite.baseURL.appendingPathComponent("notification")
     private var notificationUnreadCount: NodeSeekNotificationUnreadCount?
@@ -140,6 +144,16 @@ final class PostListSideMenuViewController: UIViewController {
         return button
     }()
 
+    /// 按钮多于一屏时可以滚动，平时贴底显示。
+    private let menuScrollView: UIScrollView = {
+        let scrollView = UIScrollView()
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.accessibilityIdentifier = "post-list-side-menu-scroll-view"
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        return scrollView
+    }()
+
     private let settingsButton: UIButton = {
         let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("设置"), systemImageName: "gearshape")
         button.accessibilityIdentifier = "post-list-side-menu-settings-button"
@@ -161,6 +175,12 @@ final class PostListSideMenuViewController: UIViewController {
     private let recentVisitedButton: UIButton = {
         let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("最近浏览"), systemImageName: "clock.arrow.circlepath")
         button.accessibilityIdentifier = "post-list-side-menu-recent-visited-button"
+        return button
+    }()
+
+    private let readLaterButton: UIButton = {
+        let button = PostListSideMenuViewController.makeMenuButton(title: AppL10n.text("稍后阅读"), systemImageName: "eyeglasses")
+        button.accessibilityIdentifier = "post-list-side-menu-read-later-button"
         return button
     }()
 
@@ -198,8 +218,10 @@ final class PostListSideMenuViewController: UIViewController {
         currentAccountStore: CurrentAccountStore = .shared,
         accountRefresher: (any CurrentAccountRefreshing)? = nil,
         refreshMaxAge: TimeInterval = 60,
-        notificationClient: NodeSeekNotificationClientProtocol? = nil
+        notificationClient: NodeSeekNotificationClientProtocol? = nil,
+        readLaterSettings: ReadLaterSettings? = nil
     ) {
+        self.readLaterSettings = readLaterSettings ?? .shared
         self.notificationClient = notificationClient ?? NodeSeekNotificationClient()
         self.accountController = PostListSideMenuAccountController(
             currentAccountStore: currentAccountStore,
@@ -223,6 +245,11 @@ final class PostListSideMenuViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         setupUI()
+        updateReadLaterVisibility()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateReadLaterVisibility),
+            name: ReadLaterSettings.didChangeNotification, object: nil
+        )
         updateTextSize()
         NotificationCenter.default.addObserver(
             self, selector: #selector(updateTextSize),
@@ -250,6 +277,14 @@ final class PostListSideMenuViewController: UIViewController {
         mailButton.accessibilityValue = badge.map { AppL10n.format("%@ 封未读", $0) }
     }
 
+    /// 稍后阅读关闭时收起这一行，上下两行直接相接，不留空位。
+    @objc private func updateReadLaterVisibility() {
+        let isEnabled = readLaterSettings.isEnabled
+        readLaterButton.isHidden = !isEnabled
+        NSLayoutConstraint.deactivate([isEnabled ? recentAboveHotList : recentAboveReadLater])
+        NSLayoutConstraint.activate([isEnabled ? recentAboveReadLater : recentAboveHotList])
+    }
+
     /// 侧栏常驻首页，从侧栏进入设置改字号后返回需立即生效。
     @objc private func updateTextSize() {
         nameLabel.font = AppTypography.font(.headline)
@@ -258,7 +293,7 @@ final class PostListSideMenuViewController: UIViewController {
         [
             switchAccountButton, postsEntryButton, commentsEntryButton, favoritesEntryButton,
             newDiscussionButton, checkInButton, notificationButton, searchButton,
-            recentVisitedButton, hotListButton, probeButton, mailButton, settingsButton
+            recentVisitedButton, readLaterButton, hotListButton, probeButton, mailButton, settingsButton
         ].forEach { $0.setNeedsUpdateConfiguration() }
     }
 
@@ -288,9 +323,15 @@ final class PostListSideMenuViewController: UIViewController {
     private static let menuIconWidth: CGFloat = 28
 
     private static func fixedWidthMenuIcon(_ image: UIImage) -> UIImage {
-        let size = CGSize(width: max(menuIconWidth, image.size.width), height: image.size.height)
+        let size = CGSize(width: menuIconWidth, height: image.size.height)
+        // 眼镜这类图标比画布宽，等比缩小后再居中，否则会把文字往右顶。
+        let scale = min(1, menuIconWidth / image.size.width)
+        let iconSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let rendered = UIGraphicsImageRenderer(size: size).image { _ in
-            image.draw(at: CGPoint(x: (size.width - image.size.width) / 2, y: 0))
+            image.draw(in: CGRect(
+                x: (size.width - iconSize.width) / 2, y: (size.height - iconSize.height) / 2,
+                width: iconSize.width, height: iconSize.height
+            ))
         }
         // 保持模板渲染，未读时变红等着色逻辑照常生效
         return rendered.withRenderingMode(.alwaysTemplate)
@@ -414,6 +455,7 @@ final class PostListSideMenuViewController: UIViewController {
         checkInButton.addTarget(self, action: #selector(checkInButtonTapped), for: .touchUpInside)
         notificationButton.addTarget(self, action: #selector(notificationButtonTapped), for: .touchUpInside)
         recentVisitedButton.addTarget(self, action: #selector(recentVisitedButtonTapped), for: .touchUpInside)
+        readLaterButton.addTarget(self, action: #selector(readLaterButtonTapped), for: .touchUpInside)
         hotListButton.addTarget(self, action: #selector(hotListButtonTapped), for: .touchUpInside)
         probeButton.addTarget(self, action: #selector(probeButtonTapped), for: .touchUpInside)
         mailButton.addTarget(self, action: #selector(mailButtonTapped), for: .touchUpInside)
@@ -433,15 +475,17 @@ final class PostListSideMenuViewController: UIViewController {
         extensionEntryStackView.addArrangedSubview(postsEntryButton)
         extensionEntryStackView.addArrangedSubview(commentsEntryButton)
         extensionEntryStackView.addArrangedSubview(favoritesEntryButton)
-        sideMenuView.addSubview(newDiscussionButton)
-        sideMenuView.addSubview(checkInButton)
-        sideMenuView.addSubview(notificationButton)
-        sideMenuView.addSubview(searchButton)
-        sideMenuView.addSubview(recentVisitedButton)
-        sideMenuView.addSubview(hotListButton)
-        sideMenuView.addSubview(probeButton)
-        sideMenuView.addSubview(mailButton)
-        sideMenuView.addSubview(settingsButton)
+        sideMenuView.addSubview(menuScrollView)
+        menuScrollView.addSubview(newDiscussionButton)
+        menuScrollView.addSubview(checkInButton)
+        menuScrollView.addSubview(notificationButton)
+        menuScrollView.addSubview(searchButton)
+        menuScrollView.addSubview(recentVisitedButton)
+        menuScrollView.addSubview(readLaterButton)
+        menuScrollView.addSubview(hotListButton)
+        menuScrollView.addSubview(probeButton)
+        menuScrollView.addSubview(mailButton)
+        menuScrollView.addSubview(settingsButton)
 
         let sideMenuLeadingConstraint = sideMenuView.leadingAnchor.constraint(
             equalTo: view.leadingAnchor,
@@ -451,6 +495,14 @@ final class PostListSideMenuViewController: UIViewController {
         // 入口行默认与昵称左对齐；大字号下放不下时整行左移，而不是超出侧栏或压缩成省略号。
         let extensionEntryLeadingConstraint = extensionEntryStackView.leadingAnchor.constraint(equalTo: nameLabel.leadingAnchor)
         extensionEntryLeadingConstraint.priority = UILayoutPriority(700)
+
+        // 小屏放不下全部按钮时先压缩按钮高度，压到最低仍放不下才滚动。
+        let fitsOneScreen = menuScrollView.contentLayoutGuide.heightAnchor.constraint(
+            equalTo: menuScrollView.frameLayoutGuide.heightAnchor
+        )
+        fitsOneScreen.priority = UILayoutPriority(800)
+        // 空间不够时让菜单滚动，不能反过来压扁上方的账号信息。
+        [nameLabel, statsLabel].forEach { $0.setContentCompressionResistancePriority(.required, for: .vertical) }
 
         NSLayoutConstraint.activate([
             backdropView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -499,7 +551,7 @@ final class PostListSideMenuViewController: UIViewController {
 
             settingsButton.leadingAnchor.constraint(equalTo: sideMenuView.leadingAnchor, constant: SideMenuLayout.horizontalInset),
             settingsButton.trailingAnchor.constraint(equalTo: sideMenuView.trailingAnchor, constant: -SideMenuLayout.horizontalInset),
-            settingsButton.bottomAnchor.constraint(equalTo: sideMenuView.safeAreaLayoutGuide.bottomAnchor, constant: -18),
+            settingsButton.bottomAnchor.constraint(equalTo: menuScrollView.contentLayoutGuide.bottomAnchor),
             Self.menuButtonHeight(settingsButton),
 
             probeButton.leadingAnchor.constraint(equalTo: sideMenuView.leadingAnchor, constant: SideMenuLayout.horizontalInset),
@@ -514,8 +566,12 @@ final class PostListSideMenuViewController: UIViewController {
 
             recentVisitedButton.leadingAnchor.constraint(equalTo: sideMenuView.leadingAnchor, constant: SideMenuLayout.horizontalInset),
             recentVisitedButton.trailingAnchor.constraint(equalTo: sideMenuView.trailingAnchor, constant: -SideMenuLayout.horizontalInset),
-            recentVisitedButton.bottomAnchor.constraint(equalTo: hotListButton.topAnchor, constant: -8),
             Self.menuButtonHeight(recentVisitedButton),
+
+            readLaterButton.leadingAnchor.constraint(equalTo: sideMenuView.leadingAnchor, constant: SideMenuLayout.horizontalInset),
+            readLaterButton.trailingAnchor.constraint(equalTo: sideMenuView.trailingAnchor, constant: -SideMenuLayout.horizontalInset),
+            readLaterButton.bottomAnchor.constraint(equalTo: hotListButton.topAnchor, constant: -8),
+            Self.menuButtonHeight(readLaterButton),
 
             hotListButton.leadingAnchor.constraint(equalTo: sideMenuView.leadingAnchor, constant: SideMenuLayout.horizontalInset),
             hotListButton.trailingAnchor.constraint(equalTo: sideMenuView.trailingAnchor, constant: -SideMenuLayout.horizontalInset),
@@ -542,8 +598,15 @@ final class PostListSideMenuViewController: UIViewController {
             newDiscussionButton.bottomAnchor.constraint(equalTo: checkInButton.topAnchor, constant: -8),
             Self.menuButtonHeight(newDiscussionButton),
 
-            // 4 英寸屏放不下全部按钮时压缩按钮高度，不和顶部账号区重叠
-            newDiscussionButton.topAnchor.constraint(greaterThanOrEqualTo: extensionEntryStackView.bottomAnchor, constant: 12)
+            newDiscussionButton.topAnchor.constraint(greaterThanOrEqualTo: menuScrollView.contentLayoutGuide.topAnchor),
+
+            menuScrollView.leadingAnchor.constraint(equalTo: sideMenuView.leadingAnchor),
+            menuScrollView.trailingAnchor.constraint(equalTo: sideMenuView.trailingAnchor),
+            menuScrollView.topAnchor.constraint(equalTo: extensionEntryStackView.bottomAnchor, constant: 12),
+            menuScrollView.bottomAnchor.constraint(equalTo: sideMenuView.safeAreaLayoutGuide.bottomAnchor, constant: -18),
+            menuScrollView.contentLayoutGuide.widthAnchor.constraint(equalTo: menuScrollView.frameLayoutGuide.widthAnchor),
+            menuScrollView.contentLayoutGuide.heightAnchor.constraint(greaterThanOrEqualTo: menuScrollView.frameLayoutGuide.heightAnchor),
+            fitsOneScreen
         ])
     }
 
@@ -620,6 +683,11 @@ final class PostListSideMenuViewController: UIViewController {
     @objc private func recentVisitedButtonTapped() {
         hide(animated: true)
         onRecentVisitedTapped?()
+    }
+
+    @objc private func readLaterButtonTapped() {
+        hide(animated: true)
+        onReadLaterTapped?()
     }
 
     @objc private func hotListButtonTapped() {

@@ -201,7 +201,7 @@ struct AppNavigationLayoutTests {
 
         let loginButton = try #require(view.layoutTestButton(identifier: "me-login-button"))
         #expect(loginButton.isHidden == false)
-        for identifier in ["me-discussions-row", "me-comments-row", "me-collections-row", "me-check-in-row", "me-recent-row", "me-probe-row", "me-mail-row"] {
+        for identifier in ["me-discussions-row", "me-comments-row", "me-collections-row", "me-check-in-row", "me-recent-row", "me-read-later-row", "me-probe-row", "me-mail-row"] {
             #expect(view.layoutTestView(identifier: identifier) != nil)
         }
         #expect(view.layoutTestView(identifier: "me-probe-row")?.accessibilityLabel == "探针")

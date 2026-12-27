@@ -50,6 +50,7 @@ final class SpyPostListPresenter: PostListPresenterProtocol {
     private(set) var notificationUnreadCountUpdates: [NodeSeekNotificationUnreadCount] = []
     private(set) var didTapLoginCount = 0
     private(set) var didTapRecentVisitedCount = 0
+    private(set) var didTapReadLaterCount = 0
     private(set) var didTapHotListCount = 0
     private(set) var didTapSearchCount = 0
     private(set) var didTapNewDiscussionCount = 0
@@ -99,6 +100,10 @@ final class SpyPostListPresenter: PostListPresenterProtocol {
 
     func didTapLogin() {
         didTapLoginCount += 1
+    }
+
+    func didTapReadLater() {
+        didTapReadLaterCount += 1
     }
 
     func didTapRecentVisited() {

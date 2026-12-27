@@ -27,7 +27,7 @@ final class TabBarCustomizeViewController: UIViewController {
     private(set) var shownItems: [MainTabItem]
 
     private var availableItems: [MainTabItem] {
-        MainTabItem.allCases.filter { shownItems.contains($0) == false }
+        MainTabItem.allCases.filter { shownItems.contains($0) == false && settings.isAvailable($0) }
     }
 
     private var isFull: Bool {

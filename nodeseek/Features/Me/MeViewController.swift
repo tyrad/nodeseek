@@ -17,6 +17,7 @@ final class MeViewController: UIViewController {
     private let notificationClient: NodeSeekNotificationClientProtocol
     private let router = PostListRouter()
     private let visitedStore: VisitedPostStoreProtocol
+    private let readLaterSettings: ReadLaterSettings
 
     private var account = AccountResponse(displayName: AppL10n.text("游客"), isLoggedIn: false)
     private var profile: UserProfileRecord?
@@ -40,6 +41,7 @@ final class MeViewController: UIViewController {
     private let collectionsRow = MeListRowView(symbolName: "bookmark", title: AppL10n.text("我的收藏"))
     private let checkInRow = MeListRowView(symbolName: "checkmark.seal", title: AppL10n.text("每日签到"))
     private let recentRow = MeListRowView(symbolName: "clock.arrow.circlepath", title: AppL10n.text("最近浏览"))
+    private let readLaterRow = MeListRowView(symbolName: "eyeglasses", title: AppL10n.text("稍后阅读"))
     private let hotListRow = MeListRowView(symbolName: "flame", title: HotListL10n.text("热榜"))
     private let probeRow = MeListRowView(symbolName: "server.rack", title: AppL10n.text("探针"))
     private let mailRow = MeListRowView(symbolName: "envelope", title: SeekMailL10n.text("邮箱"))
@@ -50,12 +52,14 @@ final class MeViewController: UIViewController {
         client: NodeSeekUserContentClient? = nil,
         notificationClient: NodeSeekNotificationClientProtocol? = nil,
         visitedStore: VisitedPostStoreProtocol? = nil,
+        readLaterSettings: ReadLaterSettings? = nil,
         avatarView: MeProfileAvatarView? = nil
     ) {
         self.accountController = accountController ?? PostListSideMenuAccountController()
         self.client = client ?? NodeSeekUserContentClient()
         self.notificationClient = notificationClient ?? NodeSeekNotificationClient()
         self.visitedStore = visitedStore ?? VisitedPostStore.shared
+        self.readLaterSettings = readLaterSettings ?? .shared
         self.avatarView = avatarView ?? MeProfileAvatarView()
         super.init(nibName: nil, bundle: nil)
         title = AppL10n.text("我的")
@@ -73,6 +77,13 @@ final class MeViewController: UIViewController {
     /// 邮箱行右侧显示全部邮箱的未读数。
     @objc private func mailUnreadDidChange() {
         mailRow.setValue(SeekMailUnreadMonitor.badgeText(SeekMailUnreadMonitor.shared.totalUnread))
+    }
+
+    /// 稍后阅读行右侧显示篇数，没有时不显示；总开关关闭时整行收起。
+    @objc private func readLaterDidChange() {
+        readLaterRow.isHidden = !readLaterSettings.isEnabled
+        let count = ReadLaterStore.shared.records.count
+        readLaterRow.setValue(count == 0 ? nil : "\(count)")
     }
 
     override func viewDidLoad() {
@@ -96,6 +107,10 @@ final class MeViewController: UIViewController {
         )
         SeekMailUnreadMonitor.shared.start()
         mailUnreadDidChange()
+        for name in [ReadLaterStore.didChangeNotification, ReadLaterSettings.didChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(readLaterDidChange), name: name, object: nil)
+        }
+        readLaterDidChange()
         // 等本地账号快照确定卡片类型，避免先闪现可点击的游客布局。
         contentStack.isHidden = true
 
@@ -114,7 +129,7 @@ final class MeViewController: UIViewController {
     @objc private func appTextSizeDidChange() {
         profileCard.updateTextSize()
         sectionHeaderLabels.forEach { $0.font = AppTypography.font(.footnote) }
-        [checkInRow, discussionsRow, commentsRow, collectionsRow, recentRow, hotListRow, probeRow, mailRow].forEach { $0.updateTextSize() }
+        [checkInRow, discussionsRow, commentsRow, collectionsRow, recentRow, readLaterRow, hotListRow, probeRow, mailRow].forEach { $0.updateTextSize() }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -164,7 +179,7 @@ final class MeViewController: UIViewController {
         contentStack.addArrangedSubview(contentHeader)
         contentStack.setCustomSpacing(7, after: contentHeader)
         contentStack.addArrangedSubview(Self.makeGroup([discussionsRow, commentsRow, collectionsRow]))
-        contentStack.addArrangedSubview(Self.makeGroup([checkInRow, recentRow, hotListRow]))
+        contentStack.addArrangedSubview(Self.makeGroup([checkInRow, recentRow, readLaterRow, hotListRow]))
         let toolsHeader = makeSectionHeader(AppL10n.text("工具"))
         contentStack.addArrangedSubview(toolsHeader)
         contentStack.setCustomSpacing(7, after: toolsHeader)
@@ -198,6 +213,7 @@ final class MeViewController: UIViewController {
         collectionsRow.addTarget(self, action: #selector(collectionsTapped), for: .touchUpInside)
         checkInRow.addTarget(self, action: #selector(checkInTapped), for: .touchUpInside)
         recentRow.addTarget(self, action: #selector(recentTapped), for: .touchUpInside)
+        readLaterRow.addTarget(self, action: #selector(readLaterTapped), for: .touchUpInside)
         hotListRow.addTarget(self, action: #selector(hotListTapped), for: .touchUpInside)
         probeRow.addTarget(self, action: #selector(probeTapped), for: .touchUpInside)
         mailRow.addTarget(self, action: #selector(mailTapped), for: .touchUpInside)
@@ -206,6 +222,7 @@ final class MeViewController: UIViewController {
         collectionsRow.accessibilityIdentifier = "me-collections-row"
         checkInRow.accessibilityIdentifier = "me-check-in-row"
         recentRow.accessibilityIdentifier = "me-recent-row"
+        readLaterRow.accessibilityIdentifier = "me-read-later-row"
         hotListRow.accessibilityIdentifier = "me-hot-list-row"
         probeRow.accessibilityIdentifier = "me-probe-row"
         mailRow.accessibilityIdentifier = "me-mail-row"
@@ -401,6 +418,10 @@ final class MeViewController: UIViewController {
 
     @objc private func recentTapped() {
         router.navigateToRecentVisitedPosts(visitedStore: visitedStore)
+    }
+
+    @objc private func readLaterTapped() {
+        router.navigateToReadLater()
     }
 
     @objc private func hotListTapped() {

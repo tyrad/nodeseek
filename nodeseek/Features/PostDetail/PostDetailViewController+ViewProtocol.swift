@@ -233,6 +233,8 @@ extension PostDetailViewController: PostDetailViewProtocol {
         displayMode = .content
         hasRenderedDetailContent = true
         currentPage = max(1, detail.page)
+        // 记住的页已不存在、退回第 1 页时，进入提示、复制和分享的链接都改用实际打开的页。
+        if tracksReadLaterPage, !hasJumpedCommentPage, currentPage < openedPage { openedPage = currentPage }
         comments = detail.comments
         loadedCommentPageRanges = [currentPage: 0..<comments.count]
         pagination = detail.pagination

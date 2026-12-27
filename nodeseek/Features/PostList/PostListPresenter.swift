@@ -118,6 +118,10 @@ class PostListPresenter: PostListPresenterProtocol {
         router.navigateToNotification(notificationURL: url)
     }
 
+    func didTapReadLater() {
+        router.navigateToReadLater()
+    }
+
     func didTapRecentVisited() {
         router.navigateToRecentVisitedPosts(visitedStore: visitedStore)
     }

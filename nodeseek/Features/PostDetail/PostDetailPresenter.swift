@@ -186,6 +186,10 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
     private let router: PostDetailRouterProtocol
     private let visitedStore: VisitedPostStoreProtocol
     private let discussionEditor: NodeSeekDiscussionEditing
+    /// 从稍后阅读打开时，记住的页可能因评论被删而不存在，允许退回第 1 页。
+    private let fallsBackToFirstPage: Bool
+    /// 已退回第 1 页时，记着原来要打开的页码。
+    private var missingSavedPage: Int?
     private var isChangingPin = false
     private var isLoadingEditablePost = false
     /// 右上角刷新回到的页码：默认是进入详情时的页码，跳页后改为跳到的页。
@@ -217,8 +221,10 @@ class PostDetailPresenter: PostDetailPresenterProtocol {
         router: PostDetailRouterProtocol,
         initialPage: Int = 1,
         visitedStore: VisitedPostStoreProtocol = EmptyVisitedPostStore(),
-        discussionEditor: NodeSeekDiscussionEditing = WebViewNodeSeekDiscussionSubmitter()
+        discussionEditor: NodeSeekDiscussionEditing = WebViewNodeSeekDiscussionSubmitter(),
+        fallsBackToFirstPage: Bool = false
     ) {
+        self.fallsBackToFirstPage = fallsBackToFirstPage
         self.interactor = interactor
         self.router = router
         self.visitedStore = visitedStore
@@ -741,6 +747,7 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
     }
 
     func didLoadPostDetail(_ response: PostDetailResponse) {
+        if response.detail.isRestricted, fallBackToFirstPageIfNeeded() { return }
         if let stalePage = staleInFlightPage, activeCommentPageRequest == nil {
             let loaded = max(1, response.detail.page)
             if loaded == stalePage, loaded != currentPage {
@@ -771,6 +778,8 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
 
         currentPage = handling.renderedDetail.page
         currentDetail = handling.renderedDetail
+        // 已读到内容，之后再要求登录也不该回到那个不存在的页。
+        if !response.detail.isRestricted { missingSavedPage = nil }
         currentDetail?.ownerPinnedCommentIDs = response.detail.ownerPinnedCommentIDs
         nextCommentPage = handling.renderedDetail.pagination?.nextPage
         fallbackFavoriteCollectedState = handling.renderedDetail.isFavoriteCollected
@@ -892,7 +901,25 @@ extension PostDetailPresenter: PostDetailInteractorOutput {
         return CommentPageReplaceResult(detail: detail, usedFallback: true)
     }
 
+    /// 站点对不存在的页和无权查看的帖子都回同样的提示页，分不开；先改载第 1 页，仍看不了再照常提示。
+    private func fallBackToFirstPageIfNeeded() -> Bool {
+        guard fallsBackToFirstPage, currentDetail == nil, missingSavedPage == nil, reloadPage > 1 else { return false }
+        AppLog.info(.postDetail, "记住的评论页打不开，改为加载第 1 页: page=\(reloadPage)")
+        missingSavedPage = reloadPage
+        reloadPage = 1
+        currentPage = 1
+        interactor.loadPostDetail(page: 1)
+        return true
+    }
+
     func didRequireLogin(message: String) {
+        if fallBackToFirstPageIfNeeded() { return }
+        // 第 1 页也要登录，说明不是页码的问题；登录后刷新仍回到原来的页。
+        if let page = missingSavedPage {
+            missingSavedPage = nil
+            reloadPage = page
+            currentPage = page
+        }
         activeCommentPageRequest = nil
         nextCommentPage = nil
         commentPageTracker.reset()

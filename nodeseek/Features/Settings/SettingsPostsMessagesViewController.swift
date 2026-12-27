@@ -4,22 +4,26 @@ import UIKit
 final class SettingsPostsMessagesViewController: UITableViewController {
     private enum Section: Int, CaseIterable {
         case posts
+        case readLater
         case messages
     }
 
     private let signatureDisplaySettings: PostSignatureDisplaySettings
     private let replyPaginationSettings: ReplyPaginationDisplaySettings
+    private let readLaterSettings: ReadLaterSettings
     private let clipboardSettings: ClipboardLinkSettings
     private let peerReadSettings: DirectMessagePeerReadSettings
 
     init(
         signatureDisplaySettings: PostSignatureDisplaySettings = .shared,
         replyPaginationSettings: ReplyPaginationDisplaySettings = .shared,
+        readLaterSettings: ReadLaterSettings = .shared,
         clipboardSettings: ClipboardLinkSettings = .shared,
         peerReadSettings: DirectMessagePeerReadSettings = .shared
     ) {
         self.signatureDisplaySettings = signatureDisplaySettings
         self.replyPaginationSettings = replyPaginationSettings
+        self.readLaterSettings = readLaterSettings
         self.clipboardSettings = clipboardSettings
         self.peerReadSettings = peerReadSettings
         super.init(style: .insetGrouped)
@@ -39,17 +43,37 @@ final class SettingsPostsMessagesViewController: UITableViewController {
     override func numberOfSections(in tableView: UITableView) -> Int { Section.allCases.count }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        Section(rawValue: section) == .posts ? 3 : 1
+        switch Section(rawValue: section) {
+        case .posts: return 3
+        // 总开关打开后才有侧滑子开关。
+        case .readLater: return readLaterSettings.isEnabled ? 2 : 1
+        default: return 1
+        }
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        SettingsL10n.text(Section(rawValue: section) == .posts ? "帖子" : "私信")
+        switch Section(rawValue: section) {
+        case .posts: return SettingsL10n.text("帖子")
+        case .readLater: return SettingsL10n.text("稍后阅读")
+        default: return SettingsL10n.text("私信")
+        }
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = makeCell(at: indexPath)
         AppTypography.applyTextSize(to: cell)
         return cell
+    }
+
+    private func setReadLaterEnabled(_ isEnabled: Bool) {
+        guard isEnabled != readLaterSettings.isEnabled else { return }
+        readLaterSettings.isEnabled = isEnabled
+        let swipeRow = [IndexPath(row: 1, section: Section.readLater.rawValue)]
+        if isEnabled {
+            tableView.insertRows(at: swipeRow, with: .fade)
+        } else {
+            tableView.deleteRows(at: swipeRow, with: .fade)
+        }
     }
 
     private func makeCell(at indexPath: IndexPath) -> UITableViewCell {
@@ -79,6 +103,24 @@ final class SettingsPostsMessagesViewController: UITableViewController {
                 identifier: "settings-clipboard-link-cell",
                 switchIdentifier: "settings-clipboard-link-switch"
             ) { [clipboardSettings] in clipboardSettings.isEnabled = $0 }
+        case (.readLater, 0):
+            return SettingsCells.toggle(
+                SettingsL10n.text("开启稍后阅读"),
+                detail: SettingsL10n.text("没看完的帖子先存下来，下次接着看。"),
+                symbol: "eyeglasses",
+                isOn: readLaterSettings.isEnabled,
+                identifier: "settings-read-later-cell",
+                switchIdentifier: "settings-read-later-switch"
+            ) { [weak self] in self?.setReadLaterEnabled($0) }
+        case (.readLater, _):
+            return SettingsCells.toggle(
+                SettingsL10n.text("侧滑返回时加入"),
+                detail: SettingsL10n.text("右滑返回时，把手指拖到右下角松开。"),
+                symbol: "hand.draw",
+                isOn: readLaterSettings.addsOnSwipeBack,
+                identifier: "settings-read-later-swipe-cell",
+                switchIdentifier: "settings-read-later-swipe-switch"
+            ) { [readLaterSettings] in readLaterSettings.addsOnSwipeBack = $0 }
         default:
             return SettingsCells.toggle(
                 SettingsL10n.text("显示对方未读"),

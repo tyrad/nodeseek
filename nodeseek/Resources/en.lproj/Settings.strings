@@ -27,6 +27,11 @@
 "私信" = "Messages";
 "显示帖子签名" = "Show Post Signatures";
 "主帖下方显示回复页码" = "Show Reply Pages Below Post";
+"稍后阅读" = "Read Later";
+"开启稍后阅读" = "Enable Read Later";
+"没看完的帖子先存下来，下次接着看。" = "Save unfinished posts and pick up where you left off.";
+"侧滑返回时加入" = "Add When Swiping Back";
+"右滑返回时，把手指拖到右下角松开。" = "Swipe back, drag to the bottom-right corner, and let go.";
 "显示对方未读" = "Show Unread by Recipient";
 "深色模式" = "Dark Mode";
 "图片变暗" = "Dim Images";

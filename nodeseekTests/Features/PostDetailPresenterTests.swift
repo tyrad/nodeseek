@@ -10,6 +10,53 @@ import UIKit
 
 @MainActor
 struct PostDetailPresenterTests {
+    @Test func missingSavedPageFallsBackToFirstPageOnce() {
+        let interactor = SpyPostDetailInteractor()
+        let presenter = PostDetailPresenter(
+            interactor: interactor, router: SpyPostDetailRouter(), initialPage: 9, fallsBackToFirstPage: true
+        )
+        presenter.viewDidLoad()
+        presenter.didRequireLogin(message: "需要登录")
+        #expect(interactor.loadedPages == [9, 1])
+
+        // 第 1 页也要登录：停下来提示，登录后刷新仍去第 9 页。
+        presenter.didRequireLogin(message: "需要登录")
+        #expect(interactor.loadedPages == [9, 1])
+        presenter.refreshInitialPage()
+        #expect(interactor.loadedPages == [9, 1, 9])
+    }
+
+    @Test func restrictedSavedPageFallsBackAndForgetsMissingPageAfterSuccess() {
+        let interactor = SpyPostDetailInteractor()
+        let presenter = PostDetailPresenter(
+            interactor: interactor, router: SpyPostDetailRouter(), initialPage: 9, fallsBackToFirstPage: true
+        )
+        func detail(page: Int, restricted: Bool) -> PostDetail {
+            PostDetail(
+                id: "1", title: "测试帖子", authorName: "楼主", avatarURL: nil, metadataText: nil,
+                contentHTML: "<p>正文</p>", isRestricted: restricted, comments: [], page: page
+            )
+        }
+        presenter.viewDidLoad()
+        // 已登录时，不存在的页会解析成受限提示页。
+        presenter.didLoadPostDetail(PostDetailResponse(detail: detail(page: 9, restricted: true)))
+        #expect(interactor.loadedPages == [9, 1])
+
+        presenter.didLoadPostDetail(PostDetailResponse(detail: detail(page: 1, restricted: false)))
+        // 读到内容后再要求登录，刷新仍是第 1 页，不回到不存在的第 9 页。
+        presenter.didRequireLogin(message: "需要登录")
+        presenter.refreshInitialPage()
+        #expect(interactor.loadedPages == [9, 1, 1])
+    }
+
+    @Test func missingPageDoesNotFallBackFromOtherEntries() {
+        let interactor = SpyPostDetailInteractor()
+        let presenter = PostDetailPresenter(interactor: interactor, router: SpyPostDetailRouter(), initialPage: 9)
+        presenter.viewDidLoad()
+        presenter.didRequireLogin(message: "需要登录")
+        #expect(interactor.loadedPages == [9])
+    }
+
     @Test func loginCloseReloadsPostDetail() {
         let interactor = SpyPostDetailInteractor()
         let router = SpyPostDetailRouter()

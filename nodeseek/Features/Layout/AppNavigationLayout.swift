@@ -34,6 +34,7 @@ enum MainTabItem: String, CaseIterable {
     case home
     case notification
     case recent
+    case readLater
     case hot
     case discussions
     case collections
@@ -53,6 +54,7 @@ enum MainTabItem: String, CaseIterable {
         case .home: return AppL10n.text("首页")
         case .notification: return AppL10n.text("通知")
         case .recent: return AppL10n.text("最近浏览")
+        case .readLater: return AppL10n.text("稍后阅读")
         case .hot: return HotListL10n.text("热榜")
         case .discussions: return AppL10n.text("我的帖子")
         case .collections: return AppL10n.text("我的收藏")
@@ -69,6 +71,7 @@ enum MainTabItem: String, CaseIterable {
         case .home: return "house"
         case .notification: return "bell"
         case .recent: return "clock"
+        case .readLater: return "eyeglasses"
         case .hot: return "flame"
         case .discussions: return "doc.text"
         case .collections: return "star"
@@ -145,7 +148,13 @@ final class AppNavigationLayoutSettings {
         guard let rawValues = userDefaults.stringArray(forKey: Keys.tabItems) else {
             return MainTabItem.defaultItems
         }
-        return MainTabItem.normalized(rawValues.compactMap(MainTabItem.init(rawValue:)))
+        // 稍后阅读关闭时只是不显示，保存的组合不动，重新打开后回到原位。
+        return MainTabItem.normalized(rawValues.compactMap(MainTabItem.init(rawValue:)).filter(isAvailable))
+    }
+
+    /// 可以放进底部栏的入口；稍后阅读关闭时不提供。
+    func isAvailable(_ item: MainTabItem) -> Bool {
+        item != .readLater || ReadLaterSettings(userDefaults: userDefaults).isEnabled
     }
 
     func setTabItems(_ items: [MainTabItem]) {

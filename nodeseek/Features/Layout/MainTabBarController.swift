@@ -20,6 +20,7 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
     private let visitedStore: VisitedPostStoreProtocol
     private var unreadCountObserver: NSObjectProtocol?
     private var tabItemsObserver: NSObjectProtocol?
+    private var readLaterObserver: NSObjectProtocol?
     private var latestUnreadCount: NodeSeekNotificationUnreadCount?
     /// 底部栏展开和发帖按钮出现共用的动画参数，两者同时开始、同时到位。
     enum HomeBarExpansion {
@@ -62,6 +63,9 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
         }
         if let tabItemsObserver {
             NotificationCenter.default.removeObserver(tabItemsObserver)
+        }
+        if let readLaterObserver {
+            NotificationCenter.default.removeObserver(readLaterObserver)
         }
     }
 
@@ -396,6 +400,8 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
                 Self.pushPostDetail(post: PostListRouter.postSummary(from: record), page: 1, anchorID: nil, from: viewController)
             }
             return viewController
+        case .readLater:
+            return ReadLaterViewController()
         case .hot:
             let viewController = HotListViewController()
             viewController.onSelectPost = { [weak viewController] post in
@@ -433,6 +439,13 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
             forName: AppNavigationLayoutSettings.tabItemsDidChangeNotification,
             object: layoutSettings,
             queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.applyTabItems(self.layoutSettings.tabItems)
+        }
+        // 稍后阅读总开关变化时，底部栏里的入口跟着出现或收起。
+        readLaterObserver = NotificationCenter.default.addObserver(
+            forName: ReadLaterSettings.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
             self.applyTabItems(self.layoutSettings.tabItems)

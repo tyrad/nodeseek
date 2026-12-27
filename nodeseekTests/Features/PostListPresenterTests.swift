@@ -283,6 +283,12 @@ struct PostListPresenterTests {
         #expect(router.recentVisitedStore === visitedStore)
     }
 
+    @Test func tappingReadLaterRoutesToReadLater() {
+        let router = SpyPostListRouter()
+        makePresenter(router: router).didTapReadLater()
+        #expect(router.navigateToReadLaterCount == 1)
+    }
+
     @Test func tappingHotListRoutesToHotList() {
         let router = SpyPostListRouter()
         let presenter = makePresenter(router: router)
@@ -573,6 +579,7 @@ private actor StubNotificationUnreadCountInteractor: PostListNotificationUnreadC
 
 @MainActor
 private final class SpyPostListRouter: PostListRouterProtocol {
+    private(set) var navigateToReadLaterCount = 0
     var selectedPost: PostSummary?
     var selectedPage: Int?
     var selectedAnchorID: String?
@@ -635,6 +642,10 @@ private final class SpyPostListRouter: PostListRouterProtocol {
 
     func navigateToRecentVisitedPosts(visitedStore: VisitedPostStoreProtocol) {
         recentVisitedStore = visitedStore
+    }
+
+    func navigateToReadLater() {
+        navigateToReadLaterCount += 1
     }
 
     func navigateToUserDiscussions() {

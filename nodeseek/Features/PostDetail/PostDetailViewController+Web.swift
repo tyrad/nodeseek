@@ -314,7 +314,7 @@ extension PostDetailViewController {
 
     /// 提示行显示的起始页：跳页前是进入时的页码，跳页后是当前已加载的第一页。
     var entryHintPage: Int {
-        guard hasJumpedCommentPage else { return initialPage }
+        guard hasJumpedCommentPage else { return openedPage }
         return loadedCommentPageRanges.keys.min() ?? currentPage
     }
 
@@ -414,7 +414,7 @@ extension PostDetailViewController {
 
     func resolvedDetailURL() -> URL? {
         if let postID = currentHeaderContent?.postID, postID.isEmpty == false {
-            return NodeSeekSite.postURL(id: postID, page: initialPage)
+            return NodeSeekSite.postURL(id: postID, page: openedPage)
         }
 
         return sourcePostURL
