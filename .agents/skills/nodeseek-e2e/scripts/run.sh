@@ -86,8 +86,12 @@ settings='{}'
 if [[ -e $config || -n ${E2E_CONFIG_FILE:-} ]]; then
   settings=$(jq -ce 'select(type == "object")' "$config") || { echo "无法读取本机 E2E 配置 $config" >&2; exit 2; }
 fi
-if [[ -z ${E2E_ENV_FILE:-} && -z ${DEEPSEEK_API_KEY:-} && -z ${OPENAI_API_KEY:-} ]]; then
-  E2E_ENV_FILE=$(jq -r '.modelEnvFile // .envFile // empty' <<<"$settings")
+if [[ -z ${E2E_ENV_FILE:-} ]]; then
+  # 独立指定的模型文件优先于终端继承的其他服务商密钥。
+  E2E_ENV_FILE=$(jq -r '.modelEnvFile // empty' <<<"$settings")
+  if [[ -z $E2E_ENV_FILE && -z ${DEEPSEEK_API_KEY:-} && -z ${OPENAI_API_KEY:-} ]]; then
+    E2E_ENV_FILE=$(jq -r '.envFile // empty' <<<"$settings")
+  fi
   export E2E_ENV_FILE
 fi
 if [[ $profile != gesture ]]; then node "$tool_dir/api-key.mjs"; fi
