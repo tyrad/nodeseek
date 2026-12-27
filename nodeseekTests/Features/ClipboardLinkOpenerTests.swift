@@ -195,6 +195,13 @@ struct ClipboardLinkOpenerTests {
         let toast = BottomToast.show("提示", style: .info, in: ClipboardLinkPrompt.visiblePageView(in: navigation))
         window.layoutIfNeeded()
 
+        // 系统粘贴控件首次布局时可能还没有固有宽度，此时也要有可点的区域。
+        let paste = try #require(banner.subviews.flatMap(\.subviews).first {
+            $0.accessibilityIdentifier == "clipboard-link-paste"
+        })
+        #expect(paste.bounds.width >= 44)
+        #expect(paste.bounds.height >= 44)
+
         let tabBarTop = tabs.tabBar.convert(tabs.tabBar.bounds, to: window).minY
         // 入场动画会临时改变 frame，用 center 和 bounds 计算最终位置。
         #expect(banner.center.y + banner.bounds.height / 2 <= tabBarTop - 60)

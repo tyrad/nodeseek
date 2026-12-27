@@ -166,6 +166,8 @@ final class ClipboardLinkPrompt: UIView {
         let paste = pasteButton()
         paste.accessibilityIdentifier = "clipboard-link-paste"
         paste.setContentCompressionResistancePriority(.required, for: .horizontal)
+        // UIPasteControl 首次布局时固有宽度可能为 0，先为「粘贴」留出空间。
+        paste.widthAnchor.constraint(greaterThanOrEqualToConstant: 68).isActive = true
         paste.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         row.addArrangedSubview(paste)
     }
