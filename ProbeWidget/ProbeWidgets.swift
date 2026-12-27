@@ -30,19 +30,20 @@ struct ProbeDigestProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: ProbeScopeIntent, in context: Context) async -> ProbeDigestEntry {
         if context.isPreview { return sample() }
-        return await entry(for: configuration, refreshKomari: false)
+        return await entry(for: configuration, forceRefresh: false)
     }
 
     func timeline(for configuration: ProbeScopeIntent, in context: Context) async -> Timeline<ProbeDigestEntry> {
-        let entry = await entry(for: configuration, refreshKomari: true)
+        let entry = await entry(for: configuration, forceRefresh: true)
         return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(ProbeWidgetLoader.refreshInterval)))
     }
 
-    private func entry(for configuration: ProbeScopeIntent, refreshKomari: Bool) async -> ProbeDigestEntry {
+    private func entry(for configuration: ProbeScopeIntent, forceRefresh: Bool) async -> ProbeDigestEntry {
         let now = Date()
-        let data = await ProbeWidgetSource.load(instanceID: configuration.probe?.id, now: now, refreshKomari: refreshKomari)
         let task = configuration.latency?.task
         let matches = configuration.probe == nil || configuration.probe?.id == task?.instanceID
+        let data = await ProbeWidgetSource.load(instanceID: configuration.probe?.id, now: now, forceRefresh: forceRefresh,
+                                                selection: matches && task?.nodeID == nil ? task : nil)
         return ProbeDigestEntry(date: now, data: data, digest: ProbeWidgetDigest(entries: data.entries, now: now),
                                 selectionID: matches ? task?.id : nil)
     }
@@ -109,18 +110,21 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
 
     func snapshot(for configuration: ProbeServerIntent, in context: Context) async -> ProbeServerEntry {
         if context.isPreview { return ProbeWidgetSample.serverEntry }
-        return await entry(for: configuration, withTrend: false)
+        return await entry(for: configuration, forTimeline: false)
     }
 
     func timeline(for configuration: ProbeServerIntent, in context: Context) async -> Timeline<ProbeServerEntry> {
-        let entry = await entry(for: configuration, withTrend: true)
+        let entry = await entry(for: configuration, forTimeline: true)
         return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(ProbeWidgetLoader.refreshInterval)))
     }
 
-    private func entry(for configuration: ProbeServerIntent, withTrend: Bool) async -> ProbeServerEntry {
+    private func entry(for configuration: ProbeServerIntent, forTimeline: Bool) async -> ProbeServerEntry {
         let now = Date()
         let picked = configuration.server
-        let data = await ProbeWidgetSource.load(instanceID: picked?.instanceID, now: now, refreshKomari: withTrend)
+        let task = configuration.latency?.task
+        let matches = picked != nil && picked?.instanceID == task?.instanceID && picked.flatMap { ProbeWidgetLink(entryID: $0.id)?.nodeID } == task?.nodeID
+        let data = await ProbeWidgetSource.load(instanceID: picked?.instanceID, now: now, forceRefresh: forTimeline,
+                                                selection: matches ? task : nil)
         guard data.state == .ready, let first = data.entries.first else {
             return ProbeServerEntry(date: now, state: .noData(data), updatedAt: nil, trend: [])
         }
@@ -133,11 +137,11 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
         } else {
             entry = first
         }
-        let trend = withTrend && !entry.isStale
+        let trend = forTimeline && !entry.isStale && Date().timeIntervalSince(now) < 4
             ? await ProbeWidgetSource.cpuTrend(instanceID: entry.instanceID, nodeID: entry.server.node.id)
             : []
         let latency = picked == nil ? nil : entry.widgetLatency(selectionID: configuration.latency?.task?.id)
-        return ProbeServerEntry(date: now, state: .ready(entry), updatedAt: data.updatedAt, trend: trend,
+        return ProbeServerEntry(date: now, state: .ready(entry), updatedAt: entry.updatedAt, trend: trend,
                                 latency: latency)
     }
 }

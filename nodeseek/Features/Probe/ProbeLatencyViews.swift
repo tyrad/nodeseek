@@ -97,6 +97,7 @@ final class ProbeLatencyDetailView: UIStackView {
     private var displayed: [ProbeLatency] = []
     private var isDimmed = false
     private var isCurrent = false
+    private var isInterval = false
     private var showsAverage = true
 
     override init(frame: CGRect) {
@@ -115,13 +116,14 @@ final class ProbeLatencyDetailView: UIStackView {
         displayed = tasks
         arrangedSubviews.forEach { $0.removeFromSuperview() }
         guard !tasks.isEmpty else { return }
+        isInterval = tasks.first?.isInterval == true
         isCurrent = tasks.first?.currentRound != nil
         showsAverage = !isCurrent || tasks.contains { $0.average != nil }
 
         let title = ProbeStyle.label(AppTypography.font(exactPointSize: 16, weight: .semibold))
         title.text = NSLocalizedString("延迟监测", tableName: "Probe", comment: "")
         let period = ProbeStyle.label(AppTypography.font(exactPointSize: 11), .secondaryLabel)
-        period.text = isCurrent ? "ms" : NSLocalizedString("近 1 小时 · ms", tableName: "Probe", comment: "")
+        period.text = isCurrent ? "ms" : NSLocalizedString(isInterval ? "近 24 小时 · ms" : "近 1 小时 · ms", tableName: "Probe", comment: "")
         addArrangedSubview(UIStackView(arrangedSubviews: [title, UIView(), period]))
         addArrangedSubview(row(nil))
         for task in tasks {
@@ -142,7 +144,7 @@ final class ProbeLatencyDetailView: UIStackView {
         let latest = ProbeStyle.label(ProbeStyle.digits(15, .semibold), lines: 0)
         let average = ProbeStyle.label(ProbeStyle.digits(13), lines: 0)
         let failure = ProbeStyle.label(ProbeStyle.digits(13), lines: 0)
-        let values = showsAverage ? [latest, average, failure] : [latest, failure]
+        let values = isInterval ? [latest, average] : showsAverage ? [latest, average, failure] : [latest, failure]
         let row = UIStackView(arrangedSubviews: [labels] + values)
         row.alignment = .center
         row.spacing = 4
@@ -150,8 +152,8 @@ final class ProbeLatencyDetailView: UIStackView {
             label.textAlignment = effectiveUserInterfaceLayoutDirection == .rightToLeft ? .left : .right
             label.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: label === latest ? 0.24 : 0.21).isActive = true
         }
-        let lastTitle = NSLocalizedString(isCurrent ? "本次延迟" : "最近成功", tableName: "Probe", comment: "")
-        let averageTitle = NSLocalizedString(isCurrent ? "抽样均值" : "平均", tableName: "Probe", comment: "")
+        let lastTitle = NSLocalizedString(isInterval ? "最近区间" : isCurrent ? "本次延迟" : "最近成功", tableName: "Probe", comment: "")
+        let averageTitle = NSLocalizedString(isInterval ? "样本均值" : isCurrent ? "抽样均值" : "平均", tableName: "Probe", comment: "")
         let failureTitle = NSLocalizedString(isCurrent ? "丢包率" : "失败率", tableName: "Probe", comment: "")
         guard let task else {
             for label in [name, latest, average, failure] {
@@ -181,7 +183,7 @@ final class ProbeLatencyDetailView: UIStackView {
         row.isAccessibilityElement = true
         var spoken = [task.name, task.type, lastTitle, task.latestWithUnit]
         if showsAverage { spoken += [averageTitle, average.text] }
-        spoken += [failureTitle, failure.text]
+        if !isInterval { spoken += [failureTitle, failure.text] }
         row.accessibilityLabel = spoken.compactMap { $0 }.joined(separator: ", ")
         return row
     }

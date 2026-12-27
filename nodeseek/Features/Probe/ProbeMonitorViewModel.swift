@@ -2,6 +2,15 @@ import UIKit
 
 extension ProbeFetchError {
     func message(forAdapter adapterID: String? = nil) -> String {
+        if adapterID == "nezha" {
+            switch self {
+            case .privateSite:
+                return NSLocalizedString("此面板需要登录。仅哪吒 V2 支持使用 API Token。", tableName: "Probe", comment: "")
+            case .unauthorized:
+                return NSLocalizedString("API Token 无效或已撤销，请重新验证。", tableName: "Probe", comment: "")
+            default: break
+            }
+        }
         if adapterID == "komari" {
             switch self {
             case .privateSite:
@@ -15,6 +24,8 @@ extension ProbeFetchError {
         switch self {
         case .privateSite: return AppL10n.text("面板未对游客公开，无法读取。请在面板后台开启公开访问（Komari 为关闭“私有站点”）。")
         case .unauthorized: return AppL10n.text("面板拒绝访问，可能未对游客公开。")
+        case .upgradeFailed: return NSLocalizedString("请检查面板的 WebSocket 转发设置。", tableName: "Probe", comment: "")
+        case .forbidden: return NSLocalizedString("请授予 API Token 清单读取权限。", tableName: "Probe", comment: "")
         case .credentialUnavailable:
             return NSLocalizedString("无法读取或更新本机探针凭据，请重试。", tableName: "Probe", comment: "")
         case .humanVerification: return AppL10n.text("面板开启了人机验证，App 无法读取。请在面板后台关闭人机验证。")
@@ -105,6 +116,7 @@ final class ProbeMonitorViewModel {
     private(set) var selectedInstanceID: UUID?
     /// key 为 entry.id，值为最近一小时的 CPU 百分比。
     private(set) var trends: [String: [Double]] = [:]
+    private var latencyTasks = Set<String>()
     private var trendTasks: Set<String> = []
     private var refreshTask: Task<Void, Never>?
     private var needsWidgetReload = true
@@ -160,18 +172,19 @@ final class ProbeMonitorViewModel {
         let date = now()
         return instances.map { instance in
             let state = states[instance.id]
-            let hasError = state?.lastError != nil
+            let hasError = state?.lastError != nil || instance.nezhaFailure != nil
+            let items = entries.filter { $0.instanceID == instance.id }
             let updated: String
             if hasError {
                 updated = AppL10n.text("连接失败")
-            } else if let fetched = state?.snapshot?.fetchedAt {
-                updated = ProbeFormat.relative(fetched, now: date)
+            } else if let snapshot = state?.snapshot {
+                updated = ProbeFormat.relative(snapshot.updatedAt(in: items), now: date)
             } else {
                 updated = isRefreshing ? AppL10n.text("加载中") : AppL10n.text("尚未加载")
             }
-            let items = entries.filter { $0.instanceID == instance.id }
             let averages = ProbeResourceAverages(entries: items)
-            let typeName = ProbeAdapterRegistry.shared.engine(id: instance.adapterID)?.spec.name ?? instance.adapterID
+            let typeName = instance.adapterID == "nezha" ? NSLocalizedString("哪吒", tableName: "Probe", comment: "")
+                : ProbeAdapterRegistry.shared.engine(id: instance.adapterID)?.spec.name ?? instance.adapterID
             let host = instance.baseURL.host ?? ""
             let subtitle = host.isEmpty || host == instance.name.lowercased() ? typeName : "\(typeName) · \(host)"
             return ProbeCard(
@@ -204,14 +217,10 @@ final class ProbeMonitorViewModel {
         return [.all: summary.total, .offline: summary.offline, .alert: summary.alerts]
     }
 
-    /// 当前探针最近一次成功的时间。
+    /// 当前探针可见节点的最近采样时间。
     var lastUpdated: Date? {
         guard let id = selectedInstance?.id else { return nil }
-        return states[id]?.snapshot?.fetchedAt
-    }
-
-    func fetchedAt(for instanceID: UUID) -> Date? {
-        states[instanceID]?.snapshot?.fetchedAt
+        return states[id]?.snapshot?.updatedAt(in: visibleEntries)
     }
 
     /// 当前卡片对应的失败说明。其它探针的失败留在各自卡片上。
@@ -253,6 +262,10 @@ final class ProbeMonitorViewModel {
     /// 配置变更后同步状态：新增的探针加载缓存，删除的探针清理。
     func reloadInstances() {
         let known = Set(states.keys)
+        for instance in instances where states[instance.id]?.snapshot?.configurationID != instance.configurationID {
+            states[instance.id] = nil
+            trends = trends.filter { !$0.key.hasPrefix(instance.id.uuidString + "/") }
+        }
         let ids = Set(instances.map(\.id))
         states = states.filter { ids.contains($0.key) }
         for instance in instances where states[instance.id] == nil {
@@ -288,6 +301,9 @@ final class ProbeMonitorViewModel {
         let targets = instances
         guard !targets.isEmpty else { return }
         let generation = backgroundGeneration
+        if autoRefreshClients > 0 && !isInBackground {
+            await service.watchNezha(Set(targets.filter { $0.adapterID == "nezha" && $0.authMode == .guest }.map(\.id)))
+        }
         isRefreshing = true
         let service = service
         let results = await withTaskGroup(of: (UUID, Result<ProbeSnapshot, ProbeFetchError>?).self) { group in
@@ -309,17 +325,27 @@ final class ProbeMonitorViewModel {
         }
         var shouldReloadWidgets = false
         for (id, result) in results {
-            guard store.instance(id: id) != nil, let result else { continue }
+            guard let target = targets.first(where: { $0.id == id }), store.isCurrent(target), let result else { continue }
             switch result {
             case .success(let fetched):
                 let snapshot = store.saveSnapshot(fetched, for: id)
                 if needsWidgetReload || states[id]?.lastError != nil || states[id]?.snapshot?.pingTasks != snapshot.pingTasks {
                     shouldReloadWidgets = true
                 }
+                if target.adapterID == "nezha" {
+                    let prefix = id.uuidString + "/"
+                    trends = trends.filter { key, _ in
+                        !key.hasPrefix(prefix) || snapshot.statuses[String(key.dropFirst(prefix.count))] != nil
+                    }
+                }
                 states[id] = InstanceState(snapshot: snapshot, lastError: nil)
             case .failure(let error):
                 // 请求途中切到了后台：失败是系统中断连接造成的，不算面板连不上。
                 guard generation == backgroundGeneration else { continue }
+                if target.nezhaFailure != nil {
+                    shouldReloadWidgets = shouldReloadWidgets || states[id]?.lastError != error
+                    trends = trends.filter { !$0.key.hasPrefix(id.uuidString + "/") }
+                }
                 states[id, default: InstanceState()].lastError = error
             }
         }
@@ -378,6 +404,7 @@ final class ProbeMonitorViewModel {
     private func stopLoop() {
         autoRefreshTask?.cancel()
         autoRefreshTask = nil
+        Task { [service] in await service.watchNezha([]) }
     }
 
     @objc private func appDidEnterBackground() {
@@ -402,7 +429,32 @@ final class ProbeMonitorViewModel {
 
     // MARK: - 趋势
 
-    /// 列表滚动到某行时调用，只为可见行请求历史数据；服务层有缓存和并发合并。
+    /// 列表和详情只为可见节点取延迟，不阻塞整张面板的实时刷新。
+    func loadLatencies(for entry: ProbeListEntry) {
+        guard !entry.isStale, let instance = store.instance(id: entry.instanceID), instance.adapterID == "nezha",
+              instance.nezhaFailure == nil, latencyTasks.insert(entry.id).inserted else { return }
+        let node = entry.server.node.id
+        Task { [weak self, service] in
+            let samples = try? await service.latencies(for: instance, nodeID: node)
+            guard let self else { return }
+            latencyTasks.remove(entry.id)
+            guard store.isCurrent(instance), var snapshot = states[instance.id]?.snapshot, snapshot.statuses[node] != nil else { return }
+            if let failure = instance.nezhaFailure {
+                states[instance.id]?.lastError = failure
+                rebuild()
+                notify()
+                return
+            }
+            guard let samples, snapshot.statuses[node]?.latencies != samples else { return }
+            snapshot.statuses[node]?.latencies = samples
+            store.confirmLatencies(samples, for: node, in: instance)
+            states[instance.id]?.snapshot = snapshot
+            rebuild()
+            onTrendChange?(entry.id)
+            NotificationCenter.default.post(name: Self.didUpdateNotification, object: self)
+        }
+    }
+
     func loadTrend(for entry: ProbeListEntry) {
         guard trendTasks.insert(entry.id).inserted, let instance = store.instance(id: entry.instanceID) else { return }
         let service = service
@@ -410,6 +462,7 @@ final class ProbeMonitorViewModel {
             let points = (try? await service.history(for: instance, nodeID: entry.server.node.id, hours: 1)) ?? []
             guard let self else { return }
             trendTasks.remove(entry.id)
+            guard store.isCurrent(instance), instance.nezhaFailure == nil else { return }
             let values = points.compactMap(\.metrics.cpuPercent)
             guard trends[entry.id] != values else { return }
             trends[entry.id] = values
@@ -458,7 +511,7 @@ final class ProbeMonitorViewModel {
         let date = now()
         entries = instances.flatMap { instance -> [ProbeListEntry] in
             guard let state = states[instance.id], let snapshot = state.snapshot else { return [] }
-            let isStale = state.lastError != nil || date.timeIntervalSince(snapshot.fetchedAt) > staleInterval
+            let isStale = state.lastError != nil || instance.nezhaFailure != nil || date.timeIntervalSince(snapshot.fetchedAt) > staleInterval
             return ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: isStale)
         }
         rearrange()

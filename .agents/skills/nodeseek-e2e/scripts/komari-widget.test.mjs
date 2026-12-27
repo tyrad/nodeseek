@@ -327,7 +327,8 @@ with open(sys.argv[1], 'rb') as source:
 instances = json.loads(prefs.get('probe.instances.v1', b'[]'))
 result = {}
 for instance in instances:
-    value = prefs.get('probe.snapshot.v1.' + instance['id'])
+    suffix = '.' + instance['configurationID'] if instance.get('configurationID') else ''
+    value = prefs.get('probe.snapshot.v1.' + instance['id'] + suffix)
     if value:
         snapshot = json.loads(value)
         result[instance['baseURL']] = {
@@ -678,6 +679,35 @@ caseTest('komari-widget-attention', { timeout: 900_000 }, async t => {
   }
 });
 
+async function selectRoute(ui, widget, readWidget, prefix) {
+  await ui.touch(widget.frame.x + widget.frame.width / 2, widget.frame.y + 65, 1.05);
+  await ui.tap(await ui.waitLabel(labels.widgetEdit, 'Button'));
+  const latencyButton = async () => {
+    const node = await ui.readAccessibility('--point', '301,454');
+    if (node?.type === 'Button' && node.frame?.x > width / 2) return node;
+  };
+  await ui.tap(await waitFor(latencyButton, '延迟监测选项没有打开'));
+  // 菜单从下往上弹出时就能读到文字，等连续两帧位置稳定再按实际位置选择。
+  const png = join(reportDir, prefix + '-options.png');
+  let last;
+  const option = await waitFor(async () => {
+    await ui.screenshot(png);
+    const rows = await readWidget(png, { x: 0, y: 0, width, height });
+    const line = rows.flatMap(row => row.blocks).find(block => /CU-HK/i.test(block.text));
+    const stable = line && last && Math.abs(last.y - line.y) < 5 && Math.abs(last.x - line.x) < 5;
+    last = line;
+    return stable && line;
+  }, '线路菜单没有 CU-HK');
+  const scale = Number(/(\d+) x \d+/.exec((await run('file', [png])).stdout)[1]) / width;
+  await ui.touch((option.x + option.w / 2) / scale, (option.y + option.h / 2) / scale);
+  await waitFor(async () => {
+    const selected = await latencyButton();
+    return selected?.AXLabel === 'CU-HK' || selected?.AXValue === 'CU-HK';
+  }, 'CU-HK 没有写入组件配置');
+  await ui.screenshot(join(reportDir, prefix + '-configured.png'));
+  await ui.touch(190, 682);
+}
+
 caseTest('cfsm-widget-latency', { timeout: 900_000 }, async t => {
   const scratch = await mkdtemp(join(tmpdir(), 'nodeseek-cfsm-e2e-'));
   let fixture, udid, ui;
@@ -721,32 +751,7 @@ caseTest('cfsm-widget-latency', { timeout: 900_000 }, async t => {
     };
     await waitFor(async () => (await screenshot('cf-default')).includes('HK-01'), '桌面未展示 CF 节点');
     assert.doesNotMatch(await screenshot('cf-default'), /28\s*ms|165\s*ms|CU-HK|CT-HK/i);
-    await ui.touch(widget.frame.x + widget.frame.width / 2, widget.frame.y + 65, 1.05);
-    await ui.tap(await ui.waitLabel(labels.widgetEdit, 'Button'));
-    const latencyButton = async () => {
-      const node = await ui.readAccessibility('--point', '301,454');
-      if (node?.type === 'Button' && node.frame?.x > width / 2) return node;
-    };
-    await ui.tap(await waitFor(latencyButton, '延迟监测选项没有打开'));
-    // 菜单从下往上弹出时就能读到文字，等连续两帧位置稳定再按实际位置选择。
-    const png = join(reportDir, 'cf-options.png');
-    let last;
-    const option = await waitFor(async () => {
-      await ui.screenshot(png);
-      const rows = await readWidget(png, { x: 0, y: 0, width, height });
-      const line = rows.flatMap(row => row.blocks).find(block => /CU-HK/i.test(block.text));
-      const stable = line && last && Math.abs(last.y - line.y) < 5 && Math.abs(last.x - line.x) < 5;
-      last = line;
-      return stable && line;
-    }, '线路菜单没有 CU-HK');
-    const scale = Number(/(\d+) x \d+/.exec((await run('file', [png])).stdout)[1]) / width;
-    await ui.touch((option.x + option.w / 2) / scale, (option.y + option.h / 2) / scale);
-    await waitFor(async () => {
-      const selected = await latencyButton();
-      return selected?.AXLabel === 'CU-HK' || selected?.AXValue === 'CU-HK';
-    }, 'CU-HK 没有写入组件配置');
-    await ui.screenshot(join(reportDir, 'cf-configured.png'));
-    await ui.touch(190, 682);
+    await selectRoute(ui, widget, readWidget, "cf");
     await waitFor(async () => /165\s*ms/i.test(await screenshot('cf-selected')), '桌面未显示所选 CU-HK 线路');
     const selected = await screenshot('cf-selected');
     t.diagnostic(selected);
@@ -762,6 +767,139 @@ caseTest('cfsm-widget-latency', { timeout: 900_000 }, async t => {
   } finally {
     fixture?.close();
     if (fixture) await writeFile(join(reportDir, 'cf-requests.json'), JSON.stringify(fixture.requests, null, 2));
+    if (udid && !process.env.E2E_KEEP_DEVICE) {
+      await command('xcrun', ['simctl', 'shutdown', udid]).catch(() => {});
+      await command('xcrun', ['simctl', 'delete', udid]);
+    }
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+caseTest('nezha-widget', { timeout: 900_000 }, async t => {
+  const scratch = await mkdtemp(join(tmpdir(), 'nodeseek-nezha-e2e-'));
+  let fixture, udid, ui;
+  try {
+    const app = await signedBuild();
+    fixture = await startKomariFixture(scratch, { nzOnly: true });
+    udid = await command('xcrun', ['simctl', 'create', 'NodeSeek 哪吒 E2E ' + Date.now(), 'com.apple.CoreSimulator.SimDeviceType.iPhone-17e']);
+    ui = simulator(udid);
+    await command('xcrun', ['simctl', 'bootstatus', udid, '-b'], { timeout: 120_000 });
+    await ui.simctl('keychain', udid, 'add-root-cert', fixture.ca);
+    await command('xcrun', ['simctl', 'install', udid, app], { timeout: 120_000 });
+    await ui.prepareAutomation();
+    const readWidget = await compileWidgetReader(scratch);
+    console.log('哪吒 E2E · 添加公开面板');
+    await ui.openEditor('new');
+    await ui.tap(await ui.waitID('probe-editor-type'));
+    await ui.tap(await ui.waitLabel(['哪吒', 'Nezha'], 'Button'));
+    await ui.typeInto('probe-editor-url', fixture.nezha.url);
+    fixture.nezha.private = true;
+    await ui.tap(await ui.waitID('probe-editor-connection'));
+    await ui.waitLabel(['连接失败，点按重试'], 'StaticText');
+    await ui.screenshot(join(reportDir, 'nz-private.png'));
+    assert.equal(fixture.requests.filter(r => r.path === '/api/v1/server-group').length, 1);
+    fixture.nezha.private = false;
+    await ui.tap(await ui.waitID('probe-editor-connection'));
+    await ui.saveEditor();
+    const card = await waitFor(() => ui.find(node => node.AXLabel?.includes('HK-01') &&
+      node.AXLabel.includes('CU-HK') && node.AXLabel.includes('28 ms')), '未显示哪吒线路');
+    await ui.screenshot(join(reportDir, 'nz-card.png'));
+    await ui.tap(card);
+    await delay(1200);
+    await command('axe', ['swipe', '--udid', udid, '--start-x', '185', '--start-y', '704',
+      '--end-x', '185', '--end-y', '380', '--duration', '0.7']);
+    await waitFor(() => ui.find(node => node.AXLabel?.includes('CU-HK') && node.AXLabel.includes('最近区间')),
+      '详情缺少区间均值');
+    await waitFor(() => ui.find(node => node.AXLabel?.includes('CPU') && /55([.,]0)?\s*%/.test(node.AXLabel)),
+      'CPU 趋势没有显示最近一小时的峰值');
+    await delay(600);
+    await ui.screenshot(join(reportDir, 'nz-detail.png'));
+    await ui.simctl('terminate', udid, bundle);
+    await ui.addWidget('attention');
+    const widget = await waitFor(() => ui.find(node => node.AXLabel === 'NS Connect' && node.frame.width > width * 0.8),
+      '未找到长条组件');
+    const screenshot = async name => {
+      const png = join(reportDir, name + '.png');
+      await ui.screenshot(png);
+      return (await readWidget(png, widget.frame)).map(row => row.text).join(' / ');
+    };
+    await waitFor(async () => (await screenshot('nz-default')).includes('HK-01'), '桌面未展示哪吒节点');
+    await waitFor(async () => /93\s*%/.test(await screenshot('nz-default')), '未显示组件独立获取的 CPU');
+    assert.ok(fixture.requests.some(item => item.fromWidget && item.closed && item.frames === 1));
+    t.diagnostic(await screenshot('nz-default'));
+    assert.ok(!fixture.requests.some(item => item.fromWidget && item.path.endsWith('/service')));
+    await selectRoute(ui, widget, readWidget, 'nz');
+    await waitFor(async () => /165\s*ms/i.test(await screenshot('nz-selected')), '未显示桌面线路读数');
+    assert.ok(fixture.requests.some(item => item.fromWidget && item.path === '/api/v1/server/1/service'));
+    t.diagnostic(await screenshot('nz-selected'));
+  } catch (error) {
+    if (ui) await ui.screenshot(join(reportDir, 'nz-failure.png')).catch(() => {});
+    throw error;
+  } finally {
+    fixture?.close();
+    if (fixture) await writeFile(join(reportDir, 'nz-requests.json'), JSON.stringify(fixture.requests, null, 2));
+    if (udid && !process.env.E2E_KEEP_DEVICE) {
+      await command('xcrun', ['simctl', 'shutdown', udid]).catch(() => {});
+      await command('xcrun', ['simctl', 'delete', udid]);
+    }
+    await rm(scratch, { recursive: true, force: true });
+  }
+});
+
+caseTest('nezha-widget-private', { timeout: 900_000 }, async t => {
+  const scratch = await mkdtemp(join(tmpdir(), 'nodeseek-nezha-e2e-'));
+  let fixture, udid, ui;
+  try {
+    const app = await signedBuild();
+    fixture = await startKomariFixture(scratch, { nzOnly: true });
+    udid = await command('xcrun', ['simctl', 'create', 'NodeSeek 哪吒 E2E ' + Date.now(), 'com.apple.CoreSimulator.SimDeviceType.iPhone-17e']);
+    ui = simulator(udid);
+    await command('xcrun', ['simctl', 'bootstatus', udid, '-b'], { timeout: 120_000 });
+    await ui.simctl('keychain', udid, 'add-root-cert', fixture.ca);
+    await command('xcrun', ['simctl', 'install', udid, app], { timeout: 120_000 });
+    await ui.prepareAutomation();
+    fixture.secureNezha();
+    await ui.openEditor('new');
+    await ui.tap(await ui.waitID('probe-editor-type'));
+    await ui.tap(await ui.waitLabel(['哪吒', 'Nezha'], 'Button'));
+    await ui.typeInto('probe-editor-url', fixture.nezha.url);
+    await ui.typeInto('probe-editor-api-key', fixture.nezha.key);
+    await delay(1200);
+    assert.equal(fixture.requests.length, 0, '令牌输入期间禁止自动请求');
+    await ui.tap(await ui.waitID('probe-editor-connection'));
+    await ui.saveEditor();
+    const container = await ui.simctl('get_app_container', udid, bundle, group);
+    const prefs = join(container, 'Library/Preferences', group + '.plist');
+    async function snapshot() {
+      const raw = await command('python3', ['-c', snapshotReader, prefs]);
+      return JSON.parse(raw)[fixture.nezha.url];
+    }
+    await waitFor(async () => (await snapshot())?.statuses[0]?.cpu === 39, 'App 未保存私有快照');
+    assert.ok(!(await readFile(prefs)).includes(fixture.nezha.key));
+    await ui.simctl('terminate', udid, bundle);
+    const after = fixture.requests.length;
+    await ui.addWidget('single');
+    await waitFor(() => fixture.requests.slice(after).some(r => r.fromWidget && r.auth === 'valid' &&
+      r.path === '/api/v1/server'), '单台小组件未独立使用共享令牌');
+    await waitFor(async () => (await snapshot())?.statuses[0]?.cpu === 86, '单台小组件未刷新数据');
+    await ui.screenshot(join(reportDir, 'nz-pat-widget.png'));
+    fixture.secureNezha();
+    const failures = () => fixture.requests.filter(item => item.http === 401).length;
+    await ui.openProbeList(() => failures() > 0);
+    await delay(12000);
+    assert.equal(failures(), 1, '撤销后仍自动请求');
+    assert.ok(fixture.requests.every(r => r.auth !== 'missing' && !r.keyInURL && r.path !== '/api/v1/ws/server'));
+    const revoked = await ui.describe();
+    assert.ok(revoked.some(node => node.AXLabel?.includes('连接失败')));
+    assert.ok(!revoked.some(node => node.AXLabel?.includes('在线 1 台')), '撤销后仍把缓存节点当作在线');
+    await ui.screenshot(join(reportDir, 'nz-revoked.png'));
+    t.diagnostic('共享凭据可读取，撤销后无重复请求');
+  } catch (error) {
+    if (ui) await ui.screenshot(join(reportDir, 'nz-pat-failure.png')).catch(() => {});
+    throw error;
+  } finally {
+    fixture?.close();
+    if (fixture) await writeFile(join(reportDir, 'nz-pat-requests.json'), JSON.stringify(fixture.requests, null, 2));
     if (udid && !process.env.E2E_KEEP_DEVICE) {
       await command('xcrun', ['simctl', 'shutdown', udid]).catch(() => {});
       await command('xcrun', ['simctl', 'delete', udid]);

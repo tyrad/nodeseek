@@ -36,6 +36,7 @@
   "status": {
     "request": "servers",
     "items": "$.servers[*]",
+    "latestReportUpdates": "$.latestReportUpdates[*]",
     "latencySlots": [
       { "id": "ct", "nameKey": "custom_ct_name", "fallback": "电信" },
       { "id": "cu", "nameKey": "custom_cu_name", "fallback": "联通" },

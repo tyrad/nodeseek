@@ -23,7 +23,9 @@ extension ProbeListEntry {
                 server: server,
                 displayName: instance.aliases[server.node.id] ?? server.node.name,
                 isStale: isStale,
-                panelIndex: index
+                panelIndex: index,
+                fetchedAt: snapshot.fetchedAt,
+                isSampleOnly: isStale && instance.adapterID == "nezha"
             )
         }
     }
@@ -58,12 +60,15 @@ nonisolated struct ProbeWidgetTask: Identifiable, Sendable {
     }
 
     static func options(in entries: [ProbeListEntry], perServer: Bool,
-                        catalog: [ProbeAdapterEngine.PingTask]? = nil) -> [Self] {
+                        catalog: [ProbeAdapterEngine.PingTask]? = nil, nezha: NezhaCatalog? = nil) -> [Self] {
         var results: [Self] = []
         var positions: [String: Int] = [:]
         for entry in entries {
             // 面板重启后可能暂时缺少整个节点的状态，已分配的任务仍可选。
-            let tasks = entry.server.status?.latencies ?? catalog?.compactMap {
+            let candidates = nezha?.tasks.filter { task in
+                !perServer || (nezha?.coverage[entry.server.node.id]?.contains(task.id) ?? true)
+            }
+            let tasks = candidates ?? entry.server.status?.latencies ?? catalog?.compactMap {
                 $0.clients.contains(entry.server.node.id) ? $0.latency(sample: nil) : nil
             } ?? []
             for task in tasks {

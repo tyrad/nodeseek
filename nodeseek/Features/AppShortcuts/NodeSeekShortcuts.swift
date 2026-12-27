@@ -88,13 +88,13 @@ struct ProbeStatusIntent: AppIntent {
         switch failure.reason {
         case .unreachable:
             return String(localized: "The \(failure.name) probe panel is temporarily unavailable.")
-        case .unauthorized, .privateSite:
+        case .unauthorized, .privateSite, .forbidden:
             return String(localized: "The \(failure.name) probe panel denied access.")
         case .humanVerification:
             return String(localized: "The \(failure.name) probe panel requires human verification.")
         case .decoding:
             return String(localized: "The \(failure.name) probe panel returned unreadable data.")
-        case .unsupported, .nodeNotFound, .credentialUnavailable, nil:
+        case .unsupported, .upgradeFailed, .nodeNotFound, .credentialUnavailable, nil:
             return String(localized: "Could not read node status from the \(failure.name) probe panel.")
         }
     }

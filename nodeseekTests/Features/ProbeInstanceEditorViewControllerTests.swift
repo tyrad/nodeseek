@@ -120,6 +120,36 @@ final class ProbeInstanceEditorViewControllerTests: XCTestCase {
         XCTAssertEqual(try store.apiKey(for: instance), "fixture-saved-key")
     }
 
+    func testNezhaNeverAutoTestsSavedOrPartialTokenAndClearingRequiresGuestTest() async throws {
+        let suite = "nz-editor-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var item = ProbeInstance(name: "Private", baseURL: URL(string: "https://private.example.test")!, adapterID: "nezha")
+        item.authMode = .token
+        item.configurationID = UUID()
+        let store = ProbeInstanceStore(defaults: defaults, credentials: StoredKey())
+        let service = RecordingService()
+        let editor = ProbeInstanceEditorViewController(instance: item, store: store, service: service)
+        editor.loadViewIfNeeded()
+        let table = try XCTUnwrap(editor.tableView)
+        let key = try XCTUnwrap(editor.tableView(table, cellForRowAt: IndexPath(row: 3, section: 0)) as? ProbeTextFieldCell)
+        XCTAssertTrue(key.textField.isSecureTextEntry)
+        XCTAssertEqual(key.textField.text, "fixture-saved-key")
+        key.textField.text = "nzp_partial"
+        key.textField.sendActions(for: .editingChanged)
+        try await Task.sleep(nanoseconds: 950_000_000)
+        XCTAssertTrue(service.keys.isEmpty)
+        key.textField.text = ""
+        key.textField.sendActions(for: .editingChanged)
+        XCTAssertEqual(editor.navigationItem.rightBarButtonItem?.isEnabled, false)
+        editor.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 1))
+        try await waitUntil { service.keys.count == 1 && editor.navigationItem.rightBarButtonItem?.isEnabled == true }
+        XCTAssertNil(service.keys.first ?? nil)
+        editor.selectAdapter("komari")
+        let switched = try XCTUnwrap(editor.tableView(table, cellForRowAt: IndexPath(row: 3, section: 0)) as? ProbeTextFieldCell)
+        XCTAssertEqual(switched.textField.text, "")
+    }
+
     private func makeEditor(service: ProbeFetching, engines: [ProbeAdapterEngine]) throws -> ProbeInstanceEditorViewController {
         let suite = "probe-editor-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

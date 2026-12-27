@@ -1,0 +1,41 @@
+{
+  "id": "nezha",
+  "name": "哪吒",
+  "specVersion": 1,
+  "summary": "公开面板只需地址。私有面板需要哪吒 V2 的只读 API Token。",
+  "auth": { "type": "header", "header": "Authorization", "prefix": "Bearer " },
+  "requests": {
+    "servers": { "method": "GET", "path": "/api/v1/server" },
+    "stream": { "method": "GET", "path": "/api/v1/ws/server" },
+    "groups": { "method": "GET", "path": "/api/v1/server-group" },
+    "settings": { "method": "GET", "path": "/api/v1/setting" },
+    "services": { "method": "GET", "path": "/api/v1/service" },
+    "latency": { "method": "GET", "path": "/api/v1/server/{nodeID}/service", "query": {"period":"1d"} },
+    "legacyLatency": { "method": "GET", "path": "/api/v1/service/{nodeID}" },
+    "serviceHistory": { "method": "GET", "path": "/api/v1/service/{nodeID}/history", "query": {"period":"1d"} },
+    "metrics": { "method": "GET", "path": "/api/v1/server/{nodeID}/metrics", "query": {"period":"1d","metric":"cpu"} }
+  },
+  "nodes": {
+    "request": "servers", "items": "$.servers[*]",
+    "fields": {
+      "id": "$.id", "name": "$.name", "region": "$.country_code", "weight": "$.order",
+      "os": "$.host.platform", "arch": "$.host.arch", "virtualization": "$.host.virtualization",
+      "memTotal": "$.host.mem_total", "diskTotal": "$.host.disk_total", "swapTotal": "$.host.swap_total"
+    }
+  },
+  "status": {
+    "request": "servers", "items": "$.servers[*]",
+    "online": { "type": "freshness", "path": "$.last_active", "format": "iso8601", "seconds": 30 },
+    "fields": {
+      "id": "$.id", "sampledAt": {"path":"$.last_active","format":"iso8601"},
+      "cpu": "$.state.cpu", "memUsed": "$.state.mem_used", "memTotal": "$.host.mem_total",
+      "diskUsed": "$.state.disk_used", "diskTotal": "$.host.disk_total",
+      "swapUsed": "$.state.swap_used", "swapTotal": "$.host.swap_total",
+      "netIn": "$.state.net_in_speed", "netOut": "$.state.net_out_speed",
+      "netTotalIn": "$.state.net_in_transfer", "netTotalOut": "$.state.net_out_transfer",
+      "load1": "$.state.load_1", "load5": "$.state.load_5", "load15": "$.state.load_15",
+      "uptime": "$.state.uptime", "processCount": "$.state.process_count",
+      "connectionCount": { "sum": ["$.state.tcp_conn_count", "$.state.udp_conn_count"] }
+    }
+  }
+}

@@ -253,7 +253,7 @@ final class ProbeHeroCardView: UIView {
         let status: (String, UIColor)
         if card.hasError {
             status = (AppL10n.text("连接失败"), .systemRed)
-        } else if summary.total == 0 {
+        } else if summary.total == 0 || summary.isSampleOnly {
             status = (AppL10n.text("暂无数据"), palette.secondary)
         } else if summary.offline > 0 {
             status = (AppL10n.format("● %@ 台离线", summary.offline), .systemRed)
@@ -267,7 +267,7 @@ final class ProbeHeroCardView: UIView {
         metaLabel.text = [card.subtitle, card.updated].filter { !$0.isEmpty }.joined(separator: " · ")
         metaLabel.textColor = palette.secondary
 
-        let count = NSMutableAttributedString(string: "\(summary.online)", attributes: [
+        let count = NSMutableAttributedString(string: summary.isSampleOnly ? "—" : "\(summary.online)", attributes: [
             .font: ProbeStyle.digits(summary.total >= 100 ? 34 : 40), .foregroundColor: palette.primary, .kern: -1,
         ])
         count.append(NSAttributedString(string: "/\(summary.total)", attributes: [
@@ -289,7 +289,8 @@ final class ProbeHeroCardView: UIView {
 
         divider.backgroundColor = palette.divider
         applyFooter(card, palette: palette)
-        accessibilityLabel = AppL10n.format("%1$@，在线 %2$@ 台，共 %3$@ 台，%4$@，%5$@", card.name, summary.online, summary.total, status.0.replacingOccurrences(of: "● ", with: ""), card.updated)
+        accessibilityLabel = summary.isSampleOnly ? [card.name, status.0].joined(separator: " · ")
+            : AppL10n.format("%1$@，在线 %2$@ 台，共 %3$@ 台，%4$@，%5$@", card.name, summary.online, summary.total, status.0.replacingOccurrences(of: "● ", with: ""), card.updated)
     }
 
     private func applyFooter(_ card: ProbeCard, palette: ProbeHeroPalette.Type) {

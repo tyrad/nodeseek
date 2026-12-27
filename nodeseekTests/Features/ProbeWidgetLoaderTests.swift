@@ -8,6 +8,12 @@ final class ProbeWidgetLoaderTests: XCTestCase {
     private final class CountingService: ProbeFetching {
         var results: [UUID: Result<ProbeSnapshot, ProbeFetchError>] = [:]
         private(set) var requested: [UUID] = []
+        var measured: [String] = []
+        func latencies(for instance: ProbeInstance, nodeID: String) async throws -> [ProbeLatency] {
+            measured.append(nodeID)
+            return [ProbeLatency(id: instance.configurationID!.uuidString + "-7", name: "HK", type: nil,
+                                 latest: 165, average: 123, failurePercent: nil, isInterval: true)]
+        }
 
         func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo {
             ProbeConnectionInfo(version: nil, nodes: [])
@@ -45,6 +51,71 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         return ProbeSnapshot(nodes: [probeNode], statuses: [node: status], fetchedAt: date)
     }
 
+    func testNezhaDiscardsLatePrivateSnapshotsAndPausedCredentialsBypassReuse() async {
+        let store = makeStore(), service = CountingService()
+        var panel = instance("test")
+        panel.adapterID = "nezha"
+        panel.authMode = .token
+        panel.configurationID = UUID()
+        store.upsert(panel)
+        var original = snapshot("private", at: now)
+        original.configurationID = panel.configurationID
+        store.saveSnapshot(original, for: panel.id)
+        var late = snapshot("old", at: now.addingTimeInterval(2))
+        late.requestedAt = now.addingTimeInterval(-5)
+        late.configurationID = panel.configurationID
+        store.saveSnapshot(late, for: panel.id)
+        XCTAssertEqual(store.snapshot(for: panel.id)?.nodes.first?.name, "private")
+        panel.nezhaFailure = .unauthorized
+        service.results[panel.id] = .failure(.unauthorized)
+        let result = await ProbeWidgetLoader.load(store: store, service: service, now: now)
+        XCTAssertTrue(result.isCached)
+        XCTAssertTrue(result.entries.allSatisfy(\.isStale))
+        XCTAssertEqual(result.panelFailures.first?.reason, .unauthorized)
+        panel.authMode = .guest
+        panel.configurationID = UUID()
+        store.upsert(panel)
+        store.saveSnapshot(original, for: panel.id)
+        XCTAssertNil(store.snapshot(for: panel.id))
+        XCTAssertNil(panel.nezhaFailure)
+    }
+
+    func testNezhaWidgetOnlyFetchesSelectedVisibleRoutesInCurrentGeneration() async throws {
+        let store = makeStore(), service = CountingService()
+        var panel = instance("hk")
+        panel.adapterID = "nezha"
+        panel.authMode = .guest
+        let generation = UUID()
+        panel.configurationID = generation
+        store.upsert(panel)
+        var app = snapshot("1", at: now)
+        app.configurationID = generation
+        app.nezhaCatalog = try NezhaCatalog(payload: ["services": ["7": ["service_name": "HK"]]], generation: generation, now: now)
+        store.saveSnapshot(app, for: panel.id)
+        var fresh = app
+        fresh.nezhaCatalog = nil
+        service.results[panel.id] = .success(fresh)
+        let entries = ProbeListEntry.entries(instance: panel, snapshot: app, isStale: false)
+        let selection = try XCTUnwrap(ProbeWidgetTask.options(in: entries, perServer: true, nezha: app.nezhaCatalog).first)
+        _ = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
+        XCTAssertTrue(service.measured.isEmpty)
+        let loaded = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true, selection: selection)
+        XCTAssertEqual(service.measured, ["1"])
+        XCTAssertEqual(loaded.entries.first?.widgetLatency(selectionID: selection.id)?.latest, 165)
+        XCTAssertNil(store.snapshot(for: panel.id)?.statuses["1"]?.latencies)
+        service.results[panel.id] = .failure(.unreachable)
+        let fallback = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true, selection: selection)
+        XCTAssertTrue(fallback.isCached)
+        XCTAssertEqual(fallback.updatedAt, now)
+        XCTAssertNil(fallback.entries.first?.widgetLatency(selectionID: selection.id))
+        panel.configurationID = UUID()
+        fresh.configurationID = panel.configurationID
+        service.results[panel.id] = .success(fresh)
+        store.upsert(panel)
+        _ = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true, selection: selection)
+        XCTAssertEqual(service.measured, ["1"])
+    }
+
     func testNoProbe() async {
         let data = await ProbeWidgetLoader.load(store: makeStore(), service: CountingService(), now: now)
         XCTAssertEqual(data.state, .noProbe)
@@ -60,6 +131,85 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         XCTAssertTrue(service.requested.isEmpty, "App 一分钟前刚刷新过，不再请求")
         XCTAssertEqual(data.entries.map(\.displayName), ["a"])
         XCTAssertFalse(data.isCached)
+    }
+
+    func testTimelineFetchesFreshCFReadingsAndKeepsSampleTimeOnFailure() async {
+        let store = makeStore(), service = CountingService()
+        var panel = instance("hk")
+        panel.adapterID = "cfsm"
+        store.upsert(panel)
+        store.saveSnapshot(snapshot("a", at: now.addingTimeInterval(-60)), for: panel.id)
+        let sampled = now.addingTimeInterval(-20)
+        var live = snapshot("a", at: sampled)
+        live.fetchedAt = now
+        live.statuses["a"]?.metrics.cpuPercent = 3.17
+        service.results[panel.id] = .success(live)
+
+        let data = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
+        XCTAssertEqual(service.requested, [panel.id])
+        XCTAssertEqual(data.entries.first?.server.status?.metrics.cpuPercent, 3.17)
+        XCTAssertEqual(data.updatedAt, sampled)
+        XCTAssertEqual(store.snapshot(for: panel.id)?.fetchedAt, now)
+
+        service.results[panel.id] = .failure(.unreachable)
+        let fallback = await ProbeWidgetLoader.load(store: store, service: service, now: now.addingTimeInterval(30), forceRefresh: true)
+        XCTAssertEqual(service.requested, [panel.id, panel.id])
+        XCTAssertEqual(fallback.entries.first?.server.status?.metrics.cpuPercent, 3.17)
+        XCTAssertEqual(fallback.updatedAt, sampled)
+        XCTAssertFalse(fallback.isCached)
+
+        let expired = await ProbeWidgetLoader.load(store: store, service: service, now: now.addingTimeInterval(301), forceRefresh: true)
+        XCTAssertTrue(expired.isCached)
+        XCTAssertEqual(expired.updatedAt, sampled)
+        XCTAssertEqual(expired.entries.first?.updatedAt, sampled)
+        XCTAssertEqual(expired.panelFailures.first?.lastUpdatedAt, now)
+    }
+
+    func testOnlyVisiblePanelsContributeToWidgetTimeIncludingOfflineServers() async {
+        let store = makeStore(), service = CountingService()
+        let live = instance("live"), empty = instance("empty")
+        var hidden = instance("hidden")
+        hidden.hiddenNodeIDs = ["h"]
+        for panel in [live, empty, hidden] { store.upsert(panel) }
+        let old = now.addingTimeInterval(-7200)
+        store.saveSnapshot(ProbeSnapshot(nodes: [], statuses: [:], fetchedAt: old), for: empty.id)
+        store.saveSnapshot(snapshot("h", at: old), for: hidden.id)
+        service.results[live.id] = .success(snapshot("a", at: now))
+        let data = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
+        XCTAssertEqual(data.entries.map(\.displayName), ["a"])
+        XCTAssertEqual(data.updatedAt, now)
+        XCTAssertEqual(data.panelFailures.count, 2)
+
+        var offline = snapshot("a", at: now.addingTimeInterval(-86400), online: false)
+        offline.fetchedAt = now
+        service.results[live.id] = .success(offline)
+        let result = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
+        XCTAssertEqual(result.updatedAt, now.addingTimeInterval(-86400))
+        XCTAssertFalse(result.isCached)
+        let noNodes = await ProbeWidgetLoader.load(store: store, service: service, instanceID: hidden.id, now: now)
+        XCTAssertNil(noNodes.updatedAt)
+    }
+
+    func testWidgetUsesFetchTimeOnlyWhenSampleTimeIsMissing() async {
+        let store = makeStore(), service = CountingService()
+        let home = instance("home"), office = instance("office")
+        store.upsert(home)
+        store.upsert(office)
+        let fetched = now.addingTimeInterval(-10)
+        var missing = snapshot("h", at: fetched)
+        missing.statuses["h"]?.sampledAt = nil
+        store.saveSnapshot(missing, for: home.id)
+        let sampled = now.addingTimeInterval(-120)
+        var live = snapshot("o", at: sampled)
+        live.fetchedAt = now
+        store.saveSnapshot(live, for: office.id)
+
+        let single = await ProbeWidgetLoader.load(store: store, service: service, instanceID: home.id, now: now)
+        XCTAssertEqual(single.updatedAt, fetched)
+        XCTAssertEqual(single.entries.first?.updatedAt, fetched)
+        let all = await ProbeWidgetLoader.load(store: store, service: service, now: now)
+        XCTAssertEqual(all.updatedAt, sampled)
+        XCTAssertTrue(service.requested.isEmpty)
     }
 
     func testFetchesAndSavesWhenCacheIsOld() async {
@@ -96,7 +246,7 @@ final class ProbeWidgetLoaderTests: XCTestCase {
             ProbeLatency(id: "3", name: "Added", type: nil, latest: 20, average: 22, failurePercent: 0)
         ]
         service.results[home.id] = .success(refreshed)
-        let data = await ProbeWidgetLoader.load(store: store, service: service, now: now, refreshKomari: true)
+        let data = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
         let saved = try XCTUnwrap(store.snapshot(for: home.id))
         XCTAssertEqual(saved.pingTasks, previous.pingTasks)
         let tasks = try XCTUnwrap(saved.statuses["a"]?.latencies)
@@ -197,13 +347,13 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         store.saveSnapshot(snapshot("a", at: saved), for: home.id)
         service.results[home.id] = .failure(.unreachable)
 
-        let old = await ProbeWidgetLoader.load(store: store, service: service, now: now, refreshKomari: true)
+        let old = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
         XCTAssertTrue(old.isCached)
         XCTAssertEqual(old.updatedAt, saved)
         XCTAssertEqual(old.panelFailures.first?.reason, .unreachable)
 
         store.saveSnapshot(snapshot("a", at: now), for: home.id)
-        let recent = await ProbeWidgetLoader.load(store: store, service: service, now: now.addingTimeInterval(10), refreshKomari: true)
+        let recent = await ProbeWidgetLoader.load(store: store, service: service, now: now.addingTimeInterval(10), forceRefresh: true)
         XCTAssertFalse(recent.isCached)
         XCTAssertFalse(recent.hasIncompleteStatus)
         XCTAssertEqual(recent.updatedAt, now)
@@ -215,21 +365,24 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         let instance = instance("private")
         let cachedAt = now.addingTimeInterval(-10)
         store.upsert(instance)
-        store.saveSnapshot(snapshot("cached node", at: cachedAt), for: instance.id)
+        var cached = snapshot("cached node", at: now.addingTimeInterval(-90))
+        cached.fetchedAt = cachedAt
+        store.saveSnapshot(cached, for: instance.id)
         service.results[instance.id] = .failure(.unauthorized)
 
         let denied = await ProbeWidgetLoader.load(store: store, service: service, instanceID: instance.id,
-                                                 now: now, refreshKomari: true)
+                                                 now: now, forceRefresh: true)
         XCTAssertEqual(service.requested, [instance.id])
         XCTAssertEqual(denied.entries.map(\.displayName), ["cached node"])
-        XCTAssertEqual(denied.updatedAt, cachedAt)
+        XCTAssertEqual(denied.updatedAt, now.addingTimeInterval(-90))
+        XCTAssertEqual(denied.panelFailures.first?.lastUpdatedAt, cachedAt)
         XCTAssertTrue(denied.isCached)
         XCTAssertEqual(store.snapshot(for: instance.id)?.fetchedAt, cachedAt)
 
         let next = now.addingTimeInterval(10)
         service.results[instance.id] = .success(snapshot("fresh node", at: next))
         let refreshed = await ProbeWidgetLoader.load(store: store, service: service, instanceID: instance.id,
-                                                    now: next, refreshKomari: true)
+                                                    now: next, forceRefresh: true)
         XCTAssertEqual(refreshed.entries.map(\.displayName), ["fresh node"])
         XCTAssertEqual(refreshed.updatedAt, next)
         XCTAssertFalse(refreshed.isCached)

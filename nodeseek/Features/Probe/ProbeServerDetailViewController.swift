@@ -176,6 +176,7 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
         let node = entry.server.node
         let metrics = content.metrics
         let dimmed = content.isDimmed
+        viewModel.loadLatencies(for: entry)
         let tasks = entry.server.status?.latencies ?? []
         latencyView.configure(tasks, dimmed: dimmed)
         latencyCard.isHidden = tasks.isEmpty
@@ -222,7 +223,7 @@ final class ProbeServerDetailViewController: UIViewController, UIGestureRecogniz
             factsStack.addArrangedSubview(Self.fact($0.0, $0.1))
         }
         renderPlan(entry, metrics: metrics)
-        footerLabel.text = AppL10n.format("数据来自 %1$@ · 更新于 %2$@", entry.instanceName, ProbeFormat.relative(viewModel.fetchedAt(for: entry.instanceID)))
+        footerLabel.text = AppL10n.format("数据来自 %1$@ · 更新于 %2$@", entry.instanceName, ProbeFormat.relative(entry.updatedAt))
         configureMenu(entry)
     }
 

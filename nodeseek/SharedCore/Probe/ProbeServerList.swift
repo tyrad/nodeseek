@@ -5,8 +5,16 @@ nonisolated struct ProbeSnapshot: Codable, Equatable, Sendable {
     var nodes: [ProbeNode]
     var statuses: [String: ProbeStatus]
     var fetchedAt: Date
+    var configurationID: UUID?
+    var requestedAt: Date?
+    var nezhaCatalog: NezhaCatalog?
     /// nil 表示未取得清单，只有明确的空数组才清除旧清单。
     var pingTasks: [ProbeAdapterEngine.PingTask]? = nil
+
+    /// 面板展示可见节点的最近采样。缓存的复用和过期仍按请求成功时间判断。
+    func updatedAt(in entries: [ProbeListEntry]) -> Date {
+        entries.compactMap { $0.server.status?.sampledAt }.max() ?? fetchedAt
+    }
 
     /// 小组件只刷新状态。沿用上次的任务归属、类型和顺序，不沿用旧读数。
     mutating func inheritPingTasks(_ tasks: [ProbeAdapterEngine.PingTask]) {
@@ -30,12 +38,18 @@ nonisolated struct ProbeSnapshot: Codable, Equatable, Sendable {
 nonisolated struct ProbeListEntry: Equatable, Sendable {
     let instanceID: UUID
     let instanceName: String
-    let server: ProbeServer
+    var server: ProbeServer
     let displayName: String
     /// 数据来自缓存且已过期，或最近一次请求失败。
     let isStale: Bool
     /// 在面板（含用户拖动排序）中的位置，用于“面板顺序”排序。
     let panelIndex: Int
+    var fetchedAt: Date? = nil
+    /// 哪吒由客户端按时间推断在线状态，过期后只能展示历史读数。
+    var isSampleOnly = false
+    var countedAvailability: ProbeAvailability { isSampleOnly ? .unknown : server.availability }
+
+    var updatedAt: Date? { server.status?.sampledAt ?? fetchedAt }
 
     var id: String { "\(instanceID.uuidString)/\(server.node.id)" }
 
@@ -133,14 +147,15 @@ nonisolated struct ProbeListSection: Equatable, Sendable {
     let title: String
     let entries: [ProbeListEntry]
 
-    var onlineCount: Int { entries.filter { $0.server.availability == .online }.count }
-    var offlineCount: Int { entries.filter { $0.server.availability == .offline }.count }
+    var onlineCount: Int { entries.filter { $0.countedAvailability == .online }.count }
+    var offlineCount: Int { entries.filter { $0.countedAvailability == .offline }.count }
     var alertCount: Int { entries.filter(\.isAlerting).count }
 }
 
 nonisolated struct ProbeListSummary: Equatable, Sendable {
     var total = 0
     var online = 0
+    var isSampleOnly = false
     var offline = 0
     var alerts = 0
     var netInRate: Int64 = 0
@@ -148,8 +163,9 @@ nonisolated struct ProbeListSummary: Equatable, Sendable {
 
     init(entries: [ProbeListEntry]) {
         total = entries.count
+        isSampleOnly = !entries.isEmpty && entries.allSatisfy(\.isSampleOnly)
         for entry in entries {
-            switch entry.server.availability {
+            switch entry.countedAvailability {
             case .online:
                 online += 1
                 // 过期数据不计入实时网速。
@@ -180,7 +196,7 @@ nonisolated enum ProbeServerList {
         var matched = entries.filter { entry in
             switch filter {
             case .all: return true
-            case .offline: return entry.server.availability == .offline
+            case .offline: return entry.countedAvailability == .offline
             case .alert: return entry.isAlerting
             }
         }
@@ -234,7 +250,7 @@ nonisolated enum ProbeServerList {
         switch sort {
         case .problemsFirst:
             let rank: Double
-            switch entry.server.availability {
+            switch entry.countedAvailability {
             case .offline: rank = 0
             case .online: rank = entry.isAlerting ? 1 : 3
             case .unknown: rank = 2

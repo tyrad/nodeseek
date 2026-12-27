@@ -79,7 +79,8 @@ final class ProbeInstanceEditorViewController: UITableViewController {
             do {
                 savedAPIKey = try store.apiKey(for: existing)
                 apiKeyText = savedAPIKey ?? ""
-                testConnection()
+                if adapterID != "nezha" { testConnection() }
+                else if existing.authMode == .token && savedAPIKey == nil { connection = .failure(.credentialUnavailable) }
             } catch {
                 connection = .failure(.credentialUnavailable)
             }
@@ -100,7 +101,7 @@ final class ProbeInstanceEditorViewController: UITableViewController {
         ProbeAdapterEngine.normalizedBaseURL(urlText)
     }
 
-    private var usesAPIKey: Bool { adapterID == "komari" }
+    private var usesAPIKey: Bool { adapterID == "komari" || adapterID == "nezha" }
 
     private var apiKey: String? {
         let trimmed = apiKeyText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -108,11 +109,11 @@ final class ProbeInstanceEditorViewController: UITableViewController {
     }
 
     private var canClearSavedAPIKey: Bool {
-        usesAPIKey && savedAPIKey != nil && apiKey == nil && existing?.baseURL == normalizedURL
+        adapterID == "komari" && existing?.adapterID == adapterID && savedAPIKey != nil && apiKey == nil && existing?.baseURL == normalizedURL
     }
 
     private func restoreAPIKeyForEndpoint(updateVisibleCell: Bool = true) {
-        apiKeyText = usesAPIKey && existing?.baseURL == normalizedURL ? savedAPIKey ?? "" : ""
+        apiKeyText = usesAPIKey && existing?.adapterID == adapterID && existing?.baseURL == normalizedURL ? savedAPIKey ?? "" : ""
         guard updateVisibleCell, usesAPIKey else { return }
         let index = IndexPath(row: PanelRow.apiKey.rawValue, section: Section.panel.rawValue)
         if let cell = tableView.cellForRow(at: index) as? ProbeTextFieldCell {
@@ -126,6 +127,7 @@ final class ProbeInstanceEditorViewController: UITableViewController {
         verifiedURL = nil
         connection = .idle
         reloadConnection()
+        guard adapterID != "nezha" else { return }
         debounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 800_000_000)
             guard !Task.isCancelled else { return }
@@ -134,7 +136,9 @@ final class ProbeInstanceEditorViewController: UITableViewController {
     }
 
     private func testConnection() {
+        debounceTask?.cancel()
         testTask?.cancel()
+        verifiedURL = nil
         guard let url = normalizedURL else {
             connection = urlText.trimmingCharacters(in: .whitespaces).isEmpty ? .idle : .invalidURL
             reloadConnection()
@@ -208,6 +212,17 @@ final class ProbeInstanceEditorViewController: UITableViewController {
             instance.aliases = [:]
         }
         instance.adapterID = adapterID
+        if adapterID == "nezha" {
+            let mode: ProbeInstance.AuthMode = apiKey == nil ? .guest : .token
+            if existing?.baseURL != url || existing?.adapterID != adapterID || mode != instance.authMode
+                || savedAPIKey != apiKey || instance.configurationID == nil || instance.nezhaFailure != nil {
+                instance.configurationID = UUID()
+            }
+            instance.authMode = mode
+        } else {
+            instance.authMode = nil
+            instance.configurationID = nil
+        }
         if url == verifiedURL {
             instance.hiddenNodeIDs = hiddenNodeIDs.intersection(panelOrder)
             instance.nodeOrder = panelOrder
@@ -223,14 +238,18 @@ final class ProbeInstanceEditorViewController: UITableViewController {
         dismiss(animated: true)
     }
 
-    /// 有多种内置探针时，让用户选择类型。换类型后节点 ID 不再对应，需要重新测试。
+    private func adapterName(_ engine: ProbeAdapterEngine) -> String {
+        engine.spec.id == "nezha" ? NSLocalizedString("哪吒", tableName: "Probe", comment: "") : engine.spec.name
+    }
+
+    /// 换类型后节点 ID 不再对应，需要重新测试。
     private func presentTypePicker() {
         let engines = registry.engines
         guard engines.count > 1 else { return }
         let alert = UIAlertController(title: AppL10n.text("探针类型"), message: nil, preferredStyle: .actionSheet)
         for engine in engines {
             let id = engine.spec.id
-            alert.addAction(UIAlertAction(title: engine.spec.name, style: .default) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: adapterName(engine), style: .default) { [weak self] _ in
                 self?.selectAdapter(id)
             })
         }
@@ -258,7 +277,7 @@ final class ProbeInstanceEditorViewController: UITableViewController {
     }
 
     private func connectionDetail(version: String?, count: Int) -> String {
-        let name = registry.engine(id: adapterID)?.spec.name
+        let name = registry.engine(id: adapterID).map(adapterName)
         let versionText = version.map { value in name.map { "\($0) \(value)" } ?? value }
         return [versionText, AppL10n.format("%@ 台服务器", count)].compactMap { $0 }.joined(separator: " · ")
     }
@@ -307,6 +326,9 @@ final class ProbeInstanceEditorViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch Section(rawValue: section) {
         case .panel:
+            if adapterID == "nezha" {
+                return NSLocalizedString("公开面板只需 HTTPS 地址。私有面板需填写哪吒 V2 API Token，并授予清单读取权限。", tableName: "Probe", comment: "")
+            }
             if usesAPIKey {
                 return NSLocalizedString("Komari 支持公开面板或使用 API Key 的私有面板。面板需要使用 HTTPS。", tableName: "Probe", comment: "")
             }
@@ -345,7 +367,7 @@ final class ProbeInstanceEditorViewController: UITableViewController {
         case .type:
             let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
             cell.textLabel?.text = AppL10n.text("类型")
-            cell.detailTextLabel?.text = registry.engine(id: adapterID)?.spec.name ?? adapterID
+            cell.detailTextLabel?.text = registry.engine(id: adapterID).map(adapterName) ?? adapterID
             cell.accessibilityIdentifier = "probe-editor-type"
             if registry.engines.count > 1 {
                 cell.selectionStyle = .default
@@ -373,7 +395,7 @@ final class ProbeInstanceEditorViewController: UITableViewController {
                 cell.textField.accessibilityIdentifier = "probe-editor-name"
             case .apiKey:
                 cell.configure(
-                    title: NSLocalizedString("API Key", tableName: "Probe", comment: ""),
+                    title: NSLocalizedString(adapterID == "nezha" ? "API Token" : "API Key", tableName: "Probe", comment: ""),
                     text: apiKeyText,
                     placeholder: NSLocalizedString("可选", tableName: "Probe", comment: ""),
                     keyboard: .asciiCapable,
@@ -399,7 +421,7 @@ final class ProbeInstanceEditorViewController: UITableViewController {
         case .idle:
             cell.textLabel?.text = AppL10n.text("测试连接")
             cell.textLabel?.textColor = .label
-            cell.detailTextLabel?.text = AppL10n.text("填写地址后会自动测试")
+            cell.detailTextLabel?.text = adapterID == "nezha" ? nil : AppL10n.text("填写地址后会自动测试")
             cell.imageView?.image = UIImage(systemName: "bolt.horizontal.circle")
         case .testing:
             cell.textLabel?.text = AppL10n.text("正在连接…")

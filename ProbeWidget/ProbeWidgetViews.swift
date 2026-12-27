@@ -26,7 +26,11 @@ struct UpdatedTime: View {
         if let date {
             HStack(spacing: 2) {
                 if cached { Image(systemName: "clock.arrow.circlepath") }
-                Text(date, format: .dateTime.hour().minute())
+                if Calendar.current.isDateInToday(date) {
+                    Text(date, format: .dateTime.hour().minute())
+                } else {
+                    Text(date, format: .dateTime.month(.twoDigits).day(.twoDigits))
+                }
             }
             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
             .foregroundStyle(.tertiary)
@@ -80,13 +84,13 @@ extension ProbeWidgetData {
             return NSLocalizedString("刷新失败，点按重试", tableName: "ProbeWidget", comment: "")
         }
         switch reason {
-        case .privateSite, .unauthorized:
+        case .privateSite, .unauthorized, .forbidden:
             return NSLocalizedString("面板拒绝访问", tableName: "ProbeWidget", comment: "")
         case .credentialUnavailable:
             return NSLocalizedString("无法读取凭据", tableName: "ProbeWidget", comment: "")
         case .humanVerification:
             return NSLocalizedString("面板需要人机验证", tableName: "ProbeWidget", comment: "")
-        case .decoding, .unsupported:
+        case .decoding, .unsupported, .upgradeFailed:
             return NSLocalizedString("无法识别面板数据", tableName: "ProbeWidget", comment: "")
         case .unreachable:
             return NSLocalizedString("连不上面板，点按重试", tableName: "ProbeWidget", comment: "")

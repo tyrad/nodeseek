@@ -399,6 +399,7 @@ extension ProbeMonitorViewController: UITableViewDataSource, UITableViewDelegate
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
         // 只有卡片模式显示趋势线，紧凑模式不请求历史。
         guard !viewModel.usesCompactList, let entry = visibleEntry(at: indexPath), entry.server.availability != .unknown else { return }
+        viewModel.loadLatencies(for: entry)
         viewModel.loadTrend(for: entry)
     }
 

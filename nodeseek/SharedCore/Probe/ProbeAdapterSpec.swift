@@ -77,6 +77,8 @@ nonisolated struct ProbeAdapterSpec: Decodable, Equatable, Sendable {
         let items: String
         let fields: [String: FieldMapping]
         let online: OnlineRule
+        /// CF-Server-Monitor 在列表之外单独返回的最新上报批次。
+        let latestReportUpdates: String?
         let latencySlots: [LatencySlot]?
     }
 

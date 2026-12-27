@@ -38,14 +38,15 @@ final class ProbeInstanceStore {
     }
 
     func apiKey(for instance: ProbeInstance) throws -> String? {
-        guard instance.adapterID == "komari" else { return nil }
+        guard instance.usesCredential else { return nil }
         return try credentials.apiKey(for: instance)
     }
 
     func save(_ instance: ProbeInstance, apiKey: String?) throws {
-        if instance.adapterID == "komari" {
+        if instance.usesCredential {
+            if instance.adapterID == "nezha", apiKey?.isEmpty != false { throw ProbeFetchError.credentialUnavailable }
             try credentials.setAPIKey(apiKey, for: instance)
-        } else if self.instance(id: instance.id)?.adapterID == "komari" {
+        } else if self.instance(id: instance.id)?.usesCredential == true {
             try credentials.removeAPIKey(instanceID: instance.id)
         }
         upsert(instance)
@@ -54,7 +55,9 @@ final class ProbeInstanceStore {
     func upsert(_ instance: ProbeInstance) {
         if let index = instances.firstIndex(where: { $0.id == instance.id }) {
             let previous = instances[index]
-            if previous.baseURL != instance.baseURL || previous.adapterID != instance.adapterID {
+            if previous.baseURL != instance.baseURL || previous.adapterID != instance.adapterID || previous.configurationID != instance.configurationID {
+                previous.nezhaFailure = nil
+                defaults.removeObject(forKey: cacheKey(previous))
                 defaults.removeObject(forKey: Key.snapshotPrefix + instance.id.uuidString)
             }
             instances[index] = instance
@@ -66,12 +69,16 @@ final class ProbeInstanceStore {
 
     @discardableResult
     func remove(id: UUID) -> Bool {
-        if instance(id: id)?.adapterID == "komari" {
+        if instance(id: id)?.usesCredential == true {
             do {
                 try credentials.removeAPIKey(instanceID: id)
             } catch {
                 return false
             }
+        }
+        if let old = instance(id: id) {
+            old.nezhaFailure = nil
+            defaults.removeObject(forKey: cacheKey(old))
         }
         instances.removeAll { $0.id == id }
         defaults.removeObject(forKey: Key.snapshotPrefix + id.uuidString)
@@ -80,21 +87,59 @@ final class ProbeInstanceStore {
     }
 
     func snapshot(for id: UUID) -> ProbeSnapshot? {
-        guard let data = defaults.data(forKey: Key.snapshotPrefix + id.uuidString) else { return nil }
-        return try? JSONDecoder().decode(ProbeSnapshot.self, from: data)
+        guard let instance = instance(id: id), isCurrent(instance),
+              let data = defaults.data(forKey: cacheKey(instance)),
+              let snapshot = try? JSONDecoder().decode(ProbeSnapshot.self, from: data),
+              snapshot.configurationID == instance.configurationID else { return nil }
+        return snapshot
+    }
+
+    private func cacheKey(_ instance: ProbeInstance) -> String {
+        Key.snapshotPrefix + instance.id.uuidString + (instance.configurationID.map { "." + $0.uuidString } ?? "")
+    }
+
+    func isCurrent(_ instance: ProbeInstance) -> Bool {
+        guard let data = defaults.data(forKey: Key.instances),
+              let current = try? JSONDecoder().decode([ProbeInstance].self, from: data).first(where: { $0.id == instance.id })
+        else { return false }
+        return current.configurationID == instance.configurationID && current.adapterID == instance.adapterID
+            && current.baseURL == instance.baseURL && current.authMode == instance.authMode
     }
 
     @discardableResult
     func saveSnapshot(_ fetched: ProbeSnapshot, for id: UUID) -> ProbeSnapshot {
         guard let instance = instance(id: id) else { return fetched }
+        guard fetched.configurationID == instance.configurationID, isCurrent(instance), instance.nezhaFailure == nil else { return fetched }
+        if instance.adapterID == "nezha", let previous = snapshot(for: id),
+           (previous.requestedAt ?? previous.fetchedAt) > (fetched.requestedAt ?? fetched.fetchedAt)
+            || previous.fetchedAt > fetched.fetchedAt { return previous }
         var result = fetched
+        if instance.adapterID == "nezha", let old = snapshot(for: id)?.nezhaCatalog {
+            if result.nezhaCatalog == nil || result.nezhaCatalog?.fetchedAt == old.fetchedAt {
+                result.nezhaCatalog = old
+            }
+            if var catalog = result.nezhaCatalog {
+                catalog.coverage = catalog.coverage.filter { fetched.statuses[$0.key] != nil }
+                result.nezhaCatalog = catalog
+            }
+        }
         if instance.adapterID == "komari", result.pingTasks == nil, let tasks = snapshot(for: id)?.pingTasks {
             result.inheritPingTasks(tasks)
         }
         if let data = try? JSONEncoder().encode(result) {
-            defaults.set(data, forKey: Key.snapshotPrefix + id.uuidString)
+            defaults.set(data, forKey: cacheKey(instance))
         }
         return result
+    }
+
+    func confirmLatencies(_ samples: [ProbeLatency], for node: String, in instance: ProbeInstance) {
+        guard instance.adapterID == "nezha", isCurrent(instance), instance.nezhaFailure == nil,
+              var snapshot = snapshot(for: instance.id), snapshot.statuses[node] != nil else { return }
+        var catalog = snapshot.nezhaCatalog ?? NezhaCatalog(tasks: [], fetchedAt: .distantPast)
+        catalog.confirm(samples, for: node)
+        guard snapshot.nezhaCatalog != catalog else { return }
+        snapshot.nezhaCatalog = catalog
+        if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: cacheKey(instance)) }
     }
 
     /// nil 表示按数量自动选择。

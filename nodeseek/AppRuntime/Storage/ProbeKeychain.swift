@@ -14,6 +14,8 @@ nonisolated struct ProbeKeychain: ProbeCredentialStoring {
     private struct Credential: Codable {
         let baseURL: URL
         let apiKey: String
+        let adapterID: String?
+        let configurationID: UUID?
     }
 
     func apiKey(for instance: ProbeInstance) throws -> String? {
@@ -29,7 +31,10 @@ nonisolated struct ProbeKeychain: ProbeCredentialStoring {
             throw ProbeFetchError.credentialUnavailable
         }
         // 同一实例更换面板地址时，旧地址的 Key 不能发给新站点。
-        return credential.baseURL == instance.baseURL ? credential.apiKey : nil
+        guard credential.baseURL == instance.baseURL,
+              (credential.adapterID ?? "komari") == instance.adapterID,
+              credential.configurationID == instance.configurationID else { return nil }
+        return credential.apiKey
     }
 
     func setAPIKey(_ key: String?, for instance: ProbeInstance) throws {
@@ -38,7 +43,9 @@ nonisolated struct ProbeKeychain: ProbeCredentialStoring {
             return
         }
         guard ProbeSharedStorage.isAvailable else { throw ProbeFetchError.credentialUnavailable }
-        let data = try JSONEncoder().encode(Credential(baseURL: instance.baseURL, apiKey: key))
+        let data = try JSONEncoder().encode(Credential(
+            baseURL: instance.baseURL, apiKey: key, adapterID: instance.adapterID, configurationID: instance.configurationID
+        ))
         let query = itemQuery(instance.id)
         let attributes = [kSecValueData as String: data]
         let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)

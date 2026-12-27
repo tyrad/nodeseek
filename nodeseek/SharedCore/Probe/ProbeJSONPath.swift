@@ -76,7 +76,8 @@ nonisolated enum ProbeJSONPath {
             let double = number.doubleValue
             return double.isFinite ? double : nil
         case let text as String:
-            return Double(text.trimmingCharacters(in: .whitespaces))
+            guard let double = Double(text.trimmingCharacters(in: .whitespaces)), double.isFinite else { return nil }
+            return double
         default:
             return nil
         }

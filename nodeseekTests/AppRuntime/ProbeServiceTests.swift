@@ -96,14 +96,26 @@ final class ProbeServiceTests: XCTestCase {
     func testCFSMUsesOneServersRequestForNodeAndWidgetLatency() async throws {
         let service = makeService()
         let instance = ProbeInstance(name: "CF", baseURL: URL(string: "https://cf.probe.test")!, adapterID: "cfsm")
-        let body = #"{"servers":[{"id":"a","name":"HK","ping_cu":"32","loss_cu":0,"ping_mode":"tcp"}],"sysConfig":{"custom_cu_name":"广东联通"}}"#
-        KomariURLProtocol.serverResponses.set([(200, body), (200, body)])
-        for include in [true, false] {
+        func response(cpu: Int, ping: Int, time: Int64) -> String {
+            """
+            {
+              "servers":[{"id":"a","name":"HK","last_updated":1800000000000,"cpu":12,"ping_cu":32,"loss_cu":0,"ping_mode":"tcp"}],
+              "sysConfig":{"custom_cu_name":"广东联通"},
+              "latestReportUpdates":[{"serverId":"a","samples":[{"ts":\(time),"data":{"cpu":\(cpu),"ping_cu":\(ping)}}]}]
+            }
+            """
+        }
+        KomariURLProtocol.serverResponses.set([
+            (200, response(cpu: 14, ping: 35, time: 1_800_000_002_000)),
+            (200, response(cpu: 18, ping: 40, time: 1_800_000_004_000))
+        ])
+        for (include, cpu, ping) in [(true, 14.0, 35.0), (false, 18.0, 40.0)] {
             let snapshot = try await service.snapshot(for: instance, reloadNodes: true, includePingTasks: include)
             XCTAssertNil(snapshot.pingTasks)
             XCTAssertEqual(snapshot.nodes.map(\.name), ["HK"])
+            XCTAssertEqual(snapshot.statuses["a"]?.metrics.cpuPercent, cpu)
             XCTAssertEqual(snapshot.statuses["a"]?.latencies?.first?.name, "广东联通")
-            XCTAssertEqual(snapshot.statuses["a"]?.latencies?.first?.latest, 32)
+            XCTAssertEqual(snapshot.statuses["a"]?.latencies?.first?.latest, ping)
         }
         XCTAssertEqual(KomariURLProtocol.serverResponses.remaining, 0)
     }
@@ -130,6 +142,99 @@ final class ProbeServiceTests: XCTestCase {
 
     private func makeInstance(_ host: String) -> ProbeInstance {
         ProbeInstance(name: host, baseURL: URL(string: "https://\(host).probe.test")!, adapterID: "komari")
+    }
+
+    func testNezhaPATNeverFallsBackAndStopsAfterRevocation() async throws {
+        var instance = ProbeInstance(name: "NZ", baseURL: URL(string: "https://nz.probe.test")!, adapterID: "nezha")
+        instance.authMode = .token
+        instance.configurationID = UUID()
+        defer { instance.nezhaFailure = nil }
+        let key = TestAPIKey()
+        key.value = nil
+        let service = makeService { _ in key.value }
+        KomariURLProtocol.serverResponses.set([
+            (200, #"{"success":true,"data":[{"id":1,"name":"HK","state":{"cpu":31}}]}"#),
+            (200, #"{"success":false,"error":"ApiErrorUnauthorized"}"#),
+            (500, "{}")
+        ])
+        func failure(_ expected: ProbeFetchError) async {
+            do {
+                _ = try await service.snapshot(for: instance, reloadNodes: false, includePingTasks: false)
+                XCTFail("Unexpected success")
+            } catch { XCTAssertEqual(error as? ProbeFetchError, expected) }
+        }
+        await failure(.credentialUnavailable)
+        key.value = "nzp_short"
+        await failure(.unauthorized)
+        XCTAssertEqual(KomariURLProtocol.serverResponses.remaining, 3)
+        key.value = "nzp_" + String(repeating: "a", count: 32)
+        let snapshot = try await service.snapshot(for: instance, reloadNodes: false, includePingTasks: false)
+        XCTAssertEqual(snapshot.statuses["1"]?.metrics.cpuPercent, 31)
+        await failure(.unauthorized)
+        await failure(.unauthorized)
+        XCTAssertEqual(KomariURLProtocol.serverResponses.remaining, 1)
+    }
+
+    func testNezhaLimitsServiceQueriesAndHandlesOptionalScopes() async throws {
+        var instance = ProbeInstance(name: "NZ", baseURL: URL(string: "https://nz.probe.test")!, adapterID: "nezha")
+        instance.authMode = .token
+        instance.configurationID = UUID()
+        defer { instance.nezhaFailure = nil }
+        let service = makeService { _ in "nzp_" + String(repeating: "a", count: 32) }
+        let live = #"{"success":true,"data":[{"id":1,"name":"HK","state":{"cpu":31}}]}"#
+        KomariURLProtocol.serverResponses.set([
+            (200, live),
+            (200, #"{"success":true,"data":{"services":{"7":{"service_name":"HK"},"8":{"service_name":"SG","display_index":1}}}}"#),
+            (200, live),
+            (403, "{}"),
+            (200, live),
+            (401, "{}"),
+        ])
+        let initial = try await service.snapshot(for: instance, reloadNodes: true)
+        XCTAssertEqual(initial.nezhaCatalog?.tasks.map(\.name), ["SG", "HK"])
+        _ = try await service.snapshot(for: instance, reloadNodes: false)
+        XCTAssertEqual(KomariURLProtocol.serverResponses.remaining, 3)
+        let delays = try await service.latencies(for: instance, nodeID: "1")
+        XCTAssertTrue(delays.isEmpty)
+        XCTAssertNil(instance.nezhaFailure)
+        do {
+            _ = try await service.snapshot(for: instance, reloadNodes: true)
+            XCTFail("401 on an optional endpoint should pause requests")
+        } catch { XCTAssertEqual(error as? ProbeFetchError, .unauthorized) }
+        XCTAssertEqual(instance.nezhaFailure, .unauthorized)
+        XCTAssertEqual(KomariURLProtocol.serverResponses.remaining, 0)
+    }
+
+    func testNezhaOnlyUsesOptionalScopesAfterCurrentInventoryAndDropsDeletedNode() async throws {
+        var panel = ProbeInstance(name: "NZ", baseURL: URL(string: "https://nz.probe.test")!, adapterID: "nezha")
+        panel.authMode = .token
+        panel.configurationID = UUID()
+        defer { panel.nezhaFailure = nil }
+        let service = makeService { _ in "nzp_" + String(repeating: "a", count: 32) }
+        let stamp = Int(Date().addingTimeInterval(-10).timeIntervalSince1970 * 1000)
+        KomariURLProtocol.serverResponses.set([
+            (200, #"{"success":true,"data":[{"id":1,"name":"HK","state":{}}]}"#),
+            (200, #"{"success":true,"data":{"config":{},"tsdb_enabled":true}}"#),
+            (200, #"{"success":true,"data":{"server_id":1,"metric":"cpu","data_points":[{"ts":\#(stamp),"value":42}]}}"#),
+            (200, #"{"success":true,"data":[]}"#),
+            (403, #"{"error":"ApiErrorForbidden"}"#)
+        ])
+        let premature = try await service.history(for: panel, nodeID: "1", hours: 1)
+        XCTAssertTrue(premature.isEmpty)
+        XCTAssertEqual(KomariURLProtocol.serverResponses.remaining, 5)
+        _ = try await service.snapshot(for: panel, reloadNodes: true, includePingTasks: false)
+        let history = try await service.history(for: panel, nodeID: "1", hours: 1)
+        XCTAssertEqual(history.map(\.metrics.cpuPercent), [42])
+        _ = try await service.snapshot(for: panel, reloadNodes: true, includePingTasks: false)
+        let afterRemoval = try await service.history(for: panel, nodeID: "1", hours: 1)
+        XCTAssertTrue(afterRemoval.isEmpty)
+        for _ in 0..<2 {
+            do {
+                _ = try await service.snapshot(for: panel, reloadNodes: false, includePingTasks: false)
+                XCTFail("Missing inventory permission")
+            } catch { XCTAssertEqual(error as? ProbeFetchError, .forbidden) }
+        }
+        XCTAssertEqual(KomariURLProtocol.serverResponses.remaining, 0)
     }
 
     private func makeService(
@@ -192,6 +297,9 @@ private final class KomariURLProtocol: URLProtocol, @unchecked Sendable {
         default: cpu = nil
         }
         switch (url.path, cpu, request.value(forHTTPHeaderField: "Cookie")) {
+        case (_, _, nil) where url.host == "nz.probe.test":
+            XCTAssertEqual(authorization, "Bearer nzp_" + String(repeating: "a", count: 32))
+            result = Self.serverResponses.next()
         case ("/api/servers", _, nil) where url.host == "cf.probe.test" && authorization == nil:
             result = Self.serverResponses.next()
         case ("/api/public", _, nil):

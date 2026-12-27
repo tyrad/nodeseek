@@ -18,7 +18,7 @@ struct ProbeWidgetData: Sendable {
 
     var state: State
     var entries: [ProbeListEntry] = []
-    /// 用到的快照里最旧的那次更新时间。
+    /// 每个面板取可见节点的最新采样，多面板按最早的那一份显示。
     var updatedAt: Date?
     /// 全部探针都没拿到新数据，只能显示缓存。
     var isCached = false
@@ -33,7 +33,7 @@ struct ProbeWidgetData: Sendable {
 enum ProbeWidgetLoader {
     /// 系统一般按这个间隔叫醒小组件，实际时间由系统决定。
     static let refreshInterval: TimeInterval = 20 * 60
-    /// App 刚刷新过的缓存直接用，省一次请求。
+    /// 预览和快捷指令可复用的缓存时长，也是短暂断网时的宽限期。
     static let reuseInterval: TimeInterval = 5 * 60
     /// 超过这个时间的缓存不再判断离线和负载。
     static let staleInterval: TimeInterval = 30 * 60
@@ -45,7 +45,8 @@ enum ProbeWidgetLoader {
         service: ProbeFetching,
         instanceID: UUID? = nil,
         now: Date = Date(),
-        refreshKomari: Bool = false
+        forceRefresh: Bool = false,
+        selection: ProbeWidgetTask? = nil
     ) async -> ProbeWidgetData {
         var instances = store.instances
         if let instanceID, let picked = store.instance(id: instanceID) {
@@ -53,27 +54,47 @@ enum ProbeWidgetLoader {
         }
         guard !instances.isEmpty else { return ProbeWidgetData(state: .noProbe) }
 
-        let cached = Dictionary(uniqueKeysWithValues: instances.map { ($0.id, store.snapshot(for: $0.id)) })
-        let needsFetch = instances.filter { instance in
-            // 时间线获准刷新时重新验证 Komari 的凭据，即使 App 刚保存过快照。
-            if refreshKomari, instance.adapterID == "komari" { return true }
-            guard let snapshot = cached[instance.id] ?? nil else { return true }
-            return now.timeIntervalSince(snapshot.fetchedAt) > reuseInterval
+        // 正式时间线每次联网，预览和快捷指令可复用最近的快照。失败时再读共享缓存。
+        var cached: [UUID: ProbeSnapshot] = [:]
+        if !forceRefresh {
+            for instance in instances {
+                guard instance.nezhaFailure == nil, let snapshot = store.snapshot(for: instance.id),
+                      now.timeIntervalSince(snapshot.fetchedAt) <= reuseInterval else { continue }
+                cached[instance.id] = snapshot
+            }
         }
-        let results = await withTaskGroup(of: (UUID, Result<ProbeSnapshot, any Error>).self) { group in
-            for instance in needsFetch {
+        let deadline = Date().addingTimeInterval(10)
+        let pending = instances.filter { cached[$0.id] == nil }
+        let limited = pending.contains { $0.adapterID == "nezha" }
+        let results = await withTaskGroup(of: (UUID, Result<ProbeSnapshot, any Error>)?.self) { group in
+            var queue = pending.makeIterator()
+            if limited {
                 group.addTask {
-                    do {
-                        let snapshot = try await service.snapshot(for: instance, reloadNodes: true, includePingTasks: false)
-                        return (instance.id, .success(snapshot))
-                    } catch {
-                        return (instance.id, .failure(error))
-                    }
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    return nil
                 }
             }
             var results: [UUID: Result<ProbeSnapshot, any Error>] = [:]
-            for await (id, result) in group {
+            var active = 0
+            while results.count < pending.count {
+                while active < (limited ? 2 : pending.count), let instance = queue.next() {
+                    active += 1
+                    group.addTask {
+                        do {
+                            let snapshot = try await service.snapshot(for: instance, reloadNodes: true, includePingTasks: false)
+                            return (instance.id, .success(snapshot))
+                        } catch {
+                            return (instance.id, .failure(error))
+                        }
+                    }
+                }
+                guard let next = await group.next(), let (id, result) = next else { break }
                 results[id] = result
+                active -= 1
+            }
+            group.cancelAll()
+            for instance in pending where results[instance.id] == nil {
+                results[instance.id] = .failure(ProbeFetchError.unreachable)
             }
             return results
         }
@@ -82,7 +103,7 @@ enum ProbeWidgetLoader {
         var dates: [Date] = []
         var panelFailures: [ProbeWidgetData.PanelFailure] = []
         for instance in instances {
-            let cachedSnapshot = cached[instance.id] ?? nil
+            guard store.isCurrent(instance) else { continue }
             let snapshot: ProbeSnapshot?
             let useStaleCache: Bool
             switch results[instance.id] {
@@ -93,20 +114,54 @@ enum ProbeWidgetLoader {
                 // 请求期间 App 可能刚写入新快照。短暂断网时沿用 5 分钟内的数据，鉴权失败仍需明确提示。
                 snapshot = store.snapshot(for: instance.id)
                 let reason = error as? ProbeFetchError
-                let transient = reason == .unreachable || error is CancellationError
+                let transient = instance.adapterID != "nezha" && (reason == .unreachable || error is CancellationError)
                 let age = now.timeIntervalSince(snapshot?.fetchedAt ?? .distantPast)
                 useStaleCache = !transient || age > reuseInterval
                 if useStaleCache {
                     panelFailures.append(.init(name: instance.name, reason: reason, lastUpdatedAt: snapshot?.fetchedAt))
                 }
             case nil:
-                snapshot = cachedSnapshot
+                snapshot = cached[instance.id]
                 useStaleCache = false
             }
             guard let snapshot else { continue }
             let isStale = useStaleCache || now.timeIntervalSince(snapshot.fetchedAt) > staleInterval
-            entries += ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: isStale)
-            dates.append(snapshot.fetchedAt)
+            let items = ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: isStale)
+            guard !items.isEmpty else { continue }
+            entries += items
+            dates.append(snapshot.updatedAt(in: items))
+        }
+        if forceRefresh, let selection, let panel = store.instance(id: selection.instanceID),
+           panel.adapterID == "nezha", panel.nezhaFailure == nil, store.isCurrent(panel),
+           let catalog = store.snapshot(for: panel.id)?.nezhaCatalog,
+           let task = catalog.tasks.first(where: { $0.id == selection.taskID }) {
+            let shown = ProbeLoadBoard(entries: entries, digest: ProbeWidgetDigest(entries: entries, now: now), now: now)
+            let nodes = selection.nodeID.map { [$0] } ?? shown.rows.filter { $0.instanceID == panel.id }.map(\.nodeID)
+            for node in nodes {
+                guard let index = entries.firstIndex(where: { $0.instanceID == panel.id && $0.server.node.id == node }),
+                      !entries[index].isStale, entries[index].server.availability == .online else { continue }
+                entries[index].server.status?.latencies = [task]
+                guard catalog.coverage[node]?.contains(task.id) != false,
+                      deadline.timeIntervalSinceNow > 0, panel.nezhaFailure == nil else { continue }
+                let values = await withTaskGroup(of: [ProbeLatency]?.self) { group in
+                    group.addTask { try? await service.latencies(for: panel, nodeID: node) }
+                    group.addTask {
+                        try? await Task.sleep(nanoseconds: UInt64(max(0, deadline.timeIntervalSinceNow) * 1e9))
+                        return nil
+                    }
+                    defer { group.cancelAll() }
+                    return await group.next() ?? nil
+                }
+                guard store.isCurrent(panel) else { return ProbeWidgetData(state: .ready) }
+                if let values {
+                    store.confirmLatencies(values, for: node, in: panel)
+                    entries[index].server.status?.latencies = [values.first { $0.id == task.id } ?? task]
+                }
+            }
+            if let reason = panel.nezhaFailure {
+                entries.removeAll { $0.instanceID == panel.id }
+                panelFailures.append(.init(name: panel.name, reason: reason, lastUpdatedAt: nil))
+            }
         }
         return ProbeWidgetData(
             state: .ready,

@@ -310,6 +310,16 @@
     ],
     "setup": "签名构建、AXe、临时 iPhone 17e 模拟器和本机 HTTPS 面板；无需真实账号或 Key"
   },
+  "nezha-widget-private": {
+    "title": "哪吒 V2 令牌手动验证、单台小组件独立鉴权与撤销后暂停",
+    "profiles": ["probe-widget"],
+    "setup": "签名构建、AXe、临时 iPhone 17e 和本机 HTTPS 面板"
+  },
+  "nezha-widget": {
+    "title": "哪吒公开面板在 App 退出后独立通过 WSS 刷新桌面组件",
+    "profiles": ["probe-widget"],
+    "setup": "签名构建、AXe、临时 iPhone 17e 和本机 HTTPS/WSS 面板"
+  },
   "cfsm-widget-latency": {
     "title": "CF-Server-Monitor 展示线路延迟、丢包与超时，桌面组件按需选线",
     "profiles": ["probe-widget"],

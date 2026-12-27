@@ -385,6 +385,155 @@ final class ProbeAdapterEngineTests: XCTestCase {
         XCTAssertNil(nodes.last?.region, "还没上报的机器地区为空")
     }
 
+    func testCFSMReplaysNewerSamplesByServerAndKeepsMissingFields() throws {
+        let engine = try cfsm()
+        let response = """
+        {
+          "servers": [
+            {"id":"a","last_updated":1799999400000,"cpu":12,"ram_total":1024,"disk_used":40,
+             "ping_ct":20,"loss_ct":0,"ping":[{"ct":30}]},
+            {"id":"b","last_updated":1800000000000,"cpu":50}
+          ],
+          "latestReportUpdates": [
+            {"serverId":"a","samples":[
+              {"ts":1800000003000,"data":{"cpu":18,"net_in_speed":0,"ping_ct":null,"loss_ct":100}},
+              {"ts":1800000001000,"data":{"cpu":15,"ram_used":256}}
+            ]},
+            {"serverId":"a","samples":[{"ts":1800000002000,"data":{"cpu":16,"ram_used":512}}]},
+            {"serverId":"b","samples":[{"ts":1800000004000,"data":{"cpu":0}}]},
+            {"serverId":"unknown","samples":[{"ts":1800000005000,"data":{"cpu":90}}]}
+          ]
+        }
+        """
+        let object = try engine.json(from: Data(response.utf8), httpStatus: 200)
+        let statuses = try engine.statuses(from: object, now: Date(timeIntervalSince1970: 1_800_000_010))
+        XCTAssertEqual(statuses.count, 2)
+        let a = try XCTUnwrap(statuses["a"])
+        XCTAssertTrue(a.online)
+        XCTAssertEqual(a.sampledAt, Date(timeIntervalSince1970: 1_800_000_003))
+        XCTAssertEqual(a.metrics.cpuPercent, 18)
+        XCTAssertEqual(a.metrics.memPercent, 50)
+        XCTAssertEqual(a.metrics.diskUsed, 40 * 1_048_576)
+        XCTAssertEqual(a.metrics.netInRate, 0)
+        XCTAssertEqual(a.latencies?.first?.currentRound, .timeout)
+        XCTAssertEqual(a.latencies?.first?.average, 30)
+        XCTAssertEqual(statuses["b"]?.metrics.cpuPercent, 0)
+    }
+
+    func testCFSMUsesInstantReadingWhenAggregateEndsAtSameSample() throws {
+        let response = """
+        {
+          "servers": [{"id":"hk","last_updated":1798362245503,"cpu":2.2187,"ram_total":3911,"ping_ct":24}],
+          "latestReportUpdates": [{"serverId":"hk","samples":[
+            {"ts":1798362245503,"data":{"cpu":3.17,"ping_ct":17}},
+            {"ts":1798362243503,"data":{"cpu":1.5,"ram_total":4000}}
+          ]}]
+        }
+        """
+        let engine = try cfsm()
+        let object = try engine.json(from: Data(response.utf8), httpStatus: 200)
+        let status = try XCTUnwrap(engine.statuses(from: object)["hk"])
+        XCTAssertEqual(status.metrics.cpuPercent, 3.17)
+        XCTAssertEqual(status.latencies?.first?.latest, 17)
+        XCTAssertEqual(status.metrics.memTotal, 3911 * 1_048_576)
+        XCTAssertEqual(status.sampledAt, Date(timeIntervalSince1970: 1_798_362_245.503))
+    }
+
+    func testCFSMIgnoresOldOrInvalidSamplesAndUsesEmbeddedSampleTime() throws {
+        let engine = try cfsm()
+        let response = """
+        {
+          "servers": [{"id":"a","last_updated":1800000000000,"cpu":12,"ram_used":32},{"id":"b"}],
+          "latestReportUpdates": [
+            null,
+            {"serverId":"a","reportTs":1800000006000,"samples":[
+              {"ts":1799999999000,"data":{"ram_used":20}},
+              {"ts":1799999999999,"data":{"cpu":13}},
+              {"data":{"cpu":14}},
+              {"ts":1800000002000,"data":{"cpu":null}},
+              {"ts":1800000003000,"data":{"id":"b","cpu":"nan"}},
+              {"ts":1800000004000,"data":{}},
+              {"ts":1800000005000,"data":{"ram_used":"1e30"}}
+            ]},
+            {"serverId":"b","samples":[null,{"data":{"sample_timestamp":"1800000005000","cpu":42}}]}
+          ]
+        }
+        """
+        let object = try engine.json(from: Data(response.utf8), httpStatus: 200)
+        let statuses = try engine.statuses(from: object, now: Date(timeIntervalSince1970: 1_800_000_010))
+        XCTAssertEqual(statuses["a"]?.sampledAt, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(statuses["a"]?.metrics.cpuPercent, 12)
+        XCTAssertEqual(statuses["a"]?.metrics.memUsed, 32 * 1_048_576)
+        XCTAssertEqual(statuses["b"]?.metrics.cpuPercent, 42)
+        XCTAssertEqual(statuses["b"]?.online, true)
+    }
+
+    func testCFSMInvalidLatencyDoesNotChangeReadingOrReviveOfflineServer() throws {
+        let engine = try cfsm()
+        let server: [String: Any] = ["id": "a", "last_updated": 1_799_999_400_000, "ping_ct": 28, "loss_ct": 3]
+        let invalid: [[String: Any]] = [
+            ["ping_ct": NSNull()], ["ping_ct": NSNull(), "loss_ct": 0], ["loss_ct": 100],
+            ["ping_ct": "nan"], ["ping_ct": true], ["ping_ct": 0], ["ping_bd": false, "loss_bd": false]
+        ]
+        for data in invalid {
+            let sample: [String: Any] = ["ts": 1_800_000_000_000, "data": data]
+            let response: [String: Any] = [
+                "servers": [server], "latestReportUpdates": [["serverId": "a", "samples": [sample]]]
+            ]
+            let now = Date(timeIntervalSince1970: 1_800_000_001)
+            let status = try XCTUnwrap(engine.statuses(from: response, now: now)["a"])
+            XCTAssertFalse(status.online, "\(data)")
+            XCTAssertEqual(status.sampledAt, Date(timeIntervalSince1970: 1_799_999_400))
+            XCTAssertEqual(status.latencies?.first?.latest, 28)
+            XCTAssertEqual(status.latencies?.first?.failurePercent, 3)
+        }
+    }
+
+    func testCFSMLatencyNeverInheritsLossFromAnotherRound() throws {
+        let response = """
+        {
+          "servers": [{"id":"a","last_updated":1800000000000,"ping_ct":null,"loss_ct":100}],
+          "latestReportUpdates": [{"serverId":"a","samples":[
+            {"ts":1800000003000,"data":{"loss_ct":100,"cpu":15}},
+            {"ts":1800000002000,"data":{"ping_ct":"25","ping_cu":null,"loss_cu":"100"}},
+            {"ts":1800000001000,"data":{"ping_ct":30,"loss_ct":10,"ping_cu":12,"loss_cu":0}}
+          ]}]
+        }
+        """
+        let engine = try cfsm()
+        let object = try engine.json(from: Data(response.utf8), httpStatus: 200)
+        let status = try XCTUnwrap(engine.statuses(from: object)["a"])
+        XCTAssertEqual(status.metrics.cpuPercent, 15)
+        let ct = try XCTUnwrap(status.latencies?.first { $0.id == "ct" })
+        XCTAssertEqual(ct.latest, 25)
+        XCTAssertEqual(ct.currentRound, .success)
+        XCTAssertNil(ct.failurePercent)
+        XCTAssertEqual(status.latencies?.first { $0.id == "cu" }?.currentRound, .timeout)
+    }
+
+    func testCFSMChoosesFirstValidTimestampAndIgnoresInvalidBaseline() throws {
+        let response = """
+        {
+          "servers": [{"id":"a","last_updated":1800000000000},{"id":"b","last_updated":"nan"},
+                      {"id":"c","last_updated":"inf"},{"id":"d","last_updated":"inf"}],
+          "latestReportUpdates": [
+            {"serverId":"a","samples":[{"ts":null,"data":{"sample_timestamp":1800000001000,"cpu":11}}]},
+            {"serverId":"b","samples":[{"ts":1800000002000,"data":{"cpu":22}}]},
+            {"serverId":"c","samples":[{"ts":"nan","data":{"sample_timestamp":null,"last_updated":1800000003000,"cpu":33}}]}
+          ]
+        }
+        """
+        let engine = try cfsm()
+        let object = try engine.json(from: Data(response.utf8), httpStatus: 200)
+        let statuses = try engine.statuses(from: object, now: Date(timeIntervalSince1970: 1_800_000_004))
+        for (index, id) in ["a", "b", "c"].enumerated() {
+            XCTAssertEqual(statuses[id]?.sampledAt, Date(timeIntervalSince1970: 1_800_000_001 + Double(index)))
+            XCTAssertEqual(statuses[id]?.metrics.cpuPercent, Double(11 * (index + 1)))
+        }
+        XCTAssertNil(statuses["d"]?.sampledAt)
+        XCTAssertEqual(statuses["d"]?.online, false)
+    }
+
     func testCFSMLatenciesUsePanelNamesAndOnlyAverageValidSamples() throws {
         let engine = try cfsm()
         let server: [String: Any] = [

@@ -213,6 +213,13 @@ NODE_OPTIONS='--test-name-pattern=游客进入通知|切换技术分类' make e2
 
 运行 `make e2e-case CASE=cfsm-widget-latency`，设备和工具要求同上。用例接入本机 HTTPS 样例面板，检查列表卡片、详情页和「需要关注」小组件。小组件默认关闭延迟，选中 CU-HK 后，三台服务器分别显示 165 ms、超时和占位符。报告中的 `cf-*.png` 记录界面，`cf-requests.json` 记录请求路径。
 
+## 哪吒探针
+
+设备与工具要求同 Komari。两条用例独立启动本机 HTTPS 面板与临时签名模拟器，不需要用户的服务器凭据。
+
+- `make e2e-case CASE=nezha-widget` 验证公开 WSS 和强制登录提示，检查列表、详情、CPU 趋势及「需要关注」组件。App 退出后，组件只读一帧，CPU 从样例的 71% 变为 93%。默认不请求延迟，选中 CU-HK 后读数为 165 ms。
+- `make e2e-case CASE=nezha-widget-private` 验证输入期间不发令牌、手动验证、共享钥匙串、单台组件独立刷新及撤销后暂停。测试使用随机令牌，请求记录只包含鉴权结果。
+
 ## 无人值守验收
 
 1. 记录脚本打印的设备和本轮 `.build/midscene/<运行目录>`。用退出码和 `junit.xml` 核对结果。若提前中断，查看对应的 `app.log`、`wda.log` 或安装依赖时的 `npm.log`，报告中写明哪些用例还没执行。

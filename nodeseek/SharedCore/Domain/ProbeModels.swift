@@ -70,6 +70,7 @@ nonisolated struct ProbeLatency: Codable, Equatable, Sendable {
         case success, timeout
     }
     var currentRound: CurrentRound? = nil
+    var isInterval: Bool? = nil
 
     var hasFailed: Bool {
         if let currentRound { return currentRound == .timeout }
@@ -126,6 +127,11 @@ nonisolated struct ProbeInstance: Codable, Equatable, Sendable, Identifiable {
     var nodeOrder: [String]
     /// 本机显示用的别名，不修改面板上的名称。
     var aliases: [String: String]
+    enum AuthMode: String, Codable, Sendable { case guest, token }
+    var authMode: AuthMode?
+    var configurationID: UUID?
+
+    var usesCredential: Bool { adapterID == "komari" || (adapterID == "nezha" && authMode == .token) }
 
     init(id: UUID = UUID(), name: String, baseURL: URL, adapterID: String,
          hiddenNodeIDs: Set<String> = [], nodeOrder: [String] = [], aliases: [String: String] = [:]) {
@@ -171,7 +177,7 @@ nonisolated enum ProbeFetchError: String, Codable, Error, Equatable, Sendable {
     /// 面板开启了私有站点，游客无法读取。
     case privateSite
     /// 401/403 或权限不足。
-    case unauthorized
+    case unauthorized, forbidden, upgradeFailed
     /// 本机共享 Keychain 不可用。
     case credentialUnavailable
     /// 面板开启了 Cloudflare Turnstile 人机验证，App 无法完成验证。

@@ -22,3 +22,13 @@
 "抽样均值" = "Sample avg";
 "丢包率" = "Loss";
 "超时" = "Timeout";
+"哪吒" = "Nezha";
+"公开面板只需 HTTPS 地址。私有面板需填写哪吒 V2 API Token，并授予清单读取权限。" = "Enter the HTTPS address. Private panels require a Nezha V2 API Token with inventory read access.";
+"此面板需要登录。仅哪吒 V2 支持使用 API Token。" = "Sign-in required. Only Nezha V2 supports API tokens.";
+"API Token 无效或已撤销，请重新验证。" = "Invalid or revoked API token. Verify it again.";
+"请检查面板的 WebSocket 转发设置。" = "Check WebSocket forwarding on the panel.";
+"请授予 API Token 清单读取权限。" = "Grant inventory read access to the API token.";
+"近 24 小时 · ms" = "Last 24 hours · ms";
+"最近区间" = "Last interval";
+"样本均值" = "Sample avg.";
+"API Token" = "API Token";

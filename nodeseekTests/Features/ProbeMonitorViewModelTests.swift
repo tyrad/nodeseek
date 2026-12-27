@@ -30,6 +30,54 @@ final class ProbeMonitorViewModelTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func testRevokedNezhaKeepsSampleButNoLongerCountsCachedServersAsOnlineOrOffline() async {
+        let store = makeStore()
+        var panel = ProbeInstance(name: "HK", baseURL: URL(string: "https://hk.example")!, adapterID: "nezha")
+        panel.configurationID = UUID()
+        panel.authMode = .token
+        defer { panel.nezhaFailure = nil }
+        store.upsert(panel)
+        var sample = snapshot(at: now)
+        sample.configurationID = panel.configurationID
+        sample.statuses["a"]?.online = false
+        let service = StubService(result: .success(sample))
+        let model = ProbeMonitorViewModel(store: store, service: service, now: { self.now })
+        await model.refresh()
+        XCTAssertEqual(model.summary.online, 2)
+        XCTAssertEqual(model.summary.offline, 1)
+        panel.nezhaFailure = .unauthorized
+        service.result = .failure(.unauthorized)
+        await model.refresh()
+        XCTAssertTrue(model.entries.allSatisfy { $0.isStale && $0.updatedAt == now })
+        XCTAssertEqual(model.cards.first?.summary.total, 3)
+        XCTAssertEqual(model.cards.first?.summary.online, 0)
+        if let card = model.cards.first {
+            let hero = ProbeHeroCardView()
+            hero.configure(card, interactive: true)
+            XCTAssertFalse(hero.accessibilityLabel?.contains("在线") ?? true)
+        }
+        XCTAssertEqual(model.summary.offline, 0)
+        XCTAssertEqual(model.sections.first?.onlineCount, 0)
+        model.filter = .offline
+        XCTAssertTrue(model.sections.flatMap(\.entries).isEmpty)
+    }
+
+    func testCardUsesLatestVisibleSampleWithoutChangingCacheAge() async {
+        let store = makeStore()
+        var panel = ProbeInstance(name: "HK", baseURL: URL(string: "https://hk.example")!, adapterID: "cfsm")
+        panel.hiddenNodeIDs = ["c"]
+        store.upsert(panel)
+        var data = snapshot(at: now)
+        data.statuses["a"]?.sampledAt = now.addingTimeInterval(-240)
+        data.statuses["b"]?.sampledAt = now.addingTimeInterval(-120)
+        let model = ProbeMonitorViewModel(store: store, service: StubService(result: .success(data)), now: { self.now })
+        await model.refresh()
+        XCTAssertEqual(model.lastUpdated, now.addingTimeInterval(-120))
+        XCTAssertEqual(model.entries.first { $0.server.node.id == "a" }?.updatedAt, now.addingTimeInterval(-240))
+        XCTAssertEqual(model.cards.first?.updated, ProbeFormat.relative(now.addingTimeInterval(-120), now: now))
+        XCTAssertFalse(model.entries.contains(where: \.isStale))
+    }
+
     func testRefreshAppliesOrderHiddenAndAliases() async {
         let store = makeStore()
         var instance = ProbeInstance(name: "Prod", baseURL: URL(string: "https://p.example")!, adapterID: "komari")

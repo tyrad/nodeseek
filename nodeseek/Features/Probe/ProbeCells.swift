@@ -437,7 +437,8 @@ final class ProbeSectionHeaderView: UITableViewHeaderFooterView {
 
     func configure(section: ProbeListSection, collapsed: Bool, collapsible: Bool, menu: UIMenu?) {
         titleLabel.text = section.title
-        var count = "\(section.onlineCount)/\(section.entries.count)"
+        let online = section.entries.allSatisfy(\.isSampleOnly) ? "—" : String(section.onlineCount)
+        var count = "\(online)/\(section.entries.count)"
         if section.offlineCount > 0 { count += AppL10n.format(" · 离线 %@", section.offlineCount) }
         countLabel.text = count
         countLabel.textColor = section.offlineCount > 0 ? .systemRed : .tertiaryLabel

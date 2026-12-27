@@ -5,7 +5,7 @@ final class ProbeAdapterRegistry: Sendable {
     static let shared = ProbeAdapterRegistry()
 
     /// 内置配置的资源名，按显示顺序排列。
-    private static let builtinResources = ["probe-adapter-komari", "probe-adapter-cfsm", "probe-adapter-monitor"]
+    private static let builtinResources = ["probe-adapter-komari", "probe-adapter-cfsm", "probe-adapter-monitor", "probe-adapter-nezha"]
 
     let engines: [ProbeAdapterEngine]
 
@@ -46,9 +46,14 @@ protocol ProbeFetching: Sendable {
     func history(for instance: ProbeInstance, nodeID: String, hours: Int) async throws -> [ProbeHistoryPoint]
     /// 探针被修改或删除后清掉内存缓存。
     func forget(instanceID: UUID) async
+    func watchNezha(_ ids: Set<UUID>) async
+    func latencies(for instance: ProbeInstance, nodeID: String) async throws -> [ProbeLatency]
 }
 
 extension ProbeFetching {
+    func watchNezha(_ ids: Set<UUID>) async {}
+    func latencies(for instance: ProbeInstance, nodeID: String) async throws -> [ProbeLatency] { [] }
+
     func testConnection(baseURL: URL, adapterID: String) async throws -> ProbeConnectionInfo {
         try await testConnection(baseURL: baseURL, adapterID: adapterID, apiKey: nil)
     }
@@ -86,6 +91,7 @@ actor ProbeService: ProbeFetching {
 
     private let registry: ProbeAdapterRegistry
     private let session: URLSession
+    private let nezha: NezhaClient
     private let apiKeyForInstance: @Sendable (ProbeInstance) throws -> String?
     private var nodeCache: [UUID: (endpoint: Endpoint, nodes: [ProbeNode], at: Date)] = [:]
     private var pingCache: [UUID: PingTaskCache] = [:]
@@ -111,11 +117,15 @@ actor ProbeService: ProbeFetching {
             configuration.waitsForConnectivity = false
             self.session = URLSession(configuration: configuration, delegate: SameHostRedirectDelegate(), delegateQueue: nil)
         }
+        nezha = NezhaClient(session: self.session)
     }
+
+    func watchNezha(_ ids: Set<UUID>) async { await nezha.watch(ids) }
 
     func testConnection(baseURL: URL, adapterID: String, apiKey: String?) async throws -> ProbeConnectionInfo {
         let engine = try engine(adapterID)
         let apiKey = try usableAPIKey(apiKey, engine: engine)
+        if adapterID == "nezha" { return try await nezha.test(baseURL, engine: engine, token: apiKey) }
         var version: String?
         if engine.spec.requests["version"] != nil, let versionSource = engine.spec.version {
             // 版本只是展示信息，拿不到不影响连接。
@@ -140,6 +150,9 @@ actor ProbeService: ProbeFetching {
     func snapshot(for instance: ProbeInstance, reloadNodes: Bool, includePingTasks: Bool = true) async throws -> ProbeSnapshot {
         let engine = try engine(instance.adapterID)
         let endpoint = try endpoint(for: instance, engine: engine)
+        if instance.adapterID == "nezha" {
+            return try await nezha.snapshot(instance, engine: engine, token: endpoint.apiKey, reload: reloadNodes, includeTasks: includePingTasks)
+        }
         // 节点和状态来自同一接口时，只用一份响应，保证线路、节点和读数一致。
         if engine.spec.nodes.request == engine.spec.status.request {
             let object = try await load(engine.spec.status.request, engine: engine, baseURL: endpoint.baseURL, apiKey: endpoint.apiKey)
@@ -186,6 +199,10 @@ actor ProbeService: ProbeFetching {
 
     func history(for instance: ProbeInstance, nodeID: String, hours: Int) async throws -> [ProbeHistoryPoint] {
         let engine = try engine(instance.adapterID)
+        if instance.adapterID == "nezha" {
+            let token = try endpoint(for: instance, engine: engine).apiKey
+            return try await nezha.history(instance, engine: engine, token: token, nodeID: nodeID, hours: hours)
+        }
         guard let request = engine.spec.history?.request else { return [] }
         let endpoint = try endpoint(for: instance, engine: engine)
         let key = HistoryRequest(instanceID: instance.id, nodeID: nodeID, hours: hours)
@@ -210,7 +227,15 @@ actor ProbeService: ProbeFetching {
         return points
     }
 
-    func forget(instanceID: UUID) {
+    func latencies(for instance: ProbeInstance, nodeID: String) async throws -> [ProbeLatency] {
+        guard instance.adapterID == "nezha" else { return [] }
+        let engine = try engine(instance.adapterID)
+        let token = try endpoint(for: instance, engine: engine).apiKey
+        return try await nezha.latencies(instance, engine: engine, token: token, nodeID: nodeID)
+    }
+
+    func forget(instanceID: UUID) async {
+        await nezha.forget(instanceID)
         nodeCache[instanceID] = nil
         pingCache[instanceID] = nil
         historyCache = historyCache.filter { $0.key.instanceID != instanceID }
@@ -221,7 +246,7 @@ actor ProbeService: ProbeFetching {
 
     private func endpoint(for instance: ProbeInstance, engine: ProbeAdapterEngine) throws -> Endpoint {
         let apiKey: String?
-        if case .header = engine.spec.auth {
+        if case .header = engine.spec.auth, instance.usesCredential {
             apiKey = try usableAPIKey(apiKeyForInstance(instance), engine: engine)
         } else {
             apiKey = nil
@@ -285,7 +310,7 @@ private final class SameHostRedirectDelegate: NSObject, URLSessionTaskDelegate, 
     ) {
         let original = task.originalRequest?.url
         let target = request.url
-        let sameOrigin = target?.scheme == "https" && target?.host == original?.host && target?.port == original?.port
+        let sameOrigin = !(task is URLSessionWebSocketTask) && target?.scheme == "https" && target?.host == original?.host && target?.port == original?.port
         completionHandler(sameOrigin ? request : nil)
     }
 }

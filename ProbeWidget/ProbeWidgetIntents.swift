@@ -93,7 +93,7 @@ struct ProbeServerQuery: EntityStringQuery {
     private static func all() -> [ProbeServerEntity] {
         let store = ProbeWidgetSource.store
         return store.instances.flatMap { instance -> [ProbeServerEntity] in
-            guard let snapshot = store.snapshot(for: instance.id) else { return [] }
+            guard instance.nezhaFailure == nil, let snapshot = store.snapshot(for: instance.id) else { return [] }
             return ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: true).map {
                 ProbeServerEntity(id: $0.id, name: $0.displayName, probeName: instance.name, flag: $0.flag)
             }
@@ -152,13 +152,13 @@ struct ProbeTaskQuery: EntityQuery {
     static func options(scopes: [Scope], instanceID: UUID? = nil, serverID: String? = nil) -> [ProbeTaskEntity] {
         let store = ProbeWidgetSource.store
         var options = [ProbeTaskEntity.disabled]
-        for instance in store.instances where instance.adapterID == "komari" || instance.adapterID == "cfsm" {
+        for instance in store.instances where ["komari", "cfsm", "nezha"].contains(instance.adapterID) && instance.nezhaFailure == nil {
             if let instanceID, instanceID != instance.id { continue }
             guard let snapshot = store.snapshot(for: instance.id) else { continue }
             let entries = ProbeListEntry.entries(instance: instance, snapshot: snapshot, isStale: true)
                 .filter { serverID == nil || $0.id == serverID }
             for scope in scopes {
-                options += ProbeWidgetTask.options(in: entries, perServer: scope == .server, catalog: snapshot.pingTasks)
+                options += ProbeWidgetTask.options(in: entries, perServer: scope == .server, catalog: snapshot.pingTasks, nezha: snapshot.nezhaCatalog)
                     .map(ProbeTaskEntity.init)
             }
         }
