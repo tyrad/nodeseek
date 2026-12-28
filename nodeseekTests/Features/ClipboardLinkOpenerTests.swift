@@ -177,6 +177,22 @@ struct ClipboardLinkOpenerTests {
         #expect((nav.topViewController is NodeSeekWebViewController) == (foundName == "abcd"))
     }
 
+    @Test(arguments: [false, true])
+    func promptUsesNavigationViewWhenPageIsDetached(inTabs: Bool) throws {
+        let page = UIViewController()
+        let tabs = UITabBarController()
+        if inTabs { tabs.viewControllers = [page] }
+        let navigation = UINavigationController(rootViewController: inTabs ? tabs : page)
+        navigation.loadViewIfNeeded()
+        // 模拟回到前台时控制器仍被选中，但页面暂时不在导航视图里。
+        page.view.removeFromSuperview()
+        try #require(ClipboardLinkPrompt.visiblePageView(in: navigation) === navigation.view)
+
+        let banner = ClipboardLinkPrompt()
+        banner.show(in: navigation)
+        #expect(banner.superview === navigation.view)
+    }
+
     @Test func promptAndToastStayAboveTabBar() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let tabs = UITabBarController()
@@ -190,6 +206,7 @@ struct ClipboardLinkOpenerTests {
         defer { window.isHidden = true }
         window.layoutIfNeeded()
 
+        #expect(ClipboardLinkPrompt.visiblePageView(in: navigation) === home.view)
         let banner = ClipboardLinkPrompt()
         banner.show(in: navigation)
         let toast = BottomToast.show("提示", style: .info, in: ClipboardLinkPrompt.visiblePageView(in: navigation))

@@ -16,7 +16,12 @@ final class ClipboardLinkPrompt: UIView {
     /// 多 Tab 布局的 Tab 栏在导航栈内层，要取选中页才能拿到避开 Tab 栏的安全区。
     static func visiblePageView(in navigation: UINavigationController) -> UIView {
         let top = navigation.topViewController
-        return ((top as? UITabBarController)?.selectedViewController ?? top)?.viewIfLoaded ?? navigation.view
+        let page = (top as? UITabBarController)?.selectedViewController ?? top
+        // 回到前台时，已加载的页面可能尚未挂到导航视图，不能跨视图层级建立约束。
+        guard let view = page?.viewIfLoaded, view.isDescendant(of: navigation.view) else {
+            return navigation.view
+        }
+        return view
     }
 
     func show(in navigation: UINavigationController) {
