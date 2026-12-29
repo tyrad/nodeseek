@@ -10,6 +10,24 @@ final class ProbeSharedStorageTests: XCTestCase {
         return defaults
     }
 
+    func testWidgetLogRespectsSwitchBoundsHistoryAndSupportsDeletion() {
+        let defaults = makeDefaults("logs")
+        let writer = ProbeWidgetLog(defaults: defaults)
+        let reader = ProbeWidgetLog(defaults: defaults)
+        writer.append("disabled")
+        XCTAssertEqual(reader.content, "")
+        reader.setEnabled(true)
+        for index in 0...80 { writer.append("sequence=\(index)") }
+        reader.setEnabled(false)
+        writer.append("disabled")
+        XCTAssertEqual(reader.content.split(separator: "\n").count, 80)
+        XCTAssertFalse(reader.content.contains("sequence=0\n"))
+        XCTAssertTrue(reader.content.contains("sequence=80\n"))
+        XCTAssertFalse(reader.content.contains("disabled"))
+        reader.clear()
+        XCTAssertEqual(writer.content, "")
+    }
+
     func testMigratesProbeKeysOnce() {
         let legacy = makeDefaults("legacy"), group = makeDefaults("group")
         legacy.set(Data([1]), forKey: "probe.instances.v1")

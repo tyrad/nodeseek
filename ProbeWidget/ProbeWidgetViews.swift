@@ -601,6 +601,7 @@ private struct ProbeServerContent: View {
 
     private var metrics: ProbeMetrics? { server.server.status?.metrics }
     private var plan: ProbePlanSummary? { ProbePlanSummary(plan: server.server.node.plan, metrics: metrics, now: now) }
+    private var historical: Bool { server.isStale && server.showsWidgetMetrics }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -608,19 +609,26 @@ private struct ProbeServerContent: View {
                 Text([server.flag, server.displayName].compactMap { $0 }.joined(separator: " "))
                     .font(.system(size: 14, weight: .bold))
                     .lineLimit(1).truncationMode(.middle)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                UpdatedTime(date: updatedAt, cached: server.isStale)
+                UpdatedTime(date: updatedAt, cached: server.isStale && !historical)
             }
             Spacer(minLength: 4)
-            if server.isStale || server.server.availability != .online {
-                status
-            } else {
-                cpu(compact: latency != nil && plan?.expiry != nil)
+            if server.showsWidgetMetrics {
+                cpu(compact: (historical || latency != nil) && plan?.expiry != nil)
                 ProbeMeterRow(title: NSLocalizedString("内存", tableName: "ProbeWidget", comment: ""), percent: metrics?.memPercent).padding(.top, 6)
                 ProbeMeterRow(title: NSLocalizedString("硬盘", tableName: "ProbeWidget", comment: ""), percent: metrics?.diskPercent).padding(.top, 4)
+            } else {
+                status
             }
             Spacer(minLength: 4)
-            if let latency {
+            if historical {
+                Label(NSLocalizedString("数据已过期", tableName: "ProbeWidget", comment: ""), systemImage: "clock.arrow.circlepath")
+                    .font(ProbeWidgetStyle.caption)
+                    .foregroundStyle(ProbeWidgetStyle.warning)
+                    .lineLimit(1)
+                if plan?.expiry != nil { footer.padding(.top, 3) }
+            } else if let latency {
                 HStack(spacing: 4) {
                     Text(latency.name)
                         .font(ProbeWidgetStyle.caption)
@@ -647,7 +655,9 @@ private struct ProbeServerContent: View {
                 Text("CPU").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     Text(ProbeFormat.percent(metrics?.cpuPercent)).font(.system(size: compact ? 19 : 28, weight: .heavy).monospacedDigit())
-                    Text("%").font(.system(size: 13, weight: .bold))
+                    if metrics?.cpuPercent != nil {
+                        Text("%").font(.system(size: 13, weight: .bold))
+                    }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -662,7 +672,7 @@ private struct ProbeServerContent: View {
         }
     }
 
-    /// 离线或拿不到新数据时不显示负载，免得把过时的数字当成现状。
+    /// 只有新快照才能确认离线。
     private var status: some View {
         VStack(alignment: .leading, spacing: 4) {
             let offline = !server.isStale && server.server.availability == .offline

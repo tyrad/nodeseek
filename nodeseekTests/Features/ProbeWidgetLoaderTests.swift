@@ -266,6 +266,20 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         XCTAssertNil(store.saveSnapshot(refreshed, for: home.id).pingTasks)
     }
 
+    func testTimelineRetriesWithoutCacheThenResumesNormalIntervalEvenWhenOffline() async {
+        let store = makeStore(), service = CountingService()
+        let panel = instance("home")
+        store.upsert(panel)
+        let failed = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
+        XCTAssertTrue(failed.entries.isEmpty)
+        XCTAssertEqual(failed.refreshInterval, 300)
+
+        service.results[panel.id] = .success(snapshot("a", at: now, online: false))
+        let recovered = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
+        XCTAssertEqual(recovered.refreshInterval, 1200)
+        XCTAssertFalse(recovered.entries[0].showsWidgetMetrics)
+    }
+
     func testFailureFallsBackToCacheMarkedStale() async {
         let store = makeStore(), service = CountingService()
         let home = instance("home"), office = instance("office")
@@ -279,6 +293,8 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         XCTAssertEqual(partial.entries.map(\.isStale), [true, false], "只有连不上的那个探针标成旧数据")
         XCTAssertFalse(partial.isCached)
         XCTAssertTrue(partial.hasIncompleteStatus)
+        XCTAssertEqual(partial.refreshInterval, 300)
+        XCTAssertTrue(partial.entries[0].showsWidgetMetrics)
         XCTAssertEqual(partial.updatedAt, now.addingTimeInterval(-3600), "取最旧的那次更新时间")
 
         service.results = [:]
@@ -349,6 +365,8 @@ final class ProbeWidgetLoaderTests: XCTestCase {
 
         let old = await ProbeWidgetLoader.load(store: store, service: service, now: now, forceRefresh: true)
         XCTAssertTrue(old.isCached)
+        XCTAssertEqual(old.refreshInterval, 300)
+        XCTAssertTrue(old.entries[0].showsWidgetMetrics)
         XCTAssertEqual(old.updatedAt, saved)
         XCTAssertEqual(old.panelFailures.first?.reason, .unreachable)
 
@@ -356,6 +374,7 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         let recent = await ProbeWidgetLoader.load(store: store, service: service, now: now.addingTimeInterval(10), forceRefresh: true)
         XCTAssertFalse(recent.isCached)
         XCTAssertFalse(recent.hasIncompleteStatus)
+        XCTAssertEqual(recent.refreshInterval, 300, "宽限期内的缓存也不能掩盖请求失败")
         XCTAssertEqual(recent.updatedAt, now)
         XCTAssertEqual(ProbeWidgetDigest(entries: recent.entries).online, 1)
     }
@@ -377,6 +396,7 @@ final class ProbeWidgetLoaderTests: XCTestCase {
         XCTAssertEqual(denied.updatedAt, now.addingTimeInterval(-90))
         XCTAssertEqual(denied.panelFailures.first?.lastUpdatedAt, cachedAt)
         XCTAssertTrue(denied.isCached)
+        XCTAssertEqual(denied.refreshInterval, 300)
         XCTAssertEqual(store.snapshot(for: instance.id)?.fetchedAt, cachedAt)
 
         let next = now.addingTimeInterval(10)

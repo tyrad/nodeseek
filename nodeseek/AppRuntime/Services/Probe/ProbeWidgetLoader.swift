@@ -23,6 +23,14 @@ struct ProbeWidgetData: Sendable {
     /// 全部探针都没拿到新数据，只能显示缓存。
     var isCached = false
     var panelFailures: [PanelFailure] = []
+    /// 宽限期内仍能展示最近快照，但请求失败也要提前重试。
+    var requestFailed = false
+
+    static let normalInterval: TimeInterval = 20 * 60
+    var refreshInterval: TimeInterval {
+        requestFailed || !panelFailures.isEmpty || entries.contains(where: \.isStale)
+            ? 5 * 60 : Self.normalInterval
+    }
 
     var hasIncompleteStatus: Bool {
         !panelFailures.isEmpty || entries.contains { $0.isStale || $0.server.availability == .unknown }
@@ -31,11 +39,9 @@ struct ProbeWidgetData: Sendable {
 
 /// 小组件自己联网刷新；失败时退回 App 或上次留下的缓存。App 与小组件共用，便于单测。
 enum ProbeWidgetLoader {
-    /// 系统一般按这个间隔叫醒小组件，实际时间由系统决定。
-    static let refreshInterval: TimeInterval = 20 * 60
     /// 预览和快捷指令可复用的缓存时长，也是短暂断网时的宽限期。
     static let reuseInterval: TimeInterval = 5 * 60
-    /// 超过这个时间的缓存不再判断离线和负载。
+    /// 超过这个时间的缓存只作历史展示。
     static let staleInterval: TimeInterval = 30 * 60
 
     /// 选了某个探针就只看它；它被删了就退回全部。
@@ -63,7 +69,8 @@ enum ProbeWidgetLoader {
                 cached[instance.id] = snapshot
             }
         }
-        let deadline = Date().addingTimeInterval(10)
+        let started = Date()
+        let deadline = started.addingTimeInterval(10)
         let pending = instances.filter { cached[$0.id] == nil }
         let limited = pending.contains { $0.adapterID == "nezha" }
         let results = await withTaskGroup(of: (UUID, Result<ProbeSnapshot, any Error>)?.self) { group in
@@ -94,6 +101,7 @@ enum ProbeWidgetLoader {
             }
             group.cancelAll()
             for instance in pending where results[instance.id] == nil {
+                ProbeWidgetLog.record("panel=\(instance.id.uuidString.prefix(8)) deadline_s=10", failed: true)
                 results[instance.id] = .failure(ProbeFetchError.unreachable)
             }
             return results
@@ -102,6 +110,7 @@ enum ProbeWidgetLoader {
         var entries: [ProbeListEntry] = []
         var dates: [Date] = []
         var panelFailures: [ProbeWidgetData.PanelFailure] = []
+        var requestFailed = false
         for instance in instances {
             guard store.isCurrent(instance) else { continue }
             let snapshot: ProbeSnapshot?
@@ -111,12 +120,20 @@ enum ProbeWidgetLoader {
                 snapshot = store.saveSnapshot(fetched, for: instance.id)
                 useStaleCache = false
             case .failure(let error):
+                requestFailed = true
                 // 请求期间 App 可能刚写入新快照。短暂断网时沿用 5 分钟内的数据，鉴权失败仍需明确提示。
                 snapshot = store.snapshot(for: instance.id)
                 let reason = error as? ProbeFetchError
                 let transient = instance.adapterID != "nezha" && (reason == .unreachable || error is CancellationError)
                 let age = now.timeIntervalSince(snapshot?.fetchedAt ?? .distantPast)
                 useStaleCache = !transient || age > reuseInterval
+                let failure = reason?.rawValue ?? (error is CancellationError ? "cancelled" : "unknown")
+                let cache = snapshot == nil ? "none" : (useStaleCache ? "stale" : "recent")
+                let seconds = snapshot == nil ? "-" : String(max(0, Int(age)))
+                ProbeWidgetLog.record(
+                    "panel=\(instance.id.uuidString.prefix(8)) adapter=\(instance.adapterID) failure=\(failure) cache=\(cache) age_s=\(seconds)",
+                    failed: true
+                )
                 if useStaleCache {
                     panelFailures.append(.init(name: instance.name, reason: reason, lastUpdatedAt: snapshot?.fetchedAt))
                 }
@@ -159,17 +176,25 @@ enum ProbeWidgetLoader {
                 }
             }
             if let reason = panel.nezhaFailure {
+                ProbeWidgetLog.record("panel=\(panel.id.uuidString.prefix(8)) request=latency failure=\(reason.rawValue)", failed: true)
                 entries.removeAll { $0.instanceID == panel.id }
                 panelFailures.append(.init(name: panel.name, reason: reason, lastUpdatedAt: nil))
             }
         }
-        return ProbeWidgetData(
+        let data = ProbeWidgetData(
             state: .ready,
             entries: entries,
             updatedAt: dates.min(),
             isCached: !entries.isEmpty && entries.allSatisfy(\.isStale),
-            panelFailures: panelFailures
+            panelFailures: panelFailures,
+            requestFailed: requestFailed
         )
+        if forceRefresh {
+            let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+            let stale = entries.filter(\.isStale).count
+            ProbeWidgetLog.record("finish panels=\(pending.count) entries=\(entries.count) stale=\(stale) elapsed_ms=\(elapsed) next_s=\(Int(data.refreshInterval))")
+        }
+        return data
     }
 
     /// 单台小组件的 CPU 趋势：最近 1 小时。拿不到就不画。

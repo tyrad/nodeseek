@@ -27,6 +27,19 @@ final class ProbeWidgetDigestTests: XCTestCase {
         ProbeOverviewFooter(entries: entries, digest: ProbeWidgetDigest(entries: entries), hasIncompleteStatus: incomplete)
     }
 
+    func testSingleWidgetShowsOnlyUsableCachedReadingsAndNeverCountsThemAsLive() {
+        var cached = entry("cached", cpu: 99, stale: true)
+        XCTAssertTrue(cached.showsWidgetMetrics)
+        XCTAssertFalse(cached.isAlerting)
+        XCTAssertNil(ProbeResourceAverages(entries: [cached]).cpu)
+        cached.server.status?.metrics = ProbeMetrics(memUsed: 0, memTotal: 100)
+        XCTAssertTrue(cached.showsWidgetMetrics)
+        cached.server.status?.metrics = ProbeMetrics()
+        XCTAssertFalse(cached.showsWidgetMetrics)
+        XCTAssertFalse(entry("offline", online: false, stale: true).showsWidgetMetrics)
+        XCTAssertFalse(entry("unknown", online: nil, stale: true).showsWidgetMetrics)
+    }
+
     func testOverviewGroupsFlagsAndCodesByCountThenPanelOrder() {
         let entries = ["SG", "HK", "JP", "hk", "🇸🇬", "🇭🇰", "UK", "GB", "US", nil].enumerated().map {
             entry(String($0.offset), region: $0.element)

@@ -28,7 +28,10 @@ struct NodeSeekDebugConfig {
 
     nonisolated static var enableFileLogging: Bool {
         get { storage.fileLoggingEnabled }
-        set { storage.fileLoggingEnabled = newValue }
+        set {
+            storage.fileLoggingEnabled = newValue
+            ProbeWidgetLog().setEnabled(newValue)
+        }
     }
     nonisolated static var enableAvatarImageLogs: Bool {
         get { storage.avatarImageLoggingEnabled }

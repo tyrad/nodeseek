@@ -283,13 +283,16 @@ actor ProbeService: ProbeFetching {
             (data, response) = try await session.data(for: request)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
+        } catch let error as URLError {
+            ProbeWidgetLog.record("adapter=\(engine.spec.id) request=\(name) url_error=\(error.errorCode)", failed: true)
+            throw ProbeFetchError.unreachable
         } catch {
             throw ProbeFetchError.unreachable
         }
         guard data.count <= Self.maxResponseBytes, let http = response as? HTTPURLResponse else { throw ProbeFetchError.decoding }
         // 只记录请求名和状态码，不记录地址和响应体。
         if !(200..<300).contains(http.statusCode) {
-            AppLog.info(.service, "probe \(engine.spec.id) \(name) http \(http.statusCode)")
+            ProbeWidgetLog.record("adapter=\(engine.spec.id) request=\(name) http=\(http.statusCode)")
         }
         do {
             return try engine.json(from: data, httpStatus: http.statusCode)

@@ -5,6 +5,7 @@
 "在 App 的探针页添加后显示。" = "Add a monitor in the app to get started.";
 "在线服务器" = "Online servers";
 "缓存数据" = "Cached data";
+"数据已过期" = "Outdated data";
 "全部正常" = "All healthy";
 "离线 %ld" = "Offline %ld";
 "告警 %ld" = "Alerts %ld";

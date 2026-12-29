@@ -35,6 +35,12 @@ extension ProbeListEntry {
         ProbeGeo.countryCode(from: server.node.region).map(ProbeGeo.flag(for:))
     }
 
+    /// 单台卡片可以回看上次在线时的读数，离线快照中的占位零值不能当成负载。
+    nonisolated var showsWidgetMetrics: Bool {
+        guard server.availability == .online, let metrics = server.status?.metrics else { return false }
+        return metrics.cpuPercent != nil || metrics.memPercent != nil || metrics.diskPercent != nil
+    }
+
     /// 单台的选择绑定到节点，切换节点后不沿用同名任务。
     nonisolated func widgetLatency(selectionID: String?) -> ProbeLatency? {
         guard let selectionID, !isStale, server.availability == .online else { return nil }

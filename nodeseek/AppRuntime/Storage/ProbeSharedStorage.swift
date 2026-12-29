@@ -3,6 +3,54 @@ import Foundation
 import WidgetKit
 #endif
 
+/// 扩展不能写入 App 沙盒。只在开启文件日志时保留最近的刷新记录，供 App 查看和复制。
+nonisolated struct ProbeWidgetLog {
+    /// 多个小组件可能同时请求同一面板，按刷新批次关联网络错误和缓存回退。
+    @TaskLocal static var refreshID: String?
+    private static let lock = NSLock()
+    private static let enabledKey = "widgetLog.enabled"
+    private static let linesKey = "widgetLog.lines"
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = ProbeSharedStorage.widgetDefaults()) {
+        self.defaults = defaults
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        defaults.set(enabled, forKey: Self.enabledKey)
+    }
+
+    func clear() {
+        defaults.removeObject(forKey: Self.linesKey)
+    }
+
+    var content: String {
+        defaults.stringArray(forKey: Self.linesKey)?.joined() ?? ""
+    }
+
+    func append(_ message: String) {
+        guard defaults.bool(forKey: Self.enabledKey) else { return }
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        var lines = defaults.stringArray(forKey: Self.linesKey) ?? []
+        lines.append("\(ISO8601DateFormatter().string(from: Date())) [ProbeWidget] \(message)\n")
+        defaults.set(Array(lines.suffix(80)), forKey: Self.linesKey)
+    }
+
+    /// 只传入错误类别、状态码和统计值，避免将地址、凭据或响应体带入日志。
+    static func record(_ message: String, failed: Bool = false) {
+        let line = refreshID.map { "refresh=\($0) \(message)" } ?? message
+        if failed {
+            AppLog.error(.service, "probe \(line)")
+        } else {
+            AppLog.info(.service, "probe \(line)")
+        }
+        if Bundle.main.bundleURL.pathExtension == "appex" {
+            ProbeWidgetLog().append(line)
+        }
+    }
+}
+
 /// App 与小组件共用的探针存储，放在 App Group 里。
 enum ProbeSharedStorage {
     enum WidgetKind {

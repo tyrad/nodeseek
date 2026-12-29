@@ -48,6 +48,6 @@ enum ProbeWidgetSample {
 
     static var serverEntry: ProbeServerEntry {
         ProbeServerEntry(date: Date(), state: .ready(entries[1]), updatedAt: Date(),
-                         trend: [22, 20, 23, 18, 21, 12, 19, 20, 9, 17, 15, 18, 16])
+                         trend: [22, 20, 23, 18, 21, 12, 19, 20, 9, 17, 15, 18, 16], refreshInterval: ProbeWidgetData.normalInterval)
     }
 }

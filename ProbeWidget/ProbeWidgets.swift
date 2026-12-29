@@ -35,7 +35,7 @@ struct ProbeDigestProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: ProbeScopeIntent, in context: Context) async -> Timeline<ProbeDigestEntry> {
         let entry = await entry(for: configuration, forceRefresh: true)
-        return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(ProbeWidgetLoader.refreshInterval)))
+        return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(entry.data.refreshInterval)))
     }
 
     private func entry(for configuration: ProbeScopeIntent, forceRefresh: Bool) async -> ProbeDigestEntry {
@@ -100,6 +100,7 @@ struct ProbeServerEntry: TimelineEntry {
     let state: State
     let updatedAt: Date?
     let trend: [Double]
+    let refreshInterval: TimeInterval
     var latency: ProbeLatency? = nil
 }
 
@@ -115,7 +116,7 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: ProbeServerIntent, in context: Context) async -> Timeline<ProbeServerEntry> {
         let entry = await entry(for: configuration, forTimeline: true)
-        return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(ProbeWidgetLoader.refreshInterval)))
+        return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(entry.refreshInterval)))
     }
 
     private func entry(for configuration: ProbeServerIntent, forTimeline: Bool) async -> ProbeServerEntry {
@@ -126,12 +127,12 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
         let data = await ProbeWidgetSource.load(instanceID: picked?.instanceID, now: now, forceRefresh: forTimeline,
                                                 selection: matches ? task : nil)
         guard data.state == .ready, let first = data.entries.first else {
-            return ProbeServerEntry(date: now, state: .noData(data), updatedAt: nil, trend: [])
+            return ProbeServerEntry(date: now, state: .noData(data), updatedAt: nil, trend: [], refreshInterval: data.refreshInterval)
         }
         let entry: ProbeListEntry
         if let picked {
             guard let found = data.entries.first(where: { $0.id == picked.id }) else {
-                return ProbeServerEntry(date: now, state: .missing, updatedAt: data.updatedAt, trend: [])
+                return ProbeServerEntry(date: now, state: .missing, updatedAt: data.updatedAt, trend: [], refreshInterval: data.refreshInterval)
             }
             entry = found
         } else {
@@ -142,7 +143,7 @@ struct ProbeServerProvider: AppIntentTimelineProvider {
             : []
         let latency = picked == nil ? nil : entry.widgetLatency(selectionID: configuration.latency?.task?.id)
         return ProbeServerEntry(date: now, state: .ready(entry), updatedAt: entry.updatedAt, trend: trend,
-                                latency: latency)
+                                refreshInterval: data.refreshInterval, latency: latency)
     }
 }
 

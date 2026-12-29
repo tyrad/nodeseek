@@ -119,6 +119,23 @@ struct AppLogTests {
         }
     }
 
+    @Test func widgetRecordsAppearInPreviewAndCopyAndAreDeletedWithAppLogs() async throws {
+        try await withTemporaryFileLogging { directory in
+            let widget = ProbeWidgetLog()
+            defer { widget.clear() }
+            widget.append("failure=unreachable cache=stale age_s=1800")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(String(repeating: "新", count: 12_000).utf8).write(to: logURL(in: directory))
+            let preview = try AppLog.fileLogPreview()
+            #expect(preview.truncated)
+            #expect(preview.text.utf8.count <= 32 * 1024)
+            #expect(preview.text.contains("[ProbeWidget] failure=unreachable"))
+            #expect(try AppLog.fileLogContent().hasSuffix(preview.text))
+            try AppLog.deleteFileLog()
+            #expect(widget.content.isEmpty)
+        }
+    }
+
     @Test func deleteFileLogRemovesCurrentLogFile() async throws {
         try await withTemporaryFileLogging { _ in
             AppLog.info(.service, "log before delete")

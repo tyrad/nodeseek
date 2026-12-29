@@ -88,6 +88,9 @@ actor NezhaClient {
         guard let http = response as? HTTPURLResponse, data.count <= (isWidget ? 1 : 8) * 1024 * 1024 else {
             throw ProbeFetchError.decoding
         }
+        if !(200..<300).contains(http.statusCode) {
+            ProbeWidgetLog.record("adapter=nezha request=\(name) http=\(http.statusCode)")
+        }
         let root = (try? JSONSerialization.jsonObject(with: data)) as? NezhaPayload.Object
         do {
             let formatter = DateFormatter()
@@ -259,7 +262,8 @@ actor NezhaClient {
                 let servers = try NezhaPayload.servers(root)
                 return try ProbeSnapshot(nodes: engine.nodes(from: servers), statuses: engine.statuses(from: servers, now: clock),
                                          fetchedAt: Date(), configurationID: instance.configurationID, requestedAt: start)
-            } catch is URLError {
+            } catch let error as URLError {
+                ProbeWidgetLog.record("adapter=nezha request=servers url_error=\(error.errorCode)", failed: true)
                 retryAfter[instance.id] = Date().addingTimeInterval(10)
                 throw ProbeFetchError.unreachable
             }
@@ -335,6 +339,8 @@ actor NezhaClient {
         } catch {
             try Task.checkCancellation()
             let code = (error as? URLError)?.code
+            let status = (socket.response as? HTTPURLResponse)?.statusCode
+            ProbeWidgetLog.record("adapter=nezha request=socket http=\(status ?? 0) url_error=\(code?.rawValue ?? 0)", failed: true)
             if code == .dataLengthExceedsMaximum { throw ProbeFetchError.decoding }
             if let response = socket.response as? HTTPURLResponse, response.statusCode != 101 {
                 throw ProbeFetchError.upgradeFailed

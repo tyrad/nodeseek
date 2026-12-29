@@ -10,8 +10,15 @@ enum ProbeWidgetSource {
         guard ProbeSharedStorage.hasMigrated(ProbeSharedStorage.widgetDefaults()) else {
             return ProbeWidgetData(state: .needsAppLaunch)
         }
-        return await ProbeWidgetLoader.load(store: store, service: ProbeService.shared, instanceID: instanceID,
-                                           now: now, forceRefresh: forceRefresh, selection: selection)
+        let refreshID = String(UUID().uuidString.prefix(8))
+        return await ProbeWidgetLog.$refreshID.withValue(refreshID) {
+            if forceRefresh {
+                let panel = instanceID.map { String($0.uuidString.prefix(8)) } ?? "all"
+                ProbeWidgetLog.record("start panel=\(panel)")
+            }
+            return await ProbeWidgetLoader.load(store: store, service: ProbeService.shared, instanceID: instanceID,
+                                               now: now, forceRefresh: forceRefresh, selection: selection)
+        }
     }
 
     @MainActor
