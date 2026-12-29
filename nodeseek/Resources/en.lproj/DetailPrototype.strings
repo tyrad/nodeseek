@@ -98,3 +98,9 @@
 "reply-published-go-last-page" = "Reply posted. Go to last page";
 "reply-published-go-last-page-hint" = "Jumps to the bottom of the last page";
 "last-page-loading" = "Going to last page";
+"joined-this-week" = "Joined this week";
+"joined-last-week" = "Joined last week";
+"joined-weeks" = "Joined %d weeks ago";
+"joined-one-month" = "Joined %d month ago";
+"joined-months" = "Joined %d months ago";
+"joined-year-month" = "Joined %@";

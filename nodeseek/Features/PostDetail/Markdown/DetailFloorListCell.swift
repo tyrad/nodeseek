@@ -26,10 +26,13 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         @objc private func tapped() { perform?() }
     }
     private let identity = UIStackView()
+    private let authorRow = UIStackView()
     private let header = UIStackView()
     private let threadButton = UIButton(type: .system)
     private let floorNumber = UILabel()
     private let timestamp = UILabel()
+    private let identitySpace = UIView()
+    private let accountAge = AccountAgeView()
     private let posterBadge = UILabel()
     private let badgeRow = UIStackView()
     /// 作者标签放不下时折到下一行。
@@ -162,10 +165,13 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         }
         identity.spacing = 5
         identity.alignment = .center
-        identity.addArrangedSubview(metadata)
-        identity.addArrangedSubview(posterBadge)
+        authorRow.spacing = identity.spacing
+        authorRow.alignment = .firstBaseline
+        authorRow.addArrangedSubview(metadata)
+        authorRow.addArrangedSubview(posterBadge)
+        identity.addArrangedSubview(authorRow)
         identity.addArrangedSubview(badgeRow)
-        identity.addArrangedSubview(UIView())
+        identity.addArrangedSubview(identitySpace)
         identity.addArrangedSubview(floorBadge)
         identity.setCustomSpacing(6, after: floorBadge)
         identity.addArrangedSubview(threadButton)
@@ -181,6 +187,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         overflowRows.isHidden = true
         header.addArrangedSubview(overflowRows)
         header.addArrangedSubview(timestamp)
+        header.addSubview(accountAge)
         header.isLayoutMarginsRelativeArrangement = true
         headerHeight = header.heightAnchor.constraint(greaterThanOrEqualToConstant: 28)
         headerHeight.isActive = true
@@ -228,7 +235,8 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
     }
 
     func configureHeader(title: String?, requiredLevel: Int?, name: String, isPoster: Bool = false, badges: [String], time: String?,
-                         floor: String?, isHot: Bool = false, isPinnedCopy: Bool = false, showsRiskWarning: Bool = false) {
+                         floor: String?, ageProfileURL: URL? = nil, isHot: Bool = false, isPinnedCopy: Bool = false, showsRiskWarning: Bool = false,
+                         showsAccountAge: Bool? = nil) {
         let isReply = title == nil
         let hasAuthor = AuthorDisplayPolicy.isDisplayable(name)
         // 详情只跟随 App 内字号设置，与正文一致，不随系统字号缩放。
@@ -238,17 +246,21 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         let author = NSMutableAttributedString(string: hasAuthor ? name : "", attributes: [
             .font: authorFont, .foregroundColor: isReply ? ReadingColors.text : UIColor.secondaryLabel
         ])
-        // 主楼没有状态标签时，发布信息跟在作者名后；有标签时移到第二行。
-        if !isReply, badges.isEmpty, let time, !time.isEmpty {
+        // 主楼的发布信息默认跟在作者名后；有状态标签或显示加入时间时移到第二行。
+        // 按开关而不是查询结果决定，避免索引加载后楼层再换行。
+        let ageEnabled = showsAccountAge ?? RegistrationIndexStore.shared.enabled
+        let showsTimeInline = !isReply && badges.isEmpty && !(ageEnabled && hasAuthor && ageProfileURL != nil)
+        if showsTimeInline, let time, !time.isEmpty {
             author.append(NSAttributedString(string: (author.length == 0 ? "" : "  · ") + time,
                                              attributes: [.font: authorFont, .foregroundColor: UIColor.secondaryLabel]))
         }
         metadata.accessibilityLabel = nil
-        metadata.accessibilityValue = !isReply && badges.isEmpty ? time : nil
+        metadata.accessibilityValue = showsTimeInline ? time : nil
         metadata.attributedText = author
         metadata.isHidden = author.length == 0
         posterBadge.font = badgeFont
         posterBadge.isHidden = !isPoster
+        authorRow.isHidden = metadata.isHidden && posterBadge.isHidden
         while badgeLabels.count < badges.count {
             let label = AuthorBadgeLabel()
             badgeLabels.append(label)
@@ -264,7 +276,9 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
         floorNumber.isHidden = floor?.isEmpty != false
         timestamp.font = small
         timestamp.text = time
-        timestamp.isHidden = time?.isEmpty != false || (!isReply && badges.isEmpty)
+        timestamp.isHidden = time?.isEmpty != false || showsTimeInline
+        accountAge.configure(profile: ageProfileURL, author: name, space: identitySpace, alignedTo: metadata,
+                             spacing: identity.spacing)
         floorBadge.isHidden = !(isHot || isPinnedCopy) || floorNumber.isHidden
         floorBadge.image = UIImage(systemName: isPinnedCopy ? "pin.fill" : "flame.fill",
                                  withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold))
@@ -581,6 +595,7 @@ final class DetailFloorListCell: UICollectionViewCell, UIContextMenuInteractionD
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        accountAge.reset()
         clear()
     }
 

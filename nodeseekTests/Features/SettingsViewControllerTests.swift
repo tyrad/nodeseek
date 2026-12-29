@@ -200,6 +200,26 @@ struct SettingsViewControllerTests {
         #expect(DetailImageDimmingSettings(userDefaults: defaults).level == .strong)
     }
 
+    @Test func accountAgeSwitchDefaultsOffAndPersists() throws {
+        let suite = "settings-account-age-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = RegistrationIndexStore(defaults: defaults, file: nil, loader: { _ in
+            throw URLError(.notConnectedToInternet)
+        })
+        let controller = SettingsPostsMessagesViewController(registrationStore: store)
+        controller.loadViewIfNeeded()
+        let row = try #require(settingsRow("settings-account-age-cell", in: controller))
+        let toggle = try #require(row.cell.accessoryView as? UISwitch)
+        #expect(!toggle.isOn)
+        toggle.isOn = true
+        toggle.sendActions(for: .valueChanged)
+        #expect(RegistrationIndexStore(defaults: defaults).enabled)
+        toggle.isOn = false
+        toggle.sendActions(for: .valueChanged)
+        #expect(!store.enabled)
+    }
+
     @Test func postSignatureDisplayDefaultsToEnabledWhenUnset() throws {
         let suiteName = "settings-signature-display-default-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

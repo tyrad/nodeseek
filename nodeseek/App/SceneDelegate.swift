@@ -99,6 +99,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        if RegistrationIndexStore.isEnabled() {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await launchTask?.value
+                guard scene.activationState == .foregroundActive else { return }
+                RegistrationIndexStore.shared.becameActive()
+            }
+        }
         clipboardLink.sceneDidBecomeActive()
         clipboardTask?.cancel()
         clipboardTask = Task { @MainActor [weak self] in

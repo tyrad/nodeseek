@@ -97,3 +97,9 @@
 "reply-published-go-last-page" = "评论已发布，前往末页";
 "reply-published-go-last-page-hint" = "跳到最后一页底部查看";
 "last-page-loading" = "正在前往末页";
+"joined-this-week" = "本周加入";
+"joined-last-week" = "上周加入";
+"joined-weeks" = "%d周前加入";
+"joined-one-month" = "%d个月前加入";
+"joined-months" = "%d个月前加入";
+"joined-year-month" = "%@加入";

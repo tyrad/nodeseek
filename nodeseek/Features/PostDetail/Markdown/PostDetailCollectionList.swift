@@ -46,6 +46,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
     var onMeasureFloor: ((String) -> Void)?
     #endif
     private var headerEstimate: CGFloat = 100
+    private var showsAccountAge = RegistrationIndexStore.shared.enabled
     /// 测评标签选中栏，按楼层 key 和楼层内第几个标签组记录。
     private struct TabGroup: Hashable { let floor: String; let ordinal: Int }
     private var disclosures: [String: DetailBlockStack.DisclosureState] = [:]
@@ -117,6 +118,8 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         NotificationCenter.default.addObserver(self, selector: #selector(rulingHistoryAvailabilityDidChange),
                                                name: RulingHistoryAvailability.didChangeNotification, object: nil)
         _ = RulingHistoryAvailability.shared
+        NotificationCenter.default.addObserver(self, selector: #selector(accountAgeDidChange),
+                                               name: RegistrationIndexStore.didChange, object: RegistrationIndexStore.shared)
         cache.totalCostLimit = 24 * 1024 * 1024
         cache.countLimit = 80
     }
@@ -190,6 +193,14 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         var snapshot = data.snapshot()
         snapshot.reconfigureItems(visible)
         data.apply(snapshot, animatingDifferences: false)
+    }
+
+    /// 开关会改变主楼作者栏的行数；索引更新和跨天只换文字，不用重配。
+    @objc private func accountAgeDidChange() {
+        let enabled = RegistrationIndexStore.shared.enabled
+        guard showsAccountAge != enabled else { return }
+        showsAccountAge = enabled
+        refreshHeader()
     }
 
     func invalidate() {
@@ -315,6 +326,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
         var title: String?
         var requiredLevel: Int?
         let author: String
+        let profileURL: URL?
         let badges: [String]
         var isPoster = false
         var isHot = false
@@ -330,6 +342,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             title = header.title
             requiredLevel = header.requiredReadingLevel
             author = header.authorName
+            profileURL = header.authorProfileURL
             badges = header.authorBadgeTexts
             showsRiskWarning = page.authorRiskWarningPostID == header.postID
             time = header.metadataText.map(PostListCategory.localizingCategories(in:))
@@ -339,6 +352,7 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             comment = value
             source = .init(comment: value)
             author = value.authorName
+            profileURL = value.authorProfileURL
             badges = value.authorBadgeTexts
             isPoster = value.isPoster
             isHot = value.isHot
@@ -395,11 +409,11 @@ final class PostDetailCollectionList: NSObject, UICollectionViewDelegateFlowLayo
             cell.configureThreadEntry(floor: nil, perform: nil)
         }
         cell.configureRulingEntry(perform: RulingHistoryEntry.action(
-            authorName: author, profileURL: comment.map(\.authorProfileURL) ?? page.currentHeaderContent?.authorProfileURL,
+            authorName: author, profileURL: profileURL,
             avatarURL: comment.map(\.avatarURL) ?? page.currentHeaderContent?.avatarURL, badges: badges, from: page
         ) { [weak page] in page?.handleContentLinkTap($0) })
         cell.configureHeader(title: title, requiredLevel: requiredLevel, name: author, isPoster: isPoster, badges: badges, time: time,
-                             floor: floor, isHot: isHot, isPinnedCopy: comment?.isPinnedCopy == true, showsRiskWarning: showsRiskWarning)
+                             floor: floor, ageProfileURL: profileURL, isHot: isHot, isPinnedCopy: comment?.isPinnedCopy == true, showsRiskWarning: showsRiskWarning)
         let sourceFloor = comment.flatMap(CommentReplyRelationParser.floorNumber(for:)) ?? 0
         cell.body.onLink = { [weak page] in page?.handleContentLinkTap($0, floor: sourceFloor) }
         cell.body.onSignatureLinks = { [weak page] in page?.handleSignatureLinkCandidatesTap($0) }

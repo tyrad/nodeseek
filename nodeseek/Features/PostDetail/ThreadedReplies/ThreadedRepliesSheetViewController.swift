@@ -811,6 +811,8 @@ private final class ThreadedReplyCell: UICollectionViewCell {
     private let avatarView = UIImageView()
     private let contentStack = UIStackView()
     private let headerRow = UIStackView()
+    private let identitySpace = UIView()
+    private let accountAge = AccountAgeView()
     private let authorLabel = UILabel()
     private let posterBadge = UILabel()
     private let floorLabel = UILabel()
@@ -869,9 +871,12 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         headerRow.axis = .horizontal
         headerRow.alignment = .center
         headerRow.spacing = 6
-        headerRow.addArrangedSubview(authorLabel)
-        headerRow.addArrangedSubview(posterBadge)
-        headerRow.addArrangedSubview(UIView())
+        let authorRow = UIStackView(arrangedSubviews: [authorLabel, posterBadge])
+        authorRow.spacing = headerRow.spacing
+        authorRow.alignment = .firstBaseline
+        headerRow.addArrangedSubview(authorRow)
+        headerRow.addArrangedSubview(identitySpace)
+        headerRow.addSubview(accountAge)
         headerRow.addArrangedSubview(floorLabel)
 
         parentBadgeLabel.textColor = .secondaryLabel
@@ -948,6 +953,7 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         boundRequest = nil
         AvatarImageLoader.shared.cancel(on: avatarView)
         avatarView.image = nil
+        accountAge.reset()
         authorProfileURL = nil
         onAuthorTapped = nil
         bodyStack.removeFromSuperview()
@@ -1015,6 +1021,8 @@ private final class ThreadedReplyCell: UICollectionViewCell {
         }
 
         authorProfileURL = comment.authorProfileURL
+        accountAge.configure(profile: authorProfileURL, author: comment.authorName,
+                             space: identitySpace, alignedTo: authorLabel, spacing: headerRow.spacing)
         self.onAuthorTapped = onAuthorTapped
         avatarView.isUserInteractionEnabled = comment.authorProfileURL != nil
         authorLabel.isUserInteractionEnabled = comment.authorProfileURL != nil

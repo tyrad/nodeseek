@@ -8,6 +8,7 @@ final class SettingsPostsMessagesViewController: UITableViewController {
         case messages
     }
 
+    private let registrationStore: RegistrationIndexStore
     private let signatureDisplaySettings: PostSignatureDisplaySettings
     private let replyPaginationSettings: ReplyPaginationDisplaySettings
     private let readLaterSettings: ReadLaterSettings
@@ -16,11 +17,13 @@ final class SettingsPostsMessagesViewController: UITableViewController {
 
     init(
         signatureDisplaySettings: PostSignatureDisplaySettings = .shared,
+        registrationStore: RegistrationIndexStore? = nil,
         replyPaginationSettings: ReplyPaginationDisplaySettings = .shared,
         readLaterSettings: ReadLaterSettings = .shared,
         clipboardSettings: ClipboardLinkSettings = .shared,
         peerReadSettings: DirectMessagePeerReadSettings = .shared
     ) {
+        self.registrationStore = registrationStore ?? .shared
         self.signatureDisplaySettings = signatureDisplaySettings
         self.replyPaginationSettings = replyPaginationSettings
         self.readLaterSettings = readLaterSettings
@@ -44,7 +47,7 @@ final class SettingsPostsMessagesViewController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch Section(rawValue: section) {
-        case .posts: return 3
+        case .posts: return 4
         // 总开关打开后才有侧滑子开关。
         case .readLater: return readLaterSettings.isEnabled ? 2 : 1
         default: return 1
@@ -87,6 +90,15 @@ final class SettingsPostsMessagesViewController: UITableViewController {
                 switchIdentifier: "settings-post-signature-switch"
             ) { [signatureDisplaySettings] in signatureDisplaySettings.setShowsSignatures($0) }
         case (.posts, 1):
+            return SettingsCells.toggle(
+                SettingsL10n.text("显示账号加入时间"),
+                detail: SettingsL10n.text("根据 UID 推算"),
+                symbol: "calendar",
+                isOn: registrationStore.enabled,
+                identifier: "settings-account-age-cell",
+                switchIdentifier: "settings-account-age-switch"
+            ) { [registrationStore] in registrationStore.setEnabled($0) }
+        case (.posts, 2):
             return SettingsCells.toggle(
                 SettingsL10n.text("主帖下方显示回复页码"),
                 symbol: "list.number",
