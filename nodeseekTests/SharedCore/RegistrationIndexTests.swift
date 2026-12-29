@@ -49,11 +49,26 @@ final class RegistrationIndexTests: XCTestCase {
             XCTAssertEqual(index.age(uid: id, on: now), age, "UID \(id)")
         }
         XCTAssertNil(index.age(uid: 0, on: now))
-        XCTAssertNil(index.age(uid: index.maxUID + 1, on: now))
         XCTAssertNil(index.age(uid: 1, on: now.addingTimeInterval(-1)))
         XCTAssertEqual(index.age(uid: 44479, on: day("2026-12-31")), .joined(year: 2025, month: 12))
         XCTAssertEqual(index.age(uid: 82461, on: day("2027-01-04").addingTimeInterval(-1)), .thisWeek)
         XCTAssertEqual(index.age(uid: 82461, on: day("2027-01-04")), .lastWeek)
+    }
+
+    func testUnconfirmedUIDUsesNewestIndexedWeek() throws {
+        // 样本最新一周从 2026-12-28（周一）开始。
+        let index = try RegistrationIndex(data: fixture())
+        let newer = index.maxUID + 1
+        XCTAssertEqual(index.age(uid: newer, on: day("2026-12-28")), .thisWeek)
+        XCTAssertEqual(index.age(uid: newer, on: day("2027-01-04").addingTimeInterval(-1)), .thisWeek)
+        XCTAssertEqual(index.age(uid: newer, on: day("2027-01-04")), .recent)
+        XCTAssertEqual(index.age(uid: newer, on: day("2027-01-11").addingTimeInterval(-1)), .recent)
+        // 索引太久没更新时不猜；设备时间早于索引时也不显示。
+        XCTAssertNil(index.age(uid: newer, on: day("2027-01-11")))
+        XCTAssertNil(index.age(uid: newer, on: day("2028-01-01")))
+        XCTAssertNil(index.age(uid: newer, on: day("2026-12-27")))
+        // 已确认的编号不受影响。
+        XCTAssertEqual(index.age(uid: index.maxUID, on: day("2027-01-04")), .lastWeek)
     }
 
     func testMonthEnds() {

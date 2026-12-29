@@ -83,6 +83,7 @@ final class AccountAgeView: UIView {
         switch age {
         case .thisWeek: return DetailListStrings.text("joined-this-week")
         case .lastWeek: return DetailListStrings.text("joined-last-week")
+        case .recent: return DetailListStrings.text("joined-recently")
         case .weeks(let count):
             return String.localizedStringWithFormat(DetailListStrings.text("joined-weeks"), count)
         case .months(let count):

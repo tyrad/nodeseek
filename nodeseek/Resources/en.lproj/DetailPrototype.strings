@@ -100,6 +100,7 @@
 "last-page-loading" = "Going to last page";
 "joined-this-week" = "Joined this week";
 "joined-last-week" = "Joined last week";
+"joined-recently" = "Joined recently";
 "joined-weeks" = "Joined %d weeks ago";
 "joined-one-month" = "Joined %d month ago";
 "joined-months" = "Joined %d months ago";

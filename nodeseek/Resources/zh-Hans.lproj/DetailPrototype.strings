@@ -99,6 +99,7 @@
 "last-page-loading" = "正在前往末页";
 "joined-this-week" = "本周加入";
 "joined-last-week" = "上周加入";
+"joined-recently" = "近期加入";
 "joined-weeks" = "%d周前加入";
 "joined-one-month" = "%d个月前加入";
 "joined-months" = "%d个月前加入";

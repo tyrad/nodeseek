@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum AccountAge: Equatable, Sendable {
-    case thisWeek, lastWeek, weeks(Int), months(Int), joined(year: Int, month: Int)
+    case thisWeek, lastWeek, recent, weeks(Int), months(Int), joined(year: Int, month: Int)
 }
 
 /// 每行是该周期首个 UID 的闭区间。空号可能让相邻周期都成为候选。
@@ -113,8 +113,17 @@ nonisolated struct RegistrationIndex: Equatable, Sendable {
     func age(uid: Int, on date: Date) -> AccountAge? {
         let calendar = Self.calendar
         let today = calendar.startOfDay(for: date)
-        guard (1...maxUID).contains(uid), today >= observationDay,
+        guard uid > 0, today >= observationDay,
               let monday = calendar.dateInterval(of: .weekOfYear, for: today)?.start else { return nil }
+        if uid > maxUID {
+            // UID 按注册顺序递增，超出索引的编号不会早于最大已确认编号所在的那一周。
+            guard let newest = weeks.last?.start else { return nil }
+            switch calendar.dateComponents([.day], from: newest, to: monday).day! / 7 {
+            case 0: return .thisWeek
+            case 1: return .recent
+            default: return nil
+            }
+        }
         let possibleMonths = candidates(months, uid: uid)
         var result: AccountAge?
         for week in candidates(weeks, uid: uid) {
