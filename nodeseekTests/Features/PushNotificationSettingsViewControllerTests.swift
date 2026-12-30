@@ -10,38 +10,39 @@ struct PushNotificationSettingsViewControllerTests {
         viewController.loadViewIfNeeded()
 
         #expect(viewController.title == PushNotificationSettingsCopy.title)
-        #expect(viewController.tableView.numberOfSections == 4)
+        #expect(viewController.tableView.numberOfSections == 5)
         #expect(viewController.tableView.numberOfRows(inSection: 0) == 1)
-        #expect(viewController.tableView.numberOfRows(inSection: 1) == 2)
-        #expect(viewController.tableView.numberOfRows(inSection: 2) == 3)
-        #expect(viewController.tableView.numberOfRows(inSection: 3) == 1)
+        #expect(viewController.tableView.numberOfRows(inSection: 2) == 2)
+        #expect(viewController.tableView.numberOfRows(inSection: 3) == 3)
+        #expect(viewController.tableView.numberOfRows(inSection: 1) == 1)
+        #expect(viewController.tableView.numberOfRows(inSection: 4) == 1)
         #expect(viewController.tableView.dataSource?.tableView?(
             viewController.tableView,
             titleForHeaderInSection: 0
         ) == PushNotificationL10n.text("push.settings.section.steps"))
         #expect(viewController.tableView.dataSource?.tableView?(
             viewController.tableView,
-            titleForHeaderInSection: 1
+            titleForHeaderInSection: 2
         ) == PushNotificationL10n.text("push.settings.section.permission"))
         #expect(viewController.tableView.dataSource?.tableView?(
             viewController.tableView,
-            titleForHeaderInSection: 2
+            titleForHeaderInSection: 3
         ) == PushNotificationL10n.text("push.settings.section.token"))
         #expect(viewController.tableView.dataSource?.tableView?(
             viewController.tableView,
-            titleForHeaderInSection: 3
+            titleForHeaderInSection: 1
         ) == PushNotificationL10n.text("push.settings.section.nsApns"))
         #expect(viewController.tableView.dataSource?.tableView?(
             viewController.tableView,
-            titleForFooterInSection: 1
+            titleForFooterInSection: 2
         ) == PushNotificationL10n.text("push.settings.footer.permission"))
         #expect(viewController.tableView.dataSource?.tableView?(
             viewController.tableView,
-            titleForFooterInSection: 2
+            titleForFooterInSection: 3
         ) == PushNotificationL10n.text("push.settings.footer.token"))
         #expect(viewController.tableView.dataSource?.tableView?(
             viewController.tableView,
-            titleForFooterInSection: 3
+            titleForFooterInSection: 1
         ) == PushNotificationL10n.text("push.settings.footer.nsApns"))
 
         let stepsCell = try #require(viewController.tableView.dataSource?.tableView(
@@ -50,27 +51,27 @@ struct PushNotificationSettingsViewControllerTests {
         ))
         let statusCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 1)
+            cellForRowAt: IndexPath(row: 0, section: 2)
         ))
         let enableCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 1)
+            cellForRowAt: IndexPath(row: 1, section: 2)
         ))
         let tokenCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 2)
+            cellForRowAt: IndexPath(row: 0, section: 3)
         ))
         let fetchCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 2)
+            cellForRowAt: IndexPath(row: 1, section: 3)
         ))
         let copyCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 2, section: 2)
+            cellForRowAt: IndexPath(row: 2, section: 3)
         ))
         let githubCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 3)
+            cellForRowAt: IndexPath(row: 0, section: 1)
         ))
 
         #expect(stepsCell.textLabel?.text == PushNotificationSettingsCopy.setupSteps)
@@ -90,19 +91,30 @@ struct PushNotificationSettingsViewControllerTests {
         #expect(githubCell.accessoryType == .disclosureIndicator)
     }
 
+    @Test func diagnosisRowOpensDiagnosisPage() throws {
+        let viewController = makeViewController(authorizationStatus: .authorized)
+        let navigation = UINavigationController(rootViewController: viewController)
+        viewController.loadViewIfNeeded()
+        let indexPath = IndexPath(row: 0, section: 4)
+        let cell = viewController.tableView(viewController.tableView, cellForRowAt: indexPath)
+        #expect(cell.textLabel?.text == PushNotificationL10n.text("push.diagnosis.title"))
+        viewController.tableView(viewController.tableView, didSelectRowAt: indexPath)
+        #expect(navigation.viewControllers.last is PushDiagnosisViewController)
+    }
+
     @Test func deniedStatusReplacesEnableRowWithSystemSettings() throws {
         let viewController = makeViewController(authorizationStatus: .denied)
         viewController.loadViewIfNeeded()
         viewController.applyAuthorizationStatusForTesting(.denied)
 
-        #expect(viewController.tableView.numberOfRows(inSection: 1) == 2)
+        #expect(viewController.tableView.numberOfRows(inSection: 2) == 2)
         let statusCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 1)
+            cellForRowAt: IndexPath(row: 0, section: 2)
         ))
         let settingsCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 1)
+            cellForRowAt: IndexPath(row: 1, section: 2)
         ))
         #expect(statusCell.detailTextLabel?.text == PushNotificationL10n.text("push.settings.status.denied"))
         #expect(settingsCell.textLabel?.text == PushNotificationL10n.text("push.settings.permission.openSettings"))
@@ -116,7 +128,7 @@ struct PushNotificationSettingsViewControllerTests {
 
         let tokenCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 2)
+            cellForRowAt: IndexPath(row: 0, section: 3)
         ))
         #expect(tokenCell.detailTextLabel?.text == PushNotificationL10n.text("push.settings.token.empty.authorized"))
     }
@@ -145,11 +157,11 @@ struct PushNotificationSettingsViewControllerTests {
         #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.alreadyFetching"))
         let fetchingValueCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 2)
+            cellForRowAt: IndexPath(row: 0, section: 3)
         ))
         let fetchingActionCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 2)
+            cellForRowAt: IndexPath(row: 1, section: 3)
         ))
         #expect(fetchingValueCell.detailTextLabel?.text == PushNotificationL10n.text("push.settings.token.fetchingDetail"))
         #expect(fetchingActionCell.textLabel?.text == PushNotificationL10n.text("push.settings.token.fetching"))
@@ -159,11 +171,11 @@ struct PushNotificationSettingsViewControllerTests {
         #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.updated"))
         let loadedValueCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 2)
+            cellForRowAt: IndexPath(row: 0, section: 3)
         ))
         let idleActionCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 2)
+            cellForRowAt: IndexPath(row: 1, section: 3)
         ))
         #expect(loadedValueCell.detailTextLabel?.text == "abcd")
         #expect(idleActionCell.textLabel?.text == PushNotificationL10n.text("push.settings.token.fetch"))
@@ -182,7 +194,7 @@ struct PushNotificationSettingsViewControllerTests {
         #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.format("push.settings.toast.fetchFailedFormat", "网络连接失败"))
         let failedValueCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 2)
+            cellForRowAt: IndexPath(row: 0, section: 3)
         ))
         let expectedError = PushNotificationL10n.format("push.settings.token.fetchFailedFormat", "网络连接失败")
         #expect(failedValueCell.detailTextLabel?.text == "abcd\n\(expectedError)")
@@ -208,7 +220,7 @@ struct PushNotificationSettingsViewControllerTests {
         #expect(viewController.lastToastMessageForTesting == PushNotificationL10n.text("push.settings.toast.timeout"))
         let idleActionCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 2)
+            cellForRowAt: IndexPath(row: 1, section: 3)
         ))
         #expect(idleActionCell.textLabel?.text == PushNotificationL10n.text("push.settings.token.fetch"))
         #expect(idleActionCell.accessoryView == nil)
@@ -234,20 +246,20 @@ struct PushNotificationSettingsViewControllerTests {
         window.rootViewController = viewController
         window.makeKeyAndVisible()
         viewController.view.layoutIfNeeded()
-        #expect(viewController.tableView.numberOfRows(inSection: 1) == 2)
+        #expect(viewController.tableView.numberOfRows(inSection: 2) == 2)
 
         viewController.handleAuthorizationRequestResultForTesting(granted: true)
         viewController.view.layoutIfNeeded()
 
         #expect(registerCount == 1)
-        #expect(viewController.tableView.numberOfRows(inSection: 1) == 1)
+        #expect(viewController.tableView.numberOfRows(inSection: 2) == 1)
         let statusCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 0, section: 1)
+            cellForRowAt: IndexPath(row: 0, section: 2)
         ))
         let fetchCell = try #require(viewController.tableView.dataSource?.tableView(
             viewController.tableView,
-            cellForRowAt: IndexPath(row: 1, section: 2)
+            cellForRowAt: IndexPath(row: 1, section: 3)
         ))
         #expect(statusCell.detailTextLabel?.text == PushNotificationL10n.text("push.settings.status.authorized"))
         #expect(fetchCell.textLabel?.text == PushNotificationL10n.text("push.settings.token.fetching"))

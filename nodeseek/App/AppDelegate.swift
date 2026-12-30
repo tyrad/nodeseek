@@ -82,6 +82,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             completionHandler([.banner, .sound, .list])
             return
         }
+        if let testID = PushTestMessage.id(in: userInfo) {
+            // 诊断页的测试推送要显示系统送达的原件，不补发本地通知，也不触发消息刷新。
+            NotificationCenter.default.post(name: .pushTestDidArrive, object: testID)
+            completionHandler([.banner, .sound, .list])
+            return
+        }
         // 推送不带未读数，收到原始推送时让各处重新查询；本地回显不重复触发。
         // 带上推送内容，私信会话页据此判断是不是当前对话的消息。
         NotificationCenter.default.post(name: .nodeSeekRemoteNotificationDidArrive, object: nil, userInfo: userInfo)
@@ -101,6 +107,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         Task { @MainActor in
+            if let testID = PushTestMessage.id(in: response.notification.request.content.userInfo) {
+                NotificationCenter.default.post(name: .pushTestDidArrive, object: testID)
+            }
             PushNotificationDeepLink.handle(response)
             completionHandler()
         }

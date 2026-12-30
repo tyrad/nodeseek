@@ -14,6 +14,7 @@ enum PushNotificationL10n {
 enum PushNotificationSettingsCopy {
     static let nsApnsRepositoryURL = URL(string: "https://github.com/tyrad/ns-apns")!
     static var title: String { PushNotificationL10n.text("push.settings.title") }
+    static let nsApnsGuideURL = nsApnsRepositoryURL.appendingPathComponent("blob/main/docs/deploy.md")
     static var setupSteps: String { PushNotificationL10n.text("push.settings.steps.body") }
 
     static func listSummary(for status: UNAuthorizationStatus) -> String {
@@ -49,9 +50,10 @@ enum PushNotificationSettingsCopy {
 final class PushNotificationSettingsViewController: UITableViewController {
     private enum Section: Int, CaseIterable {
         case steps
+        case nsApns
         case permission
         case token
-        case nsApns
+        case diagnosis
     }
 
     private enum PermissionRow: Int, CaseIterable {
@@ -158,6 +160,8 @@ final class PushNotificationSettingsViewController: UITableViewController {
             return TokenRow.allCases.count
         case .nsApns:
             return NsApnsRow.allCases.count
+        case .diagnosis:
+            return 1
         case .none:
             return 0
         }
@@ -173,7 +177,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
             return PushNotificationL10n.text("push.settings.section.token")
         case .nsApns:
             return PushNotificationL10n.text("push.settings.section.nsApns")
-        case .none:
+        case .diagnosis, .none:
             return nil
         }
     }
@@ -188,7 +192,7 @@ final class PushNotificationSettingsViewController: UITableViewController {
             return PushNotificationL10n.text("push.settings.footer.token")
         case .nsApns:
             return PushNotificationL10n.text("push.settings.footer.nsApns")
-        case .none:
+        case .diagnosis, .none:
             return nil
         }
     }
@@ -209,6 +213,8 @@ final class PushNotificationSettingsViewController: UITableViewController {
             return tokenCell(for: TokenRow(rawValue: indexPath.row))
         case .nsApns:
             return nsApnsCell(for: NsApnsRow(rawValue: indexPath.row))
+        case .diagnosis:
+            return diagnosisCell()
         case .none:
             return UITableViewCell()
         }
@@ -244,6 +250,8 @@ final class PushNotificationSettingsViewController: UITableViewController {
             case .none:
                 break
             }
+        case .diagnosis:
+            navigationController?.pushViewController(PushDiagnosisViewController(), animated: true)
         case .none:
             break
         }
@@ -376,6 +384,19 @@ final class PushNotificationSettingsViewController: UITableViewController {
             break
         }
 
+        return cell
+    }
+
+    private func diagnosisCell() -> UITableViewCell {
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.textLabel?.textColor = ReadingColors.text
+        cell.textLabel?.text = PushNotificationL10n.text("push.diagnosis.title")
+        cell.detailTextLabel?.textColor = .secondaryLabel
+        cell.detailTextLabel?.numberOfLines = 0
+        cell.detailTextLabel?.text = PushNotificationL10n.text("push.diagnosis.entry.detail")
+        cell.imageView?.image = UIImage(systemName: "stethoscope")
+        cell.accessoryType = .disclosureIndicator
+        cell.accessibilityIdentifier = "push-notification-diagnosis-cell"
         return cell
     }
 
